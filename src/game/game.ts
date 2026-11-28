@@ -3379,6 +3379,17 @@ export class Game {
     return this.save.settings.simplifiedMenus !== false;
   }
 
+  /** Phone landscape reflow (Settings → Landscape phone layout). */
+  setLandscapePhoneUi(v: boolean): void {
+    this.save.settings.landscapePhoneUi = !!v;
+    this.persist();
+    this.emit({ t: 'change' });
+  }
+
+  get landscapePhoneUi(): boolean {
+    return this.save.settings.landscapePhoneUi !== false;
+  }
+
   /** CP vs recommended for the currently selected stage (adventure / push tension). */
   stagePowerReadout(stageIndex = this.save.currentStage): { yourCp: number; recCp: number; underpowered: boolean } {
     const { act, stage } = stageToActStage(stageIndex);
