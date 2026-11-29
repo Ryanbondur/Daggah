@@ -572,6 +572,17 @@ button {
   color: #e9e4d6;
   z-index: 6;
 }
+.speed-btn.locked {
+  opacity: 0.72;
+  box-shadow: 0 0 0 0.25cqw #3a383f;
+  cursor: default;
+}
+.queue-wait-actions {
+  flex-wrap: wrap;
+}
+.queue-wait-actions .btn {
+  flex: 1 1 auto;
+}
 
 /*
   Persistent crystal count — always screen top-right (DG-69).

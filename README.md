@@ -31,7 +31,7 @@ npm run art        # re-slice generated art from art-src/ into public/assets/ (n
 - **Adventure**: Acts 1–10 (through Voidgate and Nightscar Depths), 5 stages each. Dungeons through Gate Reliquary and **Nightscar Apex** (endgame, stingy drops).
 - **Sets**: Ember Raider through Nightscar Regalia, plus vendor-only **Clanforged** (2pc +8% PvP CP, 4pc +10% token gains).
 - **Town**: Clan Hall (create/join, roster, 4v4 queue), Season Board (30-day timer + local reset), Clan Armorer (token shop). Blacksmith / Quartermaster still stubbed.
-- **Clans / 4v4**: create (500 crystals) or join by code; **Fill AI roster** for missing classes (player stays human); queue when roster has one of each class. **Live matchmaking** (`POST /api/daggah-match`) pairs signed-in players across devices within progressive CP bands; no peers / no DB → clearly labeled **AI practice**. Bracket token payouts (Scout/Veteran/Nightscar) with 200/day cap.
+- **Clans / 4v4**: create (500 crystals) or join by code; **Fill AI roster (25)** pads the hall to 25 AI/human members (player stays human). 4v4 queues the **strongest of each class**. **Queue vs AI** fills with bots immediately; live **Queue 4v4** can **Fight AI now**. Clan fights run at **1x** only. Seeded **living AI clans** fight off-screen and appear on the local season board. **Live matchmaking** pairs signed-in players within progressive CP bands. Bracket token payouts (Scout/Veteran/Nightscar) with 200/day cap.
 - **Clan leaderboard**: Clan tab → Leaderboard reads live season standings from Postgres (`GET /api/daggah-clan-board`) when the API is up; cloud save + match reports publish `season_stats` / `clan_results`. Guests and offline play fall back to local stub rivals (intentional).
 - **Save**: stable `daggah.save` localStorage key (migrates legacy `daggah.save.v1`–`v3`). Autosaves on change and every 5s. **Settings → Export / Import save code** for a shareable `DAG1.…` backup (survives origin changes). localStorage is the intentional offline cache — not a leftover stub.
 - **Cloud sync**: Postgres-backed `GET/PUT /api/daggah-save`. Prefers **username/password** session (`/api/daggah-auth`), then Cursor identity when verified, otherwise an optional **account code** (`DGAC.…`). Debounced auto-push; pull on boot when linked. localStorage + Export/Import remain when cloud is down.
@@ -44,8 +44,8 @@ Out of scope: realtime shared-HP multiplayer. Cross-device clan halls, season bo
 
 - Bottom nav: Camp · Skill · Battle · Adventure · Town.
 - Center **Battle**: start current stage, then force-cast Primary.
-- Top-right HUD swords: start or retreat. Speed cycles unlocked multipliers.
-- Settings playtest tools: +500 XP, +1 Level, Clear Acts 1–10, +Keys +Crystals +Tokens, Roll 5 drops, **Fill AI roster**, **Queue practice 4v4**, Reset season, Reset save.
+- Top-right HUD swords: start or retreat. Speed cycles unlocked multipliers (clan 4v4 locked to 1x).
+- Settings playtest tools: +500 XP, +1 Level, Clear Acts 1–10, +Keys +Crystals +Tokens, Roll 5 drops, **Fill AI roster**, **Queue vs AI**, Reset season, Reset save.
 
 ## Project layout
 
@@ -62,8 +62,8 @@ art-src/     raw generated art → public/assets/
 
 ## Playtest checklist
 
-1. Fast path: Settings → **Queue practice 4v4** (opens Practice Hall + AI fillers + match), or Town → Clan Hall → Create / Join.
-2. Clan Hall → **Fill AI roster** → **Queue 4v4** → result modal shows AI badges and token gain.
+1. Fast path: Settings → **Queue vs AI** (opens Practice Hall + bots + match), or Clan → **Queue vs AI**. Live **Queue 4v4** still waits for peers (Fight AI now mid-queue fills with bots).
+2. Clan Hall → **Fill AI roster** → **Queue 4v4** or **Queue vs AI** → result modal shows AI badges and token gain.
 3. Clan Armorer → buy Clanforged piece → compare/equip; 2/4pc bonuses show in hero sheet.
 4. Season Board → day timer; optional local season reset → class pick returns, clan kept.
 5. Reload: clan + tokens persist on `daggah.save` (same origin).

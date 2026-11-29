@@ -26,7 +26,7 @@ import {
   canPromoteDemote,
 } from '../game/clan';
 import type { ClanMember } from '../game/clan';
-import { localClanBoard, mergePlayerOntoBoard } from '../game/clanBoardClient';
+import { mergePlayerOntoBoard } from '../game/clanBoardClient';
 import { BRACKET_TOKEN_LOSS, BRACKET_TOKEN_WIN, bracketRangeLabel } from '../game/clanBrackets';
 import { CLAN_RAID_WEEKLY_ATTEMPTS } from '../game/clanRaid';
 import { pityAdventureHint } from '../game/setProgress';
@@ -533,7 +533,7 @@ function clanBoardPeek(ctx: UIContext): string {
     ctx.clanBoardLive.length > 0;
   const board = liveReady
     ? mergePlayerOntoBoard(ctx.clanBoardLive!, player)
-    : localClanBoard(seasonId, player);
+    : g.localLivingClanBoard();
   const you = board.find((e) => e.isPlayer);
   const top = board.slice(0, 3)
     .map(
@@ -582,7 +582,8 @@ function renderClanHallPane(ctx: UIContext): string {
           <button type="button" class="btn stone" data-action="clan-request">Request join</button>
         </section>
       </div>
-      <button type="button" class="btn stone clan-practice-cta" data-action="clan-practice">Queue practice 4v4 (AI)</button>
+      <button type="button" class="btn gold clan-practice-cta" data-action="clan-practice">Queue vs AI</button>
+      <p class="tagline">Fill the match with bots — no waiting for players.</p>
     </div>`;
   }
 
@@ -689,14 +690,14 @@ function renderClanHallPane(ctx: UIContext): string {
     ${floorBlock}
     ${gearLoadoutQuickBar(ctx)}
     <div class="clan-actions-row">
-      <button type="button" class="btn stone" data-action="clan-recruit">Fill AI roster</button>
+      <button type="button" class="btn stone" data-action="clan-recruit">Fill AI roster (25)</button>
       ${inviteBtn}
       <button type="button" class="btn red ${ready && bracket.floorMet ? '' : 'disabled'}" data-action="clan-queue">Queue 4v4</button>
       ${challengeBtn}
-      <button type="button" class="btn stone" data-action="clan-practice">Practice 4v4 (AI)</button>
+      <button type="button" class="btn gold" data-action="clan-practice">Queue vs AI</button>
       <button type="button" class="btn tan" data-action="clan-leave">Leave clan</button>
     </div>
-    <p class="tagline">${escapeHtml(bracket.label)} payout Win +${win} / Loss +${loss} (cap ${TOKEN_DAY_CAP}/day). Live queue needs sign-in; AI practice if no peers. Scout ${BRACKET_TOKEN_WIN.scout}/${BRACKET_TOKEN_LOSS.scout} · Veteran ${BRACKET_TOKEN_WIN.veteran}/${BRACKET_TOKEN_LOSS.veteran} · Nightscar ${BRACKET_TOKEN_WIN.nightscar}/${BRACKET_TOKEN_LOSS.nightscar}.</p>
+    <p class="tagline">${escapeHtml(bracket.label)} payout Win +${win} / Loss +${loss} (cap ${TOKEN_DAY_CAP}/day). Live Queue 4v4 needs sign-in. Queue vs AI fills with bots — no waiting. Scout ${BRACKET_TOKEN_WIN.scout}/${BRACKET_TOKEN_LOSS.scout} · Veteran ${BRACKET_TOKEN_WIN.veteran}/${BRACKET_TOKEN_LOSS.veteran} · Nightscar ${BRACKET_TOKEN_WIN.nightscar}/${BRACKET_TOKEN_LOSS.nightscar}.</p>
     ${g.simplifiedMenus ? clanBoardPeek(ctx) : ''}
   </div>`;
 }
@@ -725,14 +726,14 @@ function renderClanBoardPane(ctx: UIContext, opts: { embed?: boolean } = {}): st
     ctx.clanBoardLive.length > 0;
   const board = liveReady
     ? mergePlayerOntoBoard(ctx.clanBoardLive!, player)
-    : localClanBoard(seasonId, player);
+    : g.localLivingClanBoard();
 
   const sourceLabel =
     ctx.clanBoardSource === 'loading'
       ? 'loading season standings…'
       : liveReady
         ? 'live season standings'
-        : 'local stub rivals';
+        : 'living AI clans (local)';
 
   const boardErr = ctx.clanBoardError
     ? `<p class="tagline clan-board-error" role="status">${escapeHtml(ctx.clanBoardError)}</p>`
@@ -773,7 +774,7 @@ function renderClanBoardPane(ctx: UIContext, opts: { embed?: boolean } = {}): st
     <p class="tagline">Score = wins×100 + tokens + members×8 − losses×12.${
       liveReady
         ? ' Cloud sync publishes your clan to this board.'
-        : ' Showing local rivals until the season API responds.'
+        : ' Living AI clans fight off-screen and hold board spots until the season API responds.'
     }</p>
   </div>`;
 }

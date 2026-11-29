@@ -774,11 +774,16 @@ export function showSettings(ctx: UIContext): void {
   const g = ctx.game;
   const s = g.save.settings;
   const speeds = availableSpeeds(g.save.level);
+  const pvpSpeedLock = g.clanFightSpeedLocked;
   const speedChips = [1, 1.5, 2]
     .map((sp) => {
-      const ok = speeds.includes(sp);
-      const label = `${sp}x${ok ? '' : sp === 1.5 ? ' (Lv5)' : ' (Lv10)'}`;
-      return `<button class="btn ${s.speed === sp ? 'gold' : 'stone'} ${ok ? '' : 'disabled'}" data-action="speed" data-v="${sp}" style="font-size:3cqw;padding:1.6cqw .6cqw">${label}</button>`;
+      const levelOk = speeds.includes(sp);
+      const ok = pvpSpeedLock ? sp === 1 : levelOk;
+      const selected = pvpSpeedLock ? sp === 1 : s.speed === sp;
+      const label = pvpSpeedLock
+        ? `${sp}x${sp === 1 ? '' : ' (4v4 lock)'}`
+        : `${sp}x${levelOk ? '' : sp === 1.5 ? ' (Lv5)' : ' (Lv10)'}`;
+      return `<button class="btn ${selected ? 'gold' : 'stone'} ${ok ? '' : 'disabled'}" data-action="speed" data-v="${sp}" style="font-size:3cqw;padding:1.6cqw .6cqw">${label}</button>`;
     })
     .join('');
   const rarityMax = s.autoSalvageRarityMax;
@@ -802,6 +807,7 @@ export function showSettings(ctx: UIContext): void {
         <p class="tagline">Loot at or below this rarity is salvaged on pickup (bag overflow relief).</p>
         <div class="chip-row">${rarityChips}</div>
         <h3>Battle speed</h3>
+        ${pvpSpeedLock ? '<p class="tagline">Clan 4v4 fights run at 1x only. Adventure speeds return after the match.</p>' : ''}
         <div class="btns" style="margin-top:0">${speedChips}</div>
         <h3>Playtest tools</h3>
         <div class="chip-row">
@@ -810,10 +816,10 @@ export function showSettings(ctx: UIContext): void {
           <button class="chip" data-action="dev-acts">Clear Acts 1-10</button>
           <button class="chip" data-action="dev-res">+Keys +Crystals</button>
           <button class="chip" data-action="dev-loot">Roll 5 drops</button>
-          <button class="chip" data-action="dev-fill-ai">Fill AI roster</button>
-          <button class="chip" data-action="dev-practice-4v4">Queue practice 4v4</button>
+          <button class="chip" data-action="dev-fill-ai">Fill AI roster (25)</button>
+          <button class="chip" data-action="dev-practice-4v4">Queue vs AI</button>
         </div>
-        <p class="tagline">AI fillers keep solo 4v4 playable until live multiplayer. Practice queue opens a free Practice Hall if needed.</p>
+        <p class="tagline">Queue vs AI fills the match with bots (opens a free Practice Hall if needed). Live Queue 4v4 stays separate.</p>
         <h3>Season</h3>
         <p>Local 30-day season stub. Reset wipes level, gear, currencies, acts, and dungeon progress; keeps clan membership and opens class pick.</p>
         <button class="chip" data-action="season-reset">Reset season (local)</button>
@@ -1120,6 +1126,10 @@ export function showSettings(ctx: UIContext): void {
         break;
       }
       case 'speed':
+        if (g.clanFightSpeedLocked) {
+          g.toast('Clan 4v4 runs at 1x only', 'info');
+          break;
+        }
         g.setSpeed(Number(t.dataset.v));
         ctx.closeModal();
         showSettings(ctx);
@@ -1142,7 +1152,7 @@ export function showSettings(ctx: UIContext): void {
         break;
       case 'dev-fill-ai': {
         if (!g.clan) {
-          g.toast('Create or join a clan first (or use Queue practice 4v4)', 'info');
+          g.toast('Create or join a clan first (or use Queue vs AI)', 'info');
           break;
         }
         const err = g.fillAiClanRoster();
@@ -1421,8 +1431,8 @@ export function showClanQueueWait(
   const g = ctx.game;
   const atTop = g.clanBracketStatus().bracket === 'nightscar';
   const practiceOnly = !!opts.practice || !g.canQueueLiveMatchmaking();
-  // Local AI practice: short delay so the meter is visible. Live: wait full band window.
-  const aiFindAtS = 4 + Math.floor(Math.random() * 5); // 4–8s
+  // Explicit AI queue: near-instant fill (no human wait). Guest fallback still shows a brief meter.
+  const aiFindAtS = opts.practice ? 0.6 + Math.random() * 0.5 : 4 + Math.floor(Math.random() * 5); // practice ~0.6–1.1s; guest 4–8s
   let closed = false;
   let started = performance.now();
   let raf = 0;
@@ -1430,7 +1440,7 @@ export function showClanQueueWait(
   let lastPollAt = 0;
   let statusLine = practiceOnly
     ? opts.practice
-      ? 'Queued for AI practice'
+      ? 'Queuing vs AI — filling with bots'
       : 'Not signed in — AI practice only'
     : 'Joining live queue…';
   let enqueued = false;
@@ -1478,13 +1488,18 @@ export function showClanQueueWait(
           ${allyPreview.roster.map(queueRosterRowHtml).join('')}
         </div>`
       : '';
+    const aiNowBtn = practiceOnly
+      ? ''
+      : `<button type="button" class="btn gold" data-action="queue-ai-now">Fight AI now</button>`;
     return `<div class="sheet clan-sheet queue-wait-sheet">
-      <h2>Finding match</h2>
+      <h2>${practiceOnly && opts.practice ? 'Queuing vs AI' : 'Finding match'}</h2>
       <div class="body">
         <p class="ai-banner">${
           practiceOnly
-            ? 'AI practice — meter still expands so timing feels familiar.'
-            : `Live matchmaking — band opens over ~${QUEUE_BAND_METER_S}s. Falls back to AI practice if no peers.`
+            ? opts.practice
+              ? 'Filling the match with bots — no waiting for players.'
+              : 'AI practice — meter still expands so timing feels familiar.'
+            : `Live matchmaking — band opens over ~${QUEUE_BAND_METER_S}s. Tap Fight AI now to fill with bots, or wait for peers.`
         }</p>
         <div class="queue-band-card">
           <div class="queue-band-head">
@@ -1499,7 +1514,10 @@ export function showClanQueueWait(
         ${lineup}
         <p class="tagline" data-queue-status><span data-queue-status-text>${escapeHtml(statusLine)}</span>${escapeHtml(modeHint)}</p>
       </div>
-      <div class="btns"><button type="button" class="btn tan" data-action="queue-cancel">Leave queue</button></div>
+      <div class="btns queue-wait-actions">
+        ${aiNowBtn}
+        <button type="button" class="btn tan" data-action="queue-cancel">Leave queue</button>
+      </div>
     </div>`;
   };
 
@@ -1516,6 +1534,7 @@ export function showClanQueueWait(
     waitS: number,
     reason: string,
     enemyRoster?: Array<Pick<ClanMember, 'name' | 'heroClass' | 'cp' | 'isAi' | 'isPlayer'> & Partial<ClanMember>>,
+    living?: { clanId: string; clanName: string } | null,
   ) => {
     void ctx.ensureStage().then(() => {
       const err = opts.practice
@@ -1523,12 +1542,16 @@ export function showClanQueueWait(
             challengeUp: opts.challengeUp,
             waitS,
             enemyRoster: enemyRoster as ClanMember[] | undefined,
+            livingAiClanId: living?.clanId,
+            livingAiClanName: living?.clanName,
           })
         : g.queueClanPvp({
             challengeUp: opts.challengeUp,
             waitS,
             practiceFallback: true,
             enemyRoster: enemyRoster as ClanMember[] | undefined,
+            livingAiClanId: living?.clanId,
+            livingAiClanName: living?.clanName,
           });
       if (err) g.toast(err, 'bad');
       else if (!opts.practice) g.toast(reason, 'info');
@@ -1572,22 +1595,37 @@ export function showClanQueueWait(
       roster: ClanMember[];
     } | null = match?.enemy ?? null;
     let seededAi: ClanMember[] | undefined;
+    let livingMeta: { clanId: string; clanName: string } | null = null;
     if (!enemy && kind === 'ai' && allyPreview) {
-      const band = matchCpBandForQueue(waitS, { atTopOfLadder: atTop });
-      seededAi = buildOpponentRoster(g.rng, allyPreview.roster, allyPreview.teamCp / 4, {
-        bandPct: band.pct,
-      });
-      enemy = {
-        clanName: 'AI Rivals',
-        teamCp: teamCpSum(seededAi),
-        roster: seededAi,
-      };
+      g.refreshLivingAiActivity();
+      const living = g.pickLivingAiRival(allyPreview.teamCp);
+      if (living) {
+        seededAi = living.roster as ClanMember[];
+        livingMeta = { clanId: living.clanId, clanName: living.clanName };
+        enemy = {
+          clanName: living.clanName,
+          teamCp: living.teamCp,
+          roster: seededAi,
+        };
+      } else {
+        const band = matchCpBandForQueue(waitS, { atTopOfLadder: atTop });
+        seededAi = buildOpponentRoster(g.rng, allyPreview.roster, allyPreview.teamCp / 4, {
+          bandPct: band.pct,
+        });
+        enemy = {
+          clanName: 'AI Rivals',
+          teamCp: teamCpSum(seededAi),
+          roster: seededAi,
+        };
+      }
     }
-    const title = kind === 'live' ? 'Match found' : 'AI practice ready';
+    const title = kind === 'live' ? 'Match found' : livingMeta ? `Matched vs ${escapeHtml(livingMeta.clanName)}` : 'AI practice ready';
     const banner =
       kind === 'live'
         ? `Live peers locked · ${escapeHtml(match?.bandLabel || 'CP band')}`
-        : escapeHtml(reason);
+        : livingMeta
+          ? `Living AI clan · ${escapeHtml(reason)}`
+          : escapeHtml(reason);
     const enemyBlock = enemy
       ? queueRosterBlockHtml('Rivals', enemy.clanName, enemy.teamCp, enemy.roster)
       : `<div class="queue-roster-col">
@@ -1619,7 +1657,7 @@ export function showClanQueueWait(
       window.clearTimeout(auto);
       ctx.closeModal();
       if (kind === 'live' && match) startLiveFight(waitS, match);
-      else startAiFight(waitS, reason, seededAi);
+      else startAiFight(waitS, reason, seededAi, livingMeta);
     };
     // Auto-continue so a missed tap still starts the match.
     auto = window.setTimeout(go, 2800);
@@ -1785,7 +1823,7 @@ export function showClanQueueWait(
   };
   raf = requestAnimationFrame(tick);
 
-  // pointerdown + capture: leave still works while the meter animates (no full HTML rebuild).
+  // pointerdown + capture: leave / Fight AI still work while the meter animates (no full HTML rebuild).
   el.addEventListener(
     'pointerdown',
     (ev) => {
@@ -1794,6 +1832,11 @@ export function showClanQueueWait(
       if (t.dataset.action === 'queue-cancel') {
         ev.preventDefault();
         leaveQueue();
+      } else if (t.dataset.action === 'queue-ai-now') {
+        ev.preventDefault();
+        if (closed || practiceOnly) return;
+        const waitNow = (performance.now() - started) / 1000;
+        finishAi(waitNow, 'Filled with bots — AI practice');
       }
     },
     true,
@@ -1818,8 +1861,9 @@ export function showClanHall(ctx: UIContext): void {
       <div class="clan-actions">
         <button class="btn gold" data-action="clan-join">Join</button>
         <button class="btn stone" data-action="clan-request">Request join</button>
-        <button class="btn stone" data-action="clan-practice">Queue practice 4v4 (AI)</button>
-      </div>`;
+        <button class="btn gold" data-action="clan-practice">Queue vs AI</button>
+      </div>
+      <p class="tagline">Queue vs AI fills the match with bots — no waiting for players.</p>`;
   } else {
     const missing = g.clanMissingClasses();
     const officer = canApproveJoins(role);
@@ -1889,14 +1933,14 @@ export function showClanHall(ctx: UIContext): void {
       ${missing.length ? `<p class="warn">Missing: ${missing.join(', ')}. Fill AI roster for 4v4.</p>` : '<p>Roster has one of each class — ready to queue.</p>'}
       ${floorBlock}
       <div class="btns" style="flex-wrap:wrap">
-        <button class="btn stone" data-action="clan-recruit">Fill AI roster</button>
+        <button class="btn stone" data-action="clan-recruit">Fill AI roster (25)</button>
         ${inviteBtn}
         <button class="btn red ${g.clanRosterReady() && bracket.floorMet ? '' : 'disabled'}" data-action="clan-queue">Queue 4v4</button>
         ${challengeBtn}
-        <button class="btn stone" data-action="clan-practice">Practice 4v4 (AI)</button>
+        <button class="btn gold" data-action="clan-practice">Queue vs AI</button>
         <button class="btn tan" data-action="clan-leave">Leave</button>
       </div>
-      <p class="tagline">${escapeHtml(bracket.label)} Win +${win} / Loss +${loss} (cap ${TOKEN_DAY_CAP}/day). Live queue needs sign-in; AI if no peers.</p>`;
+      <p class="tagline">${escapeHtml(bracket.label)} Win +${win} / Loss +${loss} (cap ${TOKEN_DAY_CAP}/day). Live Queue 4v4 needs sign-in. Queue vs AI fills with bots immediately.</p>`;
   }
   const el = ctx.openModal(
     `<div class="sheet clan-sheet">
