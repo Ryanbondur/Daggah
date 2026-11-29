@@ -140,9 +140,11 @@ import {
 import {
   applyPlayerResultToLivingClan,
   buildLivingClanLeaderboard,
+  formatLivingAiActivity,
   pickLivingAiOpponent,
   sanitizeLivingAiWorld,
   simulateLivingAiClanActivity,
+  type LivingAiActivity,
   type LivingAiWorld,
 } from './livingAiClans';
 import type { ClanBracketId } from './clanBrackets';
@@ -421,18 +423,22 @@ export class Game {
       this.save.level || 1,
       this.rng,
       now,
+      this.seasonDay,
     );
     this.save.livingAiWorld = world;
     return world;
   }
 
   /**
-   * Advance off-screen AI-vs-AI 4v4s so the local board shows activity.
+   * Advance CP season curve + off-screen AI-vs-AI 4v4s so the board shows activity.
    * Safe to call from Clan tab / queue; throttled inside the sim helper.
    */
   refreshLivingAiActivity(opts?: { force?: boolean }): LivingAiWorld {
     const world = this.ensureLivingAiWorld();
-    const next = simulateLivingAiClanActivity(world, this.rng, Date.now(), opts);
+    const next = simulateLivingAiClanActivity(world, this.rng, Date.now(), {
+      ...opts,
+      seasonDay: this.seasonDay,
+    });
     this.save.livingAiWorld = next;
     return next;
   }
@@ -452,6 +458,15 @@ export class Game {
         }
       : null;
     return buildLivingClanLeaderboard(world, player);
+  }
+
+  /** Recent living-AI / played activity for halls & board (simulated chips distinguishable). */
+  livingAiActivityFeed(): Array<LivingAiActivity & { text: string; chip: string }> {
+    const world = this.refreshLivingAiActivity();
+    return (world.activity ?? []).map((row) => {
+      const fmt = formatLivingAiActivity(row);
+      return { ...row, text: fmt.text, chip: fmt.chip };
+    });
   }
 
   /**
@@ -3200,6 +3215,10 @@ export class Game {
         this.save.livingAiWorld,
         livingClanId,
         result.won,
+        {
+          playerClanName: this.save.clan.name,
+          seasonDay: this.seasonDay,
+        },
       );
     }
     this.bumpDaily('clan');
