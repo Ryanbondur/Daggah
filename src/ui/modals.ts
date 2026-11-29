@@ -795,6 +795,7 @@ export function showSettings(ctx: UIContext): void {
       <div class="body">
         <button class="toggle" data-action="set-mute"><span>Mute combat SFX<small>Hit and skill sounds (persists)</small></span><i class="sw ${s.muted ? 'on' : ''}"></i></button>
         <button class="toggle" data-action="set-simplified-menus"><span>Simplified menus<small>Arsenal hub, act accordion, Clan Hall|Services — off restores the previous layout</small></span><i class="sw ${s.simplifiedMenus !== false ? 'on' : ''}"></i></button>
+        <button class="toggle" data-action="set-landscape-phone-ui"><span>Landscape phone layout<small>Side-by-side stage + menus on short landscape (iPhone) — off keeps the portrait column</small></span><i class="sw ${s.landscapePhoneUi !== false ? 'on' : ''}"></i></button>
         <button class="toggle" data-action="set-auto-replaced"><span>Auto-salvage replaced gear<small>Default for the Replace dialog</small></span><i class="sw ${s.autoSalvageReplaced ? 'on' : ''}"></i></button>
         <button class="toggle" data-action="set-auto-worse"><span>Auto-salvage non-upgrades<small>Skip the compare dialog for drops that would lower your CP</small></span><i class="sw ${s.autoSalvageWorse ? 'on' : ''}"></i></button>
         <h3>Auto-salvage rarity</h3>
@@ -1091,6 +1092,12 @@ export function showSettings(ctx: UIContext): void {
         g.setSimplifiedMenus(!g.simplifiedMenus);
         // Drop board-only pane when switching to condensed Clan tabs.
         if (g.simplifiedMenus && ctx.clanPane === 'board') ctx.clanPane = 'hall';
+        ctx.closeModal();
+        ctx.render();
+        showSettings(ctx);
+        break;
+      case 'set-landscape-phone-ui':
+        g.setLandscapePhoneUi(!g.landscapePhoneUi);
         ctx.closeModal();
         ctx.render();
         showSettings(ctx);

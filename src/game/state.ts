@@ -100,6 +100,11 @@ export interface Settings {
    * Default ON — turn off in Settings to restore the legacy menu layout without a code revert.
    */
   simplifiedMenus: boolean;
+  /**
+   * Phone landscape reflow (side-by-side stage|menus when short + landscape).
+   * Default ON — turn off in Settings to keep the portrait 9:16 column in landscape.
+   */
+  landscapePhoneUi: boolean;
 }
 
 export interface SaveData {
@@ -236,6 +241,7 @@ export function defaultSave(now = Date.now()): SaveData {
       muted: false,
       speed: 1,
       simplifiedMenus: true,
+      landscapePhoneUi: true,
     },
     createdAt: now,
     clanTokens: 0,
@@ -456,6 +462,9 @@ function normalizeSettings(
   // Missing key → ON so existing saves pick up the condensed shell until opted out.
   merged.simplifiedMenus =
     parsed && 'simplifiedMenus' in parsed ? !!parsed.simplifiedMenus : fresh.simplifiedMenus;
+  // Missing key → ON so phones get landscape reflow until opted out.
+  merged.landscapePhoneUi =
+    parsed && 'landscapePhoneUi' in parsed ? !!parsed.landscapePhoneUi : fresh.landscapePhoneUi;
   return merged;
 }
 

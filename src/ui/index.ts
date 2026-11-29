@@ -319,7 +319,12 @@ export function mountUI(
 
   // ---- rendering ----------------------------------------------------------
 
+  function syncLandscapePhoneClass(): void {
+    frame.classList.toggle('landscape-phone', game.landscapePhoneUi);
+  }
+
   function renderNow(): void {
+    syncLandscapePhoneClass();
     const wide = ctx.tab !== 'camp';
     pane.classList.toggle('wide', wide);
     const keepScroll = scrollTab === ctx.tab;
