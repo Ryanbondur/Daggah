@@ -142,7 +142,8 @@ describe('clan shell', () => {
     const aisAfter = joiner.clan!.members.filter((m) => m.isAi);
     expect(aisAfter.length).toBe(beforeAi.length - 1);
     // Weakest Mage AI seat gone (class-priority); other Mage AIs may remain in a full hall.
-    expect(aisAfter.some((m) => m.id === replacedMage.id)).toBe(false);
+    expect(replacedMage).toBeTruthy();
+    expect(aisAfter.some((m) => m.id === replacedMage!.id)).toBe(false);
     expect(joiner.clan!.members.filter((m) => !m.isAi).length).toBe(2);
 
     expect(await joiner.leaveClan()).toBeNull();

@@ -544,6 +544,13 @@ function clanBoardPeek(ctx: UIContext): string {
   const rankLine = you
     ? `Your clan <b>#${you.rank}</b> · ${fmt(you.score)} score`
     : 'Join a clan to appear on the board';
+  const peekAct = !liveReady
+    ? g
+        .livingAiActivityFeed()
+        .slice(0, 2)
+        .map((a) => `<span class="lb-peek-act ${a.simulated ? 'sim' : 'played'}">${escapeHtml(a.chip)} · ${escapeHtml(a.text)}</span>`)
+        .join('')
+    : '';
   return `<div class="clan-board-peek">
     <div class="clan-board-peek-head">
       <b>Season board</b>
@@ -551,6 +558,7 @@ function clanBoardPeek(ctx: UIContext): string {
     </div>
     <p class="lb-you">${rankLine}</p>
     <div class="lb-peek-list">${top}</div>
+    ${peekAct ? `<div class="lb-peek-acts">${peekAct}</div>` : ''}
   </div>`;
 }
 
@@ -744,10 +752,11 @@ function renderClanBoardPane(ctx: UIContext, opts: { embed?: boolean } = {}): st
     .slice(0, 10)
     .map((e) => {
       const mine = e.isPlayer ? ' mine' : '';
+      const losses = typeof e.losses === 'number' ? e.losses : 0;
       return `<div class="lb-row${mine}" data-rank="${e.rank}">
         <span class="lb-rank">#${e.rank}</span>
         <span class="lb-name">${escapeHtml(e.name)}${e.isPlayer ? ' <em>you</em>' : ''}</span>
-        <span class="lb-meta">${e.wins}W · ${e.members}</span>
+        <span class="lb-meta">${e.wins}W–${losses}L · ${e.members}</span>
         <b class="lb-score">${fmt(e.score)}</b>
       </div>`;
     })
@@ -756,13 +765,27 @@ function renderClanBoardPane(ctx: UIContext, opts: { embed?: boolean } = {}): st
     ? `<p class="lb-you">Your clan ranks <b>#${you.rank}</b> with <b>${fmt(you.score)}</b> season score.</p>`
     : `<p class="lb-you">Create or join a clan to appear on the board.</p>`;
 
+  const activity = !liveReady
+    ? g
+        .livingAiActivityFeed()
+        .slice(0, 6)
+        .map((a) => {
+          const cls = a.simulated ? 'sim' : 'played';
+          return `<div class="lb-activity ${cls}"><span class="lb-activity-chip">${escapeHtml(a.chip)}</span><span>${escapeHtml(a.text)}</span></div>`;
+        })
+        .join('')
+    : '';
+  const activityBlock = activity
+    ? `<div class="lb-activity-list" aria-label="Recent clan fights"><b>Recent activity</b>${activity}</div>`
+    : '';
+
   const wrapClass = embed ? 'clan-board-embed' : 'clan-panel';
   return `<div class="${wrapClass}">
     <div class="lb-hero">
       <img src="${asset('ui/season-board.webp')}" alt="" />
       <div>
         <b>Clan Leaderboard</b>
-        <span>Season ${seasonId} · ${escapeHtml(sourceLabel)}</span>
+        <span>Season ${seasonId} · day ${g.seasonDay} · ${escapeHtml(sourceLabel)}</span>
       </div>
     </div>
     ${boardErr}
@@ -771,10 +794,11 @@ function renderClanBoardPane(ctx: UIContext, opts: { embed?: boolean } = {}): st
       <div class="lb-head"><span>#</span><span>Clan</span><span>Record</span><span>Score</span></div>
       ${rows}
     </div>
+    ${activityBlock}
     <p class="tagline">Score = wins×100 + tokens + members×8 − losses×12.${
       liveReady
         ? ' Cloud sync publishes your clan to this board.'
-        : ' Living AI clans fight off-screen and hold board spots until the season API responds.'
+        : ' AI W/L follows CP (slow early, ramps with the season) plus played fights. Season sim / AI 4v4 chips ≠ your matches.'
     }</p>
   </div>`;
 }
