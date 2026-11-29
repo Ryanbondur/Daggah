@@ -401,8 +401,9 @@ export function rosterReady(members: ClanMember[]): boolean {
 }
 
 /**
- * Auto-fill empty class slots with AI teammates (player class stays human).
- * Enough AI so 4v4 always queues — one of each class.
+ * Auto-fill the clan with AI teammates up to {@link CLAN_MAX_SIZE} (25).
+ * Ensures every class is present first, then pads with a balanced class mix.
+ * Player class seats stay human — AI never replaces the local player.
  */
 export function fillAiRoster(
   clan: ClanData,
@@ -420,7 +421,20 @@ export function fillAiRoster(
   while (clan.members.length + added.length < CLAN_MIN_SIZE) {
     const free = HERO_CLASSES.filter((c) => ![...clan.members, ...added].some((m) => m.heroClass === c));
     if (!free.length) break;
-    added.push(buildAiMember(rng, free[0], playerLevel, 'member', tier));
+    added.push(buildAiMember(rng, free[0]!, playerLevel, 'member', tier));
+  }
+  // Pad to full hall capacity so the clan feels populated (best-of-class queue can pick).
+  let guard = 0;
+  while (clan.members.length + added.length < CLAN_MAX_SIZE && guard < CLAN_MAX_SIZE) {
+    guard += 1;
+    const present = [...clan.members, ...added];
+    const counts = HERO_CLASSES.map(
+      (c) => [c, present.filter((m) => m.heroClass === c).length] as const,
+    );
+    counts.sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0]));
+    const cls = counts[0]![0];
+    const lvl = Math.max(1, playerLevel + Math.floor(rng.next() * 5) - 2);
+    added.push(buildAiMember(rng, cls, lvl, 'member', tier));
   }
   return added;
 }
@@ -430,7 +444,29 @@ export function recruitForRoster(clan: ClanData, rng: Rng, playerLevel: number):
   return fillAiRoster(clan, rng, playerLevel, 'scaled');
 }
 
-/** Pick one of each class for the 4v4 queue (player always included; prefer real humans over AI). */
+/**
+ * Strongest member of a class for 4v4 queue picks.
+ * Prefers real humans over AI, then highest CP within that pool.
+ */
+export function pickStrongestForClass(
+  members: ClanMember[],
+  heroClass: HeroClass,
+  opts?: { excludePlayer?: boolean },
+): ClanMember | null {
+  const excludePlayer = opts?.excludePlayer !== false;
+  const candidates = members.filter(
+    (m) => m.heroClass === heroClass && (!excludePlayer || !m.isPlayer),
+  );
+  if (!candidates.length) return null;
+  const reals = candidates.filter((m) => !m.isAi);
+  const pool = reals.length ? reals : candidates;
+  return pool.reduce((best, m) => (m.cp > best.cp ? m : best));
+}
+
+/**
+ * Pick one of each class for the 4v4 queue.
+ * Player always included; other seats = strongest real of that class, else strongest AI.
+ */
 export function pickQueueRoster(members: ClanMember[], playerClass: HeroClass): ClanMember[] | null {
   if (!rosterReady(members)) return null;
   const player = members.find((m) => m.isPlayer);
@@ -438,8 +474,7 @@ export function pickQueueRoster(members: ClanMember[], playerClass: HeroClass): 
   const team: ClanMember[] = [player];
   for (const cls of HERO_CLASSES) {
     if (cls === playerClass) continue;
-    const real = members.find((m) => !m.isPlayer && !m.isAi && m.heroClass === cls);
-    const pick = real ?? members.find((m) => !m.isPlayer && m.heroClass === cls);
+    const pick = pickStrongestForClass(members, cls);
     if (!pick) return null;
     team.push(pick);
   }

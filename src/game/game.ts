@@ -137,6 +137,16 @@ import {
   setMemberRole,
   viewClanForHuman,
 } from './clan';
+import {
+  applyPlayerResultToLivingClan,
+  buildLivingClanLeaderboard,
+  formatLivingAiActivity,
+  pickLivingAiOpponent,
+  sanitizeLivingAiWorld,
+  simulateLivingAiClanActivity,
+  type LivingAiActivity,
+  type LivingAiWorld,
+} from './livingAiClans';
 import type { ClanBracketId } from './clanBrackets';
 import {
   BRACKET_TARGET_AVG_CP,
@@ -402,6 +412,82 @@ export class Game {
     if (!availableSpeeds(this.save.level).includes(this.save.settings.speed)) {
       this.save.settings.speed = 1;
     }
+    // Living AI world is seeded lazily on clan board / queue (avoid boot cost).
+  }
+
+  /** Seed / migrate living AI clans for the current season. */
+  ensureLivingAiWorld(now = Date.now()): LivingAiWorld {
+    const world = sanitizeLivingAiWorld(
+      this.save.livingAiWorld,
+      this.save.season.seasonId,
+      this.save.level || 1,
+      this.rng,
+      now,
+      this.seasonDay,
+    );
+    this.save.livingAiWorld = world;
+    return world;
+  }
+
+  /**
+   * Advance CP season curve + off-screen AI-vs-AI 4v4s so the board shows activity.
+   * Safe to call from Clan tab / queue; throttled inside the sim helper.
+   */
+  refreshLivingAiActivity(opts?: { force?: boolean }): LivingAiWorld {
+    const world = this.ensureLivingAiWorld();
+    const next = simulateLivingAiClanActivity(world, this.rng, Date.now(), {
+      ...opts,
+      seasonDay: this.seasonDay,
+    });
+    this.save.livingAiWorld = next;
+    return next;
+  }
+
+  /** Local season board entries (living AI clans + player). */
+  localLivingClanBoard(): ReturnType<typeof buildLivingClanLeaderboard> {
+    const world = this.refreshLivingAiActivity();
+    const clan = this.save.clan;
+    const player = clan
+      ? {
+          name: clan.name,
+          code: clan.code,
+          wins: this.save.clanWins,
+          losses: this.save.clanLosses,
+          tokens: this.save.clanTokens,
+          members: clan.members.length,
+        }
+      : null;
+    return buildLivingClanLeaderboard(world, player);
+  }
+
+  /** Recent living-AI / played activity for halls & board (simulated chips distinguishable). */
+  livingAiActivityFeed(): Array<LivingAiActivity & { text: string; chip: string }> {
+    const world = this.refreshLivingAiActivity();
+    return (world.activity ?? []).map((row) => {
+      const fmt = formatLivingAiActivity(row);
+      return { ...row, text: fmt.text, chip: fmt.chip };
+    });
+  }
+
+  /**
+   * Pick a living AI clan near ally CP for practice / AI fallback rivals.
+   * Returns null when the world has no usable roster.
+   */
+  pickLivingAiRival(allyTeamCp: number): {
+    clanId: string;
+    clanName: string;
+    teamCp: number;
+    roster: import('./clan').ClanMember[];
+  } | null {
+    const world = this.ensureLivingAiWorld();
+    const hit = pickLivingAiOpponent(world, allyTeamCp, this.rng);
+    if (!hit) return null;
+    return {
+      clanId: hit.clan.id,
+      clanName: hit.clan.name,
+      teamCp: hit.roster.reduce((s, m) => s + m.cp, 0),
+      roster: hit.roster,
+    };
   }
 
   /**
@@ -526,7 +612,14 @@ export class Game {
   }
 
   get speed(): number {
+    // Clan 4v4 stage playback is locked to 1x (adventure keeps settings.speed).
+    if (this.mode === 'pvp') return 1;
     return this.save.settings.speed;
+  }
+
+  /** True while a clan 4v4 is on stage — HUD / settings cannot raise battle speed. */
+  get clanFightSpeedLocked(): boolean {
+    return this.mode === 'pvp';
   }
 
   get currentAct(): number {
@@ -2704,24 +2797,24 @@ export class Game {
     return null;
   }
 
-  /** Fill missing class slots with AI teammates (keeps the human on their class). */
+  /** Fill the clan with AI teammates up to {@link CLAN_MAX_SIZE} (keeps the human on their class). */
   fillAiClanRoster(): string | null {
     if (!this.save.clan) return 'Join or create a clan first.';
     this.syncClanFromHall();
     this.save.clan.members = this.save.clan.members.map(normalizeClanMember);
-    if (this.save.clan.members.length >= CLAN_MAX_SIZE && missingClasses(this.save.clan.members).length) {
-      return `Clan is full (${CLAN_MAX_SIZE}).`;
+    if (this.save.clan.members.length >= CLAN_MAX_SIZE) {
+      return `Clan is already full (${CLAN_MAX_SIZE}/${CLAN_MAX_SIZE}).`;
     }
     const added = fillAiRoster(this.save.clan, this.rng, this.save.level, 'scaled');
     if (!added.length) {
-      if (rosterReady(this.save.clan.members)) return 'Roster already has one of each class.';
-      return `Clan is full (${CLAN_MAX_SIZE}).`;
+      return `Clan is already full (${CLAN_MAX_SIZE}/${CLAN_MAX_SIZE}).`;
     }
     this.save.clan.members.push(...added);
     this.publishHall();
-    this.toast(`AI fillers: ${added.map((m) => m.heroClass).join(', ')}`, 'good');
+    const total = this.save.clan.members.length;
+    this.toast(`AI filled to ${total}/${CLAN_MAX_SIZE} (+${added.length})`, 'good');
     this.say(
-      `AI roster filled (+${added.length}). Real joins prefer redundant-class AI, then lowest CP.`,
+      `AI roster filled to ${total}/${CLAN_MAX_SIZE}. 4v4 picks the strongest of each class. Real joins prefer redundant-class AI, then lowest CP.`,
     );
     this.changed();
     return null;
@@ -2794,6 +2887,8 @@ export class Game {
     waitS?: number;
     /** Pre-seeded rivals from the match-found sheet (keeps preview = fight). */
     enemyRoster?: ClanMember[];
+    livingAiClanId?: string;
+    livingAiClanName?: string;
   }): string | null {
     if (this.mode === 'pvp') return 'Clan fight in progress.';
     if (this.mode !== 'camp' || this.battle) return 'Retreat to camp before queuing.';
@@ -3021,6 +3116,10 @@ export class Game {
     practiceFallback?: boolean;
     /** Pre-seeded AI rivals (match-found preview). Ignored when liveMatch is set. */
     enemyRoster?: ClanMember[];
+    /** Living AI clan id when rivals came from the seeded world. */
+    livingAiClanId?: string;
+    /** Display name for living AI rivals. */
+    livingAiClanName?: string;
   }): string | null {
     if (this.mode === 'pvp') return 'Clan fight in progress.';
     if (this.mode !== 'camp' || this.battle) return 'Retreat to camp before queuing.';
@@ -3066,11 +3165,25 @@ export class Game {
     const atTop = natural === 'nightscar';
     const waitS = opts?.waitS ?? PRACTICE_MATCH_WAIT_S;
     const band = matchCpBandForQueue(waitS, { atTopOfLadder: atTop });
-    const enemies = live
+    let livingClanId = opts?.livingAiClanId;
+    let livingClanName = opts?.livingAiClanName;
+    let enemies = live
       ? live.enemy.roster.map((m) => normalizeClanMember({ ...m, isPlayer: false }))
       : opts?.enemyRoster && opts.enemyRoster.length === 4
         ? opts.enemyRoster.map((m) => normalizeClanMember({ ...m, isPlayer: false }))
-        : buildOpponentRoster(this.rng, roster, matchAvg, { bandPct: band.pct });
+        : null;
+    if (!enemies && !live) {
+      this.refreshLivingAiActivity();
+      const living = this.pickLivingAiRival(matchAvg * 4);
+      if (living) {
+        enemies = living.roster.map((m) => normalizeClanMember({ ...m, isPlayer: false }));
+        livingClanId = living.clanId;
+        livingClanName = living.clanName;
+      } else {
+        enemies = buildOpponentRoster(this.rng, roster, matchAvg, { bandPct: band.pct });
+      }
+    }
+    if (!enemies) enemies = buildOpponentRoster(this.rng, roster, matchAvg, { bandPct: band.pct });
     const simRng = live ? mulberry32(live.seed) : this.rng;
     const result = simulatePvp(roster, enemies, this.save.gear, this.save.level, simRng, {
       bracket: matchBracket,
@@ -3097,6 +3210,17 @@ export class Game {
     this.save.clanTokens += awarded;
     if (result.won) this.save.clanWins += 1;
     else this.save.clanLosses += 1;
+    if (livingClanId && this.save.livingAiWorld) {
+      this.save.livingAiWorld = applyPlayerResultToLivingClan(
+        this.save.livingAiWorld,
+        livingClanId,
+        result.won,
+        {
+          playerClanName: this.save.clan.name,
+          seasonDay: this.seasonDay,
+        },
+      );
+    }
     this.bumpDaily('clan');
     this.advanceTutorial('clan');
     const tierNote = ` [${CLAN_BRACKET_LABEL[matchBracket]}${usedChallenge ? '↑' : ''}]`;
@@ -3104,9 +3228,11 @@ export class Game {
       awarded < gain ? ` (day cap ${TOKEN_DAY_CAP}; +${awarded})` : ` (+${awarded} tokens)`;
     const modeNote = live
       ? ` vs ${live.enemy.clanName}`
-      : result.practiceAi || opts?.practiceFallback
-        ? ' (AI practice)'
-        : '';
+      : livingClanName
+        ? ` vs ${livingClanName}`
+        : result.practiceAi || opts?.practiceFallback
+          ? ' (AI practice)'
+          : '';
     this.say(`Clan 4v4 ${result.won ? 'WIN' : 'LOSS'}${tierNote}${capNote}${modeNote}.`);
     this.toast(`${result.won ? 'Victory' : 'Defeat'}${tierNote}${capNote}`, result.won ? 'good' : 'bad');
     this.beginPvpPlayback(result, awarded);
@@ -3307,6 +3433,8 @@ export class Game {
     this.save.clanChallengeUpDayKey = '';
     this.save.clanNightscarUnlocked = false;
     this.save.clanNightscarMmr = 0;
+    this.save.livingAiWorld = null;
+    this.ensureLivingAiWorld();
     this.save.classPicked = false;
     this.battle = null;
     this.pvpPlayback = null;
@@ -3337,14 +3465,16 @@ export class Game {
   // ---- settings & dev -----------------------------------------------------
 
   setSpeed(speed: number): void {
+    if (this.clanFightSpeedLocked) return;
     if (!availableSpeeds(this.save.level).includes(speed)) return;
     this.save.settings.speed = speed;
     this.changed();
   }
 
   cycleSpeed(): void {
+    if (this.clanFightSpeedLocked) return;
     const speeds = availableSpeeds(this.save.level);
-    const i = speeds.indexOf(this.speed);
+    const i = speeds.indexOf(this.save.settings.speed);
     this.setSpeed(speeds[(i + 1) % speeds.length]);
   }
 

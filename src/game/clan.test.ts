@@ -109,9 +109,9 @@ describe('clan shell', () => {
     expect(leader.fillAiClanRoster()).toBeNull();
     const code = leader.clan!.code;
     const beforeAi = leader.clan!.members.filter((m) => m.isAi);
-    expect(beforeAi.length).toBeGreaterThan(0);
-    const mageAi = beforeAi.find((m) => m.heroClass === 'Mage');
-    expect(mageAi).toBeTruthy();
+    expect(beforeAi.length).toBe(CLAN_MAX_SIZE - 1);
+    const replacedMage = findAiToReplace(leader.clan!.members, 'Mage');
+    expect(replacedMage?.heroClass).toBe('Mage');
 
     // Second save shares hall registry storage but keeps its own progress key —
     // use a shim that namespaces the save blob while sharing clan halls.
@@ -141,8 +141,9 @@ describe('clan shell', () => {
     expect(joiner.clan?.members.some((m) => !m.isAi && !m.isPlayer)).toBe(true); // leader is real
     const aisAfter = joiner.clan!.members.filter((m) => m.isAi);
     expect(aisAfter.length).toBe(beforeAi.length - 1);
-    // Mage AI seat gone (class-priority); reals untouched.
-    expect(aisAfter.some((m) => m.id === mageAi!.id)).toBe(false);
+    // Weakest Mage AI seat gone (class-priority); other Mage AIs may remain in a full hall.
+    expect(replacedMage).toBeTruthy();
+    expect(aisAfter.some((m) => m.id === replacedMage!.id)).toBe(false);
     expect(joiner.clan!.members.filter((m) => !m.isAi).length).toBe(2);
 
     expect(await joiner.leaveClan()).toBeNull();
@@ -161,6 +162,24 @@ describe('clan shell', () => {
     await game.createClan('Alias');
     expect(game.recruitClanRoster()).toBeNull();
     expect(game.clanRosterReady()).toBe(true);
+  });
+
+  it('fills AI roster up to 25 and queues the strongest of each class', async () => {
+    const game = new Game(memoryStorage(), mulberry32(77));
+    game.pickClass('Warrior');
+    game.save.crystals = CLAN_CREATE_COST;
+    await game.createClan('Full Hall');
+    expect(game.fillAiClanRoster()).toBeNull();
+    expect(game.clan!.members.length).toBe(CLAN_MAX_SIZE);
+    expect(game.clan!.members.filter((m) => m.isAi).length).toBe(CLAN_MAX_SIZE - 1);
+    // Second fill is a no-op once full.
+    expect(game.fillAiClanRoster()).toMatch(/full/i);
+
+    const mages = game.clan!.members.filter((m) => !m.isPlayer && m.heroClass === 'Mage');
+    expect(mages.length).toBeGreaterThan(1);
+    const strongestMage = mages.reduce((a, b) => (a.cp >= b.cp ? a : b));
+    const roster = pickQueueRoster(game.clan!.members, 'Warrior')!;
+    expect(roster.find((m) => m.heroClass === 'Mage')?.id).toBe(strongestMage.id);
   });
 });
 
@@ -251,6 +270,28 @@ describe('4v4 auto-battle', () => {
     expect(game.mode).toBe('camp');
   });
 
+  it('locks clan 4v4 playback to 1x and ignores speed changes mid-fight', () => {
+    const game = new Game(memoryStorage(), mulberry32(11));
+    game.pickClass('Warrior');
+    game.save.level = 12;
+    game.save.stagesCleared = 15;
+    game.setSpeed(2);
+    expect(game.speed).toBe(2);
+    expect(game.queuePractice4v4()).toBeNull();
+    expect(game.mode).toBe('pvp');
+    expect(game.clanFightSpeedLocked).toBe(true);
+    expect(game.speed).toBe(1);
+    expect(game.save.settings.speed).toBe(2);
+    game.cycleSpeed();
+    game.setSpeed(1.5);
+    expect(game.save.settings.speed).toBe(2);
+    expect(game.speed).toBe(1);
+    game.finishPvpPlayback();
+    expect(game.mode).toBe('camp');
+    expect(game.clanFightSpeedLocked).toBe(false);
+    expect(game.speed).toBe(2);
+  });
+
   it('stage playback emits pvpFx then the existing breakdown event', () => {
     const game = new Game(memoryStorage(), mulberry32(42));
     game.pickClass('Warrior');
@@ -269,12 +310,14 @@ describe('4v4 auto-battle', () => {
     expect(game.pvpPlayback).toBeNull();
   });
 
-  it('recruitForRoster alias still fills one of each class', () => {
+  it('recruitForRoster alias still fills the hall to capacity', () => {
     const rng = mulberry32(5);
     const clan = createClan(rng, 'Legacy', snap('Warrior', 8, 400));
     const added = recruitForRoster(clan, rng, 8);
-    expect(added.length).toBe(3);
+    expect(added.length).toBe(CLAN_MAX_SIZE - 1);
     expect(added.every((m) => m.isAi)).toBe(true);
+    clan.members.push(...added);
+    expect(clan.members.length).toBe(CLAN_MAX_SIZE);
   });
 
   it('documents progressive CP match bands and practice uses the tight band', () => {

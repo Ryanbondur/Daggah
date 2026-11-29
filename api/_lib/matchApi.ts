@@ -45,7 +45,7 @@ function internalError(error: unknown, where: string): Response {
     return json(
       {
         error: 'database_unavailable',
-        hint: 'Matchmaking is temporarily unavailable. Queue practice 4v4 (AI) still works.',
+        hint: 'Matchmaking is temporarily unavailable. Queue vs AI still works.',
       },
       503,
     );
@@ -54,7 +54,7 @@ function internalError(error: unknown, where: string): Response {
     return json(
       {
         error: 'schema_missing',
-        hint: 'Matchmaking tables are not ready yet. Try practice 4v4 (AI).',
+        hint: 'Matchmaking tables are not ready yet. Try Queue vs AI.',
       },
       503,
     );
@@ -62,7 +62,7 @@ function internalError(error: unknown, where: string): Response {
   return json(
     {
       error: 'internal',
-      hint: 'Matchmaking request failed. Try practice 4v4 (AI).',
+      hint: 'Matchmaking request failed. Try Queue vs AI.',
     },
     500,
   );
