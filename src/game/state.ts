@@ -16,6 +16,7 @@ import {
   sanitizeClanCode,
   sanitizeClanName,
 } from './clan';
+import type { LivingAiWorld } from './livingAiClans';
 import { normalizeNonNegInt } from './ascended';
 import { clanRaidWeekKey } from './clanRaid';
 import { normalizeNightscarPity } from './nightscarPity';
@@ -152,6 +153,11 @@ export interface SaveData {
    * Empty until first create/join; then persisted across sessions.
    */
   clanHumanId: string;
+  /**
+   * Seeded AI clans that fight off-screen and appear on the local season board.
+   * Null until first sanitize/seed (Game.ensureLivingAiWorld).
+   */
+  livingAiWorld: LivingAiWorld | null;
   season: SeasonData;
   /** First-run tutorial coach. */
   tutorial: TutorialState;
@@ -248,6 +254,7 @@ export function defaultSave(now = Date.now()): SaveData {
     clanNightscarMmr: 0,
     clan: null,
     clanHumanId: '',
+    livingAiWorld: null,
     season: defaultSeason(now),
     tutorial: defaultTutorial(),
     lastSeenContentVersion: APP_CONTENT_VERSION,
@@ -471,6 +478,7 @@ function migrateClanFields(parsed: Partial<SaveData>, fresh: SaveData, now: numb
   | 'clanNightscarMmr'
   | 'clan'
   | 'clanHumanId'
+  | 'livingAiWorld'
   | 'season'
   | 'tutorial'
   | 'lastSeenContentVersion'
@@ -518,6 +526,11 @@ function migrateClanFields(parsed: Partial<SaveData>, fresh: SaveData, now: numb
       typeof parsed.clanHumanId === 'string' && parsed.clanHumanId.trim()
         ? sanitizeDomId(parsed.clanHumanId, 48)
         : '',
+    // Full sanitize/seed needs rng + level — Game.ensureLivingAiWorld does that on boot.
+    livingAiWorld:
+      parsed.livingAiWorld && typeof parsed.livingAiWorld === 'object'
+        ? (parsed.livingAiWorld as LivingAiWorld)
+        : null,
     season: parsed.season?.startedAt ? parsed.season : defaultSeason(parsed.createdAt ?? now),
     tutorial,
     lastSeenContentVersion,

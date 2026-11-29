@@ -435,7 +435,11 @@ export function mountUI(
     setText('#xp-txt', need ? `${fmt(game.save.xp)}/${fmt(need)}` : 'MAX');
     $('#xp-fill').style.width = need ? `${(game.save.xp / need) * 100}%` : '100%';
     $('#fight-toggle').classList.toggle('on', inBattle);
+    const speedBtn = $('#speed');
     setText('#speed', `${game.speed}x`);
+    speedBtn.classList.toggle('locked', game.clanFightSpeedLocked);
+    speedBtn.title = game.clanFightSpeedLocked ? 'Clan 4v4 locked to 1x' : 'Battle speed';
+    speedBtn.setAttribute('aria-disabled', game.clanFightSpeedLocked ? 'true' : 'false');
     setText('#crystal-val', fmt(game.save.crystals));
     $('#new-badge').hidden = !game.newSkillsAvailable;
 
@@ -594,8 +598,13 @@ export function mountUI(
         showChat(ctx);
         break;
       case 'speed':
-        if (game.save.level < 5) game.toast('1.5x speed unlocks at Lv.5', 'info');
-        else game.cycleSpeed();
+        if (game.clanFightSpeedLocked) {
+          game.toast('Clan 4v4 runs at 1x only', 'info');
+        } else if (game.save.level < 5) {
+          game.toast('1.5x speed unlocks at Lv.5', 'info');
+        } else {
+          game.cycleSpeed();
+        }
         break;
       case 'slot':
         showItemInfo(ctx, d.slot!);
