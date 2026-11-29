@@ -128,7 +128,7 @@ function renderCampGear(ctx: UIContext): string {
     ? `<button class="chip tut-chip" data-action="tutorial">Tutorial</button>`
     : '';
   const lastFight = g.lastFight
-    ? `<button class="chip last-fight-chip" data-action="last-fight" title="${escapeHtml(g.lastFight.title)}">Last fight</button>`
+    ? `<button class="round-btn last-fight-btn" data-action="last-fight" aria-label="Last fight" title="${escapeHtml(g.lastFight.title)}">${ICON.swords}</button>`
     : '';
   const arsenal = g.simplifiedMenus
     ? `<button class="round-btn" data-action="gear-hub" aria-label="Arsenal — loadouts, craft, sets">${ICON.loadouts}</button>`

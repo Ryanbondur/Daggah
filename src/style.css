@@ -970,16 +970,18 @@ button {
   border: 0.3cqw solid #5a3a00;
 }
 .round-btns {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
+  /* 3-across grid so Arsenal / Last fight / Bag / Hero / Settings share weight */
+  display: grid;
+  grid-template-columns: repeat(3, max(44px, 10cqw));
   gap: max(8px, 2cqw);
+  justify-content: end;
+  justify-items: center;
+  align-items: center;
   flex: none;
-  max-width: min(52vw, 210px);
 }
 .round-btns .tut-chip {
-  flex: 1 0 100%;
+  grid-column: 1 / -1;
+  width: 100%;
   text-align: center;
 }
 .round-btn {
@@ -4146,10 +4148,9 @@ button {
   grid-template-columns: repeat(auto-fill, minmax(14cqw, 1fr));
   max-width: 100%;
 }
-.last-fight-chip {
-  font-size: 2.6cqw;
-  padding: 1.2cqw 2cqw;
-  white-space: nowrap;
+/* Last fight — same beveled round as Arsenal / Bag / Hero / Settings */
+.round-btn.last-fight-btn {
+  box-shadow: 0 0 0 0.45cqw #7a7266, inset 0 0 1cqw rgba(0, 0, 0, 0.6);
 }
 @media (max-width: 420px) {
   .fight-summary .pvp-dps-row {
