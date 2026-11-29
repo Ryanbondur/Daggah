@@ -4250,41 +4250,58 @@ button {
 }
 
 /* ------------------------------------------------------------------ */
-/* Phone landscape reflow (DG landscape-iphone)
+/* Phone landscape — cinema composition (DG landscape-iphone)
    Gate: #frame.landscape-phone (settings.landscapePhoneUi, default ON)
    Match: short landscape viewports (iPhone Safari / PWA).
-   Portrait and taller landscape (tablets) keep the 9:16 column unchanged.
+   Portrait / tablets unchanged.
+
+   One composition:
+     [ STAGE (wide) + HUD overlay on stage bottom ] | [ clean parchment ]
+     [ compact nav — battle orb centered on stage, not the seam ]
+   Secondary chrome collapsed: track, chat log, nameplate, CP-rec, orb guards.
 */
 @media (orientation: landscape) and (max-height: 520px) {
   #frame.landscape-phone {
     width: 100%;
     max-width: none;
-    /*
-      Side-by-side: combat (stage+HUD) | menus (pane), nav full-bleed bottom.
-      Nav uses a fixed floor so 44px taps survive ~320–430px phone heights.
-    */
-    --band-hud: max(56px, 15%);
-    --band-nav: max(52px, 14%);
+    --ls-stage: 1.7fr;
+    --ls-pane: 1fr;
+    --ls-stage-pct: 63%; /* ≈ stage / (stage+pane) — keep in sync with frs */
+    --band-nav: max(46px, 12.5%);
     --mid-chrome-clearance: 0px;
-    grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) var(--band-hud) var(--band-nav);
+    --z-mid-chrome: 12;
+    grid-template-columns: minmax(0, var(--ls-stage)) minmax(0, var(--ls-pane));
+    grid-template-rows: minmax(0, 1fr) var(--band-nav);
+    background: #07060c;
   }
 
+  /* ---- Stage plane (combat + overlaid HUD) ---- */
   #frame.landscape-phone #stage {
     grid-column: 1;
     grid-row: 1;
+    z-index: 1;
   }
 
   #frame.landscape-phone #hud {
     grid-column: 1;
-    grid-row: 2;
+    grid-row: 1;
+    align-self: end;
+    height: max(54px, 17%);
+    z-index: 5;
+    border-top: 0;
+    background:
+      linear-gradient(to top, rgba(6, 5, 12, 0.94) 35%, rgba(6, 5, 12, 0.55) 72%, transparent);
+    overflow: visible;
+  }
+  #frame.landscape-phone #hud::before {
+    display: none;
   }
 
-  /* Pane sits in the right column (both camp and wide tabs). */
+  /* ---- Menu plane ---- */
   #frame.landscape-phone #pane,
   #frame.landscape-phone #pane.wide {
     grid-column: 2;
-    grid-row: 1 / 3;
+    grid-row: 1;
     position: relative;
     left: auto;
     right: auto;
@@ -4292,176 +4309,293 @@ button {
     bottom: auto;
     height: auto;
     min-height: 0;
-    z-index: 7;
+    z-index: 6;
     border-top: 0;
-    border-left: 0.55cqw solid #07060b;
+    border-left: 0.4cqw solid rgba(20, 16, 28, 0.9);
+    background:
+      linear-gradient(90deg, rgba(8, 7, 14, 0.55), transparent 18%),
+      var(--tex-stone);
+    background-size: auto, 55cqw;
   }
 
   #frame.landscape-phone #nav {
     grid-column: 1 / -1;
-    grid-row: 3;
-    min-height: 52px;
+    grid-row: 2;
+    min-height: 46px;
+    padding-top: 0.2cqh;
+    border-top: 0.4cqw solid #16141e;
   }
 
-  /* Wide panes no longer cover HUD — keep the combat log visible. */
+  /* ---- Collapse secondary stage chrome ---- */
+  #frame.landscape-phone .track,
+  #frame.landscape-phone .chat-log,
+  #frame.landscape-phone .plate .name,
+  #frame.landscape-phone .plate .cp-rec,
+  #frame.landscape-phone .orb img.guard,
+  #frame.landscape-phone .battle-btn .cost {
+    display: none !important;
+  }
   #frame.landscape-phone:has(#pane.wide) .chat-log {
-    visibility: visible;
+    visibility: hidden;
   }
 
-  /* Condensed mid-chrome: less float into the short stage. */
+  /* Slim plate — avatar + CP only */
+  #frame.landscape-phone .plate {
+    width: auto;
+    max-width: 42%;
+  }
+  #frame.landscape-phone .plate .avatar {
+    width: min(9cqw, 16cqh);
+    height: min(9cqw, 16cqh);
+    top: 0.4cqh;
+    left: 0.8cqw;
+    border-width: 0.45cqw;
+  }
+  #frame.landscape-phone .plate .power {
+    left: calc(0.8cqw + min(9cqw, 16cqh) + 1cqw);
+    top: 1.2cqh;
+    font-size: clamp(12px, 3.4cqh, 16px);
+    gap: 0.4cqw;
+  }
+  #frame.landscape-phone .plate .power svg {
+    width: clamp(12px, 3.6cqh, 16px);
+    height: clamp(12px, 3.6cqh, 16px);
+  }
+  #frame.landscape-phone .stage-title {
+    top: 0.6cqh;
+    width: min(48%, 42cqw);
+    font-size: clamp(11px, 3cqh, 15px);
+    line-height: 1.15;
+    -webkit-text-stroke-width: 0.35cqw;
+  }
+
+  /* Crystals sit on the stage plane (not over the parchment). */
+  #frame.landscape-phone .crystal-wallet {
+    top: max(0.5cqh, 4px);
+    right: calc(100% - var(--ls-stage-pct) + 0.6cqw);
+    left: auto;
+    padding: 0.35cqh 1.6cqw 0.35cqh 0.6cqw;
+    gap: 0.7cqw;
+    border-radius: 3cqw;
+  }
+  #frame.landscape-phone .crystal-wallet img {
+    width: min(5.2cqw, 11cqh);
+    height: min(5.2cqw, 11cqh);
+  }
+  #frame.landscape-phone .crystal-wallet b {
+    font-size: clamp(13px, 3.6cqh, 18px);
+    -webkit-text-stroke-width: 0.35cqw;
+  }
+
+  /* ---- HUD strip: calm row of controls ---- */
   #frame.landscape-phone .hud-btn {
-    top: max(-3.2cqh, -14px);
-    width: max(44px, min(9.2cqw, 48px));
-    height: max(44px, min(9.2cqw, 48px));
+    top: auto;
+    bottom: max(1.2cqh, 6px);
+    width: max(44px, min(8cqw, 46px));
+    height: max(44px, min(8cqw, 46px));
+    border-width: 0.35cqw;
+    box-shadow: 0 0 0 0.2cqw #3a3644;
   }
-
-  #frame.landscape-phone .speed-btn {
-    width: max(44px, min(8.5cqw, 46px));
-    height: max(44px, min(8.5cqw, 46px));
-    bottom: max(3.2cqh, 10px);
-    right: max(18cqw, 64px);
+  #frame.landscape-phone .hud-btn.chat {
+    left: 1cqw;
+  }
+  #frame.landscape-phone .hud-btn.fight {
+    right: 1cqw;
   }
 
   #frame.landscape-phone .orb {
-    bottom: max(2cqh, 8px);
+    bottom: max(1cqh, 4px);
+    width: min(11cqw, 48cqh);
+    height: min(11cqw, 48cqh);
+  }
+  #frame.landscape-phone .orb.hp {
+    left: max(11cqw, 48px);
+  }
+  #frame.landscape-phone .orb.en {
+    right: max(11cqw, 48px);
+  }
+  #frame.landscape-phone .orb .val {
+    font-size: max(10px, min(2.8cqw, 12px));
+    -webkit-text-stroke-width: 0.4cqw;
+  }
+  #frame.landscape-phone .orb .ring {
+    box-shadow:
+      inset 0 0 1cqw #000,
+      0 0 0 0.35cqw #121018,
+      0 0 0 0.7cqw #5a5564;
   }
 
+  #frame.landscape-phone .lvl-badge {
+    left: max(22cqw, 92px);
+    bottom: 0.2cqh;
+    width: max(26px, 5.5cqw);
+    height: max(26px, 5.5cqw);
+  }
+  #frame.landscape-phone .lvl-badge span {
+    font-size: max(10px, 2.6cqw);
+  }
   #frame.landscape-phone .xpbar {
-    height: max(12px, 2.6cqh);
-    bottom: 0.4cqh;
+    left: max(28cqw, 118px);
+    right: max(28cqw, 118px);
+    bottom: 0.6cqh;
+    height: max(11px, 2.4cqh);
+    border-width: 0.25cqw;
+  }
+  #frame.landscape-phone .xpbar .txt {
+    font-size: max(9px, 2cqw);
+  }
+  #frame.landscape-phone .speed-btn {
+    right: max(22cqw, 96px);
+    bottom: max(1.4cqh, 6px);
+    width: max(40px, min(7.5cqw, 42px));
+    height: max(40px, min(7.5cqw, 42px));
+    font-size: max(10px, 2cqw);
   }
 
-  /* Stage chrome — height-aware so plates don't eat the short stage. */
-  #frame.landscape-phone .plate .avatar {
-    width: min(11cqw, 22cqh);
-    height: min(11cqw, 22cqh);
-  }
-  #frame.landscape-phone .stage-title {
-    font-size: clamp(11px, 3.2cqh, 16px);
-    width: min(70%, 60cqw);
-  }
-  #frame.landscape-phone .track {
-    top: min(11cqw, 22cqh);
-    padding: 0.4cqh 1cqw;
-  }
-  #frame.landscape-phone .node {
-    width: min(6.2cqw, 12cqh);
-    height: min(6.2cqw, 12cqh);
-  }
-  #frame.landscape-phone .node.boss {
-    width: min(7.4cqw, 14cqh);
-    height: min(7.4cqw, 14cqh);
-  }
-  #frame.landscape-phone .crystal-wallet {
-    top: max(0.6cqh, 4px);
-    right: max(0.8cqw, 6px);
-    padding: 0.5cqh 2cqw 0.5cqh 0.8cqw;
-  }
-  #frame.landscape-phone .crystal-wallet img {
-    width: min(6.8cqw, 14cqh);
-    height: min(6.8cqw, 14cqh);
-  }
-  #frame.landscape-phone .crystal-wallet b {
-    font-size: clamp(14px, 4.2cqh, 22px);
-  }
-
-  /* Parchment pane — tighter padding; keep ≥44px taps on hubs / clan subs.
-     Bottom pad clears the floating battle orb without collapsing flex grids. */
+  /* ---- Parchment: breathe, one job ---- */
   #frame.landscape-phone .pane-inner {
-    inset: 0.5cqh 1cqw 0.3cqh;
-    padding: 1cqh 1.2cqw 0.8cqh;
-    padding-bottom: max(40px, 9cqh);
-    gap: 0.7cqh;
+    inset: 1cqh 1.4cqw 0.8cqh 1.2cqw;
+    padding: 1.4cqh 1.6cqw 1.2cqh;
+    padding-bottom: max(18px, 4cqh);
+    gap: 1cqh;
+    border-width: 0.35cqw;
+    box-shadow:
+      inset 0 0 4cqw rgba(40, 32, 18, 0.28),
+      inset 0 0 0 0.5cqw rgba(70, 58, 40, 0.35);
   }
   #frame.landscape-phone .pane-inner.scroll {
-    padding-bottom: max(52px, 12cqh);
+    padding-bottom: max(22px, 5cqh);
   }
   #frame.landscape-phone .pane-inner.pane-shop {
-    padding-bottom: max(28px, 6cqh);
+    padding-bottom: max(12px, 2.5cqh);
   }
-  /* Cap cqw fonts — full-bleed landscape width would otherwise blow up tabs. */
   #frame.landscape-phone .camp-sub {
-    font-size: max(13px, min(3.4cqw, 15px));
-    min-height: max(44px, 8cqh);
-    padding: max(8px, 1.1cqh) 0.6cqw;
+    font-size: max(13px, min(2.8cqw, 15px));
+    min-height: max(40px, 7.5cqh);
+    padding: max(7px, 1cqh) 0.6cqw;
   }
   #frame.landscape-phone .tab-title {
-    font-size: max(16px, min(5cqw, 20px));
+    font-size: max(15px, min(3.6cqw, 18px));
+    margin: 0 0 0.4cqh;
+  }
+  #frame.landscape-phone .tab-title small {
+    font-size: max(11px, 2.2cqw);
   }
   #frame.landscape-phone .gear-hub-tab,
   #frame.landscape-phone .clan-sub,
   #frame.landscape-phone .act-card.act-collapsed,
   #frame.landscape-phone .act-head.act-head-btn {
-    min-height: max(44px, 8cqh);
+    min-height: max(40px, 7.5cqh);
   }
   #frame.landscape-phone .gear-hub-tab,
   #frame.landscape-phone .clan-sub {
-    font-size: max(12px, min(3.2cqw, 14px));
-    padding: max(8px, 1.1cqh) 0.4cqw;
+    font-size: max(12px, min(2.6cqw, 14px));
+    padding: max(7px, 1cqh) 0.4cqw;
   }
   #frame.landscape-phone .round-btn {
-    width: max(44px, min(10cqw, 48px));
-    height: max(44px, min(10cqw, 48px));
+    width: max(40px, min(8.5cqw, 46px));
+    height: max(40px, min(8.5cqw, 46px));
   }
-  /* Dense gear grid in the shorter right column. */
   #frame.landscape-phone .gear-grid {
-    gap: 0.45cqw;
-    min-height: max(96px, 28cqh);
+    gap: 0.55cqw;
+    min-height: max(110px, 32cqh);
+    flex: 1 1 auto;
   }
   #frame.landscape-phone .slot .lv {
-    font-size: max(9px, min(2.15cqw, 11px));
+    font-size: max(9px, min(1.8cqw, 11px));
   }
-  /* Drop gargoyle/statue flair in the short HUD band — digits stay readable. */
-  #frame.landscape-phone .orb img.guard {
-    display: none;
+  #frame.landscape-phone .tut-chip {
+    font-size: max(10px, 2cqw) !important;
+    padding: 0.6cqh 1cqw !important;
   }
-  #frame.landscape-phone .orb .val {
-    font-size: max(11px, min(3.8cqw, 14px));
+  /* Quiet secondary copy in landscape menus */
+  #frame.landscape-phone .tagline,
+  #frame.landscape-phone .ai-banner {
+    font-size: max(11px, 2.2cqw);
+    margin: 0.4cqh 0;
   }
 
-  /* Battle orb — shorter float so it clears the short nav / pane seam. */
+  /* ---- Nav: quieter labels; battle over stage, not the seam ---- */
+  #frame.landscape-phone .nav-btn {
+    font-size: clamp(10px, 2.4cqh, 12px);
+    gap: 0;
+    min-height: 40px;
+    -webkit-text-stroke-width: 0.3cqw;
+  }
+  #frame.landscape-phone .nav-btn img {
+    height: clamp(20px, 5.5cqh, 26px);
+    max-width: 8cqw;
+  }
   #frame.landscape-phone .battle-btn {
-    width: clamp(60px, 12cqw, 76px);
-    height: clamp(72px, 16cqw, 92px);
-    bottom: 0.15cqh;
+    left: calc(var(--ls-stage-pct) / 2);
+    width: clamp(56px, 10cqw, 70px);
+    height: clamp(68px, 14cqw, 84px);
+    bottom: 0.1cqh;
   }
 
-  /* Modals / sheets — fit short height; avoid 86cqw blow-up on wide frames. */
+  /* ---- Sheets: wide + short (landscape-native) ---- */
   #frame.landscape-phone .sheet {
-    width: min(92%, 460px);
-    max-height: 92%;
-    padding: 2cqh 2.4cqw 1.6cqh;
+    width: min(88%, 560px);
+    max-height: 86%;
+    padding: 1.4cqh 2.6cqw 1.2cqh;
   }
   #frame.landscape-phone .sheet h2 {
-    font-size: clamp(16px, 4.5cqh, 22px);
-    margin-bottom: 1cqh;
+    font-size: clamp(15px, 4cqh, 20px);
+    margin-bottom: 0.6cqh;
   }
-  #frame.landscape-phone .sheet .btns .btn,
-  #frame.landscape-phone .close-x {
-    min-height: max(44px, 9cqh);
+  #frame.landscape-phone .sheet h3 {
+    font-size: clamp(12px, 3cqh, 15px);
+    margin: 0.8cqh 0 0.4cqh;
+  }
+  #frame.landscape-phone .sheet p {
+    font-size: max(12px, min(2.4cqw, 14px));
+    margin-bottom: 0.8cqh;
+  }
+  /* Cap cqw-scaled buttons — wide landscape frames otherwise inflate them. */
+  #frame.landscape-phone .btn {
+    font-size: max(13px, min(3cqw, 16px));
+    padding: max(8px, 1.1cqh) max(10px, 1.4cqw);
+  }
+  #frame.landscape-phone .sheet .btns {
+    margin-top: 1.2cqh;
+    gap: 1.2cqw;
+  }
+  #frame.landscape-phone .sheet .btns .btn {
+    min-height: max(44px, min(9cqw, 48px));
+  }
+  #frame.landscape-phone .tutorial-sheet .btn {
+    min-height: max(44px, min(9cqw, 48px));
   }
   #frame.landscape-phone .close-x {
-    width: max(36px, 7cqh);
-    height: max(36px, 7cqh);
-    top: 1cqh;
-    right: 1.5cqw;
+    width: max(34px, 6.5cqh);
+    height: max(34px, 6.5cqh);
+    min-height: 0;
+    top: 0.8cqh;
+    right: 1.2cqw;
+    font-size: max(14px, 3cqh);
   }
   #frame.landscape-phone .dim.top {
-    padding-top: min(18cqh, 12%);
+    padding-top: min(10cqh, 8%);
     align-items: center;
   }
   #frame.landscape-phone .cmp {
-    max-height: 94%;
-    padding: 0 3cqw;
-    gap: 2cqw;
+    max-height: 90%;
+    padding: 0 4cqw;
+    gap: 2.5cqw;
   }
   #frame.landscape-phone .login-sheet,
   #frame.landscape-phone .sheet.class-pick {
-    width: min(92%, 480px);
-    max-width: min(92%, 480px);
+    width: min(90%, 520px);
+    max-width: min(90%, 520px);
+  }
+  #frame.landscape-phone .class-grid {
+    gap: 1.4cqw;
+  }
+  #frame.landscape-phone .class-card {
+    padding: 1.4cqh 1.2cqw;
   }
   #frame.landscape-phone .class-card img {
-    width: min(22cqw, 28cqh);
-    height: min(22cqw, 28cqh);
+    width: min(16cqw, 22cqh);
+    height: min(16cqw, 22cqh);
   }
 }
