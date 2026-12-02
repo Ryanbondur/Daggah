@@ -181,20 +181,44 @@ export async function applyVerifiedMatchOutcome(input: {
   if (!clanCode) return;
   const clanName = cleanName(input.clanName);
 
-  await sql(
-    `insert into season_stats
-       (season_id, owner_key, clan_code, clan_name, wins, losses, tokens, members, updated_at)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, now())
-     on conflict (season_id, owner_key) do update set
-       clan_code = excluded.clan_code,
-       clan_name = coalesce(nullif(excluded.clan_name, ''), season_stats.clan_name),
-       wins = season_stats.wins + excluded.wins,
-       losses = season_stats.losses + excluded.losses,
-       tokens = season_stats.tokens + excluded.tokens,
-       members = greatest(season_stats.members, excluded.members),
-       updated_at = now()`,
-    [seasonId, input.ownerKey, clanCode, clanName, winInc, lossInc, tokenDelta, members],
+  // If the owner switched clans, rebind season_stats to the new code without
+  // carrying the previous clan's personal W/L under the new banner.
+  const prior = await sql<{ clan_code: string | null }>(
+    `select clan_code from season_stats where season_id = $1 and owner_key = $2 limit 1`,
+    [seasonId, input.ownerKey],
   );
+  const priorCode = cleanCode(prior[0]?.clan_code ?? null);
+  const switched = priorCode !== null && priorCode !== clanCode;
+
+  if (switched) {
+    await sql(
+      `update season_stats set
+         clan_code = $3,
+         clan_name = $4,
+         wins = $5,
+         losses = $6,
+         tokens = $7,
+         members = $8,
+         updated_at = now()
+       where season_id = $1 and owner_key = $2`,
+      [seasonId, input.ownerKey, clanCode, clanName, winInc, lossInc, tokenDelta, members],
+    );
+  } else {
+    await sql(
+      `insert into season_stats
+         (season_id, owner_key, clan_code, clan_name, wins, losses, tokens, members, updated_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, now())
+       on conflict (season_id, owner_key) do update set
+         clan_code = excluded.clan_code,
+         clan_name = coalesce(nullif(excluded.clan_name, ''), season_stats.clan_name),
+         wins = season_stats.wins + excluded.wins,
+         losses = season_stats.losses + excluded.losses,
+         tokens = season_stats.tokens + excluded.tokens,
+         members = greatest(season_stats.members, excluded.members),
+         updated_at = now()`,
+      [seasonId, input.ownerKey, clanCode, clanName, winInc, lossInc, tokenDelta, members],
+    );
+  }
 
   await sql(
     `insert into clan_results
@@ -208,6 +232,19 @@ export async function applyVerifiedMatchOutcome(input: {
        members = greatest(clan_results.members, excluded.members),
        updated_at = now()`,
     [seasonId, clanCode, clanName, winInc, lossInc, tokenDelta, members],
+  );
+}
+
+/**
+ * Clear the owner's season_stats clan binding after leave.
+ * Does not touch clan_results (other members keep the historical board).
+ */
+export async function clearOwnerSeasonClanBinding(ownerKey: string): Promise<void> {
+  await sql(
+    `update season_stats
+     set clan_code = null, clan_name = null, members = 0, updated_at = now()
+     where owner_key = $1 and clan_code is not null`,
+    [ownerKey],
   );
 }
 

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { GET as boardGet } from '../../api/_lib/clanBoardApi';
 import {
   applyVerifiedMatchOutcome,
+  clearOwnerSeasonClanBinding,
   clanSeasonScore,
   extractSeasonReport,
   listClanResults,
@@ -209,6 +210,56 @@ describe('clan season leaderboard (DG-120)', () => {
     const hit = rows.find((r) => r.clan_code === 'VER1');
     expect(hit?.wins).toBe(2);
     expect(hit?.tokens).toBe(40);
+  });
+
+  it('rebinding season_stats on clan switch leaves the old clan_results row intact', async () => {
+    await applyVerifiedMatchOutcome({
+      ownerKey: 'switcher',
+      seasonId: 1,
+      clanCode: 'OLD1',
+      clanName: 'Old Hall',
+      won: true,
+      tokenDelta: 20,
+      members: 4,
+    });
+    await applyVerifiedMatchOutcome({
+      ownerKey: 'switcher',
+      seasonId: 1,
+      clanCode: 'OLD1',
+      clanName: 'Old Hall',
+      won: true,
+      tokenDelta: 20,
+      members: 4,
+    });
+
+    await applyVerifiedMatchOutcome({
+      ownerKey: 'switcher',
+      seasonId: 1,
+      clanCode: 'NEW1',
+      clanName: 'New Hall',
+      won: true,
+      tokenDelta: 15,
+      members: 5,
+    });
+
+    const rows = await listClanResults(1);
+    expect(rows.find((r) => r.clan_code === 'OLD1')).toMatchObject({ wins: 2, tokens: 40 });
+    expect(rows.find((r) => r.clan_code === 'NEW1')).toMatchObject({ wins: 1, tokens: 15 });
+
+    const stats = await sql<{ clan_code: string | null; wins: number }>(
+      `select clan_code, wins from season_stats where owner_key = $1 and season_id = 1`,
+      ['switcher'],
+    );
+    expect(stats[0]).toMatchObject({ clan_code: 'NEW1', wins: 1 });
+
+    await clearOwnerSeasonClanBinding('switcher');
+    const cleared = await sql<{ clan_code: string | null; wins: number }>(
+      `select clan_code, wins from season_stats where owner_key = $1 and season_id = 1`,
+      ['switcher'],
+    );
+    expect(cleared[0]?.clan_code).toBeNull();
+    expect(cleared[0]?.wins).toBe(1); // personal contribution retained; clan link cleared
+    expect(rows.find((r) => r.clan_code === 'OLD1')?.wins).toBe(2);
   });
 
   it('mergePlayerOntoBoard inserts or upgrades the local clan', () => {

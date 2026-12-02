@@ -2101,8 +2101,8 @@ export function showSeasonBoard(ctx: UIContext): void {
           <div><b>Day ${day} / 30</b><span>${remainD}d ${remainH}h remaining</span>
           <div class="season-timer"><i style="width:${Math.min(100, (day / 30) * 100)}%"></i></div></div>
         </div>
-        <div class="row"><span>Clan record</span><b>${g.save.clanWins}W / ${g.save.clanLosses}L</b></div>
-        <div class="row"><span>Clan tokens</span><b>${fmt(g.save.clanTokens)}</b></div>
+        <div class="row"><span>Clan record</span><b>${g.playerClanBoardStanding()?.wins ?? 0}W / ${g.playerClanBoardStanding()?.losses ?? 0}L</b></div>
+        <div class="row"><span>Your clan tokens</span><b>${fmt(g.save.clanTokens)}</b></div>
         <div class="row"><span>Tokens today</span><b>${g.save.clanTokensEarnedToday} / ${TOKEN_DAY_CAP}</b></div>
         <div class="row"><span>Login days</span><b>${g.save.seasonLoginDays.length}</b></div>
         <h3>Local milestones</h3>

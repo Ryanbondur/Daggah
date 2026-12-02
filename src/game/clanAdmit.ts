@@ -32,6 +32,41 @@ export interface ClanData {
   name: string;
   code: string;
   members: ClanMember[];
+  /**
+   * Hall-bound season standings (W/L/tokens). Survives member leave/join so a
+   * new member binds to this clan's record instead of carrying a prior clan's
+   * personal save.clanWins. Optional on legacy halls — callers coalesce to 0.
+   */
+  wins?: number;
+  losses?: number;
+  tokens?: number;
+}
+
+/** Non-negative int season counters for a hall. */
+export function readClanSeasonRecord(clan: Pick<ClanData, 'wins' | 'losses' | 'tokens'>): {
+  wins: number;
+  losses: number;
+  tokens: number;
+} {
+  const asInt = (n: unknown) => {
+    const v = typeof n === 'number' ? n : Number(n);
+    return Number.isFinite(v) ? Math.max(0, Math.floor(v)) : 0;
+  };
+  return { wins: asInt(clan.wins), losses: asInt(clan.losses), tokens: asInt(clan.tokens) };
+}
+
+/** Prefer the stronger absolute snapshot (publish / multi-client merge). */
+export function mergeClanSeasonRecords(
+  a: Pick<ClanData, 'wins' | 'losses' | 'tokens'>,
+  b: Pick<ClanData, 'wins' | 'losses' | 'tokens'>,
+): { wins: number; losses: number; tokens: number } {
+  const left = readClanSeasonRecord(a);
+  const right = readClanSeasonRecord(b);
+  return {
+    wins: Math.max(left.wins, right.wins),
+    losses: Math.max(left.losses, right.losses),
+    tokens: Math.max(left.tokens, right.tokens),
+  };
 }
 
 export type ClanPlayerSnapshot = {
@@ -201,10 +236,14 @@ export function viewClanForHuman(clan: ClanData, humanId: string): ClanData {
 /** Snapshot for the shared hall: strip local isPlayer; keep isAi false for humans. */
 export function hallSnapshot(clan: ClanData): ClanData {
   const code = sanitizeClanCode(clan.code);
+  const record = readClanSeasonRecord(clan);
   return {
     id: clan.id,
     name: sanitizeClanName(clan.name),
     code,
+    wins: record.wins,
+    losses: record.losses,
+    tokens: record.tokens,
     members: (clan.members ?? []).map((m) => {
       const n = normalizeClanMember(m);
       return {
@@ -227,10 +266,14 @@ export function removeHumanFromClan(clan: ClanData, humanId: string): ClanData |
     const promote = members.find((m) => m.isAi === false) ?? members[0];
     if (promote) promote.role = 'leader';
   }
+  const record = readClanSeasonRecord(clan);
   return {
     id: clan.id,
     name: sanitizeClanName(clan.name),
     code: sanitizeClanCode(clan.code),
+    wins: record.wins,
+    losses: record.losses,
+    tokens: record.tokens,
     members,
   };
 }

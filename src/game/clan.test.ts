@@ -29,6 +29,7 @@ import {
 import {
   CLAN_INVITE_TTL_MS,
   createClanInvite,
+  lookupClanHall,
   lookupClanInvite,
   publishClanHall,
   requestClanJoin,
@@ -84,6 +85,15 @@ function memoryStorage(): Storage {
     setItem: (k, v) => void m.set(k, v),
     removeItem: (k) => void m.delete(k),
   };
+}
+
+function hashSeed(s: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0 || 1;
 }
 
 describe('clan shell', () => {
@@ -158,6 +168,104 @@ describe('clan shell', () => {
 
     expect(await joiner.leaveClan()).toBeNull();
     expect(joiner.clan).toBeNull();
+  });
+
+  it('leave+join binds hall W/L to the new clan without wiping the old hall record', async () => {
+    const shared = memoryStorage();
+    const maker = (prefix: string) => {
+      const store: Storage = {
+        getItem: (k) =>
+          k === 'daggah.save' || k === 'daggah.save.bak' ? shared.getItem(`${prefix}.${k}`) : shared.getItem(k),
+        setItem: (k, v) => {
+          if (k === 'daggah.save' || k === 'daggah.save.bak') shared.setItem(`${prefix}.${k}`, v);
+          else shared.setItem(k, v);
+        },
+        removeItem: (k) => {
+          if (k === 'daggah.save' || k === 'daggah.save.bak') shared.removeItem(`${prefix}.${k}`);
+          else shared.removeItem(k);
+        },
+      };
+      return new Game(store, mulberry32(hashSeed(prefix)));
+    };
+
+    const oldLeader = maker('old');
+    oldLeader.pickClass('Warrior');
+    oldLeader.save.crystals = CLAN_CREATE_COST;
+    expect(await oldLeader.createClan('Old Banner')).toBeNull();
+    oldLeader.save.clan = {
+      ...oldLeader.save.clan!,
+      wins: 12,
+      losses: 3,
+      tokens: 240,
+    };
+    publishClanHall(shared, oldLeader.save.clan!);
+    // Personal counters look like the old clan — the bug path before hall binding.
+    oldLeader.save.clanWins = 12;
+    oldLeader.save.clanLosses = 3;
+    oldLeader.save.clanTokens = 240;
+    expect(oldLeader.playerClanBoardStanding()?.wins).toBe(12);
+    const oldCode = oldLeader.clan!.code;
+
+    const newLeader = maker('new');
+    newLeader.pickClass('Mage');
+    newLeader.save.crystals = CLAN_CREATE_COST;
+    expect(await newLeader.createClan('New Banner')).toBeNull();
+    expect(newLeader.clan!.code).not.toBe(oldCode);
+    newLeader.save.clan = {
+      ...newLeader.save.clan!,
+      wins: 2,
+      losses: 1,
+      tokens: 40,
+    };
+    publishClanHall(shared, newLeader.save.clan!);
+    const newCode = newLeader.clan!.code;
+
+    // Switcher leaves old banner (hall keeps 12W) and joins the new one.
+    const switcher = maker('switch');
+    switcher.pickClass('Rogue');
+    switcher.save.clanHumanId = 'human_switch_test';
+    const oldLeaderSeat = {
+      ...oldLeader.save.clan!.members.find((m) => m.isPlayer)!,
+      isPlayer: false,
+      isAi: false,
+    };
+    switcher.save.clan = {
+      ...oldLeader.save.clan!,
+      members: [
+        oldLeaderSeat,
+        {
+          id: 'human_switch_test',
+          name: 'Switcher',
+          heroClass: 'Rogue',
+          role: 'member',
+          isPlayer: true,
+          isAi: false,
+          level: 10,
+          cp: 500,
+          loadout: [...DEFAULT_LOADOUT.Rogue],
+          primary: null,
+        },
+      ],
+    };
+    switcher.save.clanWins = 12;
+    switcher.save.clanLosses = 3;
+    publishClanHall(shared, switcher.save.clan!);
+
+    expect(await switcher.leaveClan()).toBeNull();
+    expect(switcher.clan).toBeNull();
+    expect(switcher.playerClanBoardStanding()).toBeNull();
+    // Old hall record intact for remaining members.
+    expect(lookupClanHall(shared, oldCode)?.wins).toBe(12);
+
+    expect(await switcher.joinClan(newCode)).toBeNull();
+    expect(switcher.clan?.code).toBe(newCode);
+    expect(switcher.playerClanBoardStanding()).toMatchObject({
+      wins: 2,
+      losses: 1,
+      tokens: 40,
+    });
+    // Personal quest counters may still reflect history — UI/board must not.
+    expect(switcher.save.clanWins).toBe(12);
   });
 
   it('caps daily clan tokens', () => {

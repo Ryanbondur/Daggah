@@ -60,7 +60,16 @@ export interface ClanData {
   name: string;
   code: string;
   members: ClanMember[];
+  /** Hall-bound season standings — see clanAdmit.ClanData. */
+  wins?: number;
+  losses?: number;
+  tokens?: number;
 }
+
+export {
+  readClanSeasonRecord,
+  mergeClanSeasonRecords,
+} from './clanAdmit';
 
 function asAdmitClan(clan: ClanData): AdmitClanData {
   return clan as unknown as AdmitClanData;
@@ -366,6 +375,9 @@ export function createClan(
     id: `clan_${Math.floor(rng.next() * 1e9).toString(36)}`,
     name: trimmed,
     code: makeCode(rng),
+    wins: 0,
+    losses: 0,
+    tokens: 0,
     members: [playerMember],
   };
 }

@@ -125,9 +125,11 @@ import {
   dayKey,
   fillAiRoster,
   kickAiMember,
+  mergeClanSeasonRecords,
   missingClasses,
   normalizeClanMember,
   pickQueueRoster,
+  readClanSeasonRecord,
   rosterReady,
   sanitizeClanCode,
   sanitizeClanName,
@@ -449,21 +451,35 @@ export class Game {
     return next;
   }
 
+  /**
+   * Hall-bound standings for UI / season board merge.
+   * Prefer clan.wins|losses|tokens (survive leave/join) over personal save counters.
+   */
+  playerClanBoardStanding(): {
+    name: string;
+    code: string;
+    wins: number;
+    losses: number;
+    tokens: number;
+    members: number;
+  } | null {
+    const clan = this.save.clan;
+    if (!clan) return null;
+    const record = readClanSeasonRecord(clan);
+    return {
+      name: clan.name,
+      code: clan.code,
+      wins: record.wins,
+      losses: record.losses,
+      tokens: record.tokens,
+      members: clan.members.length,
+    };
+  }
+
   /** Local season board entries (living AI clans + player). */
   localLivingClanBoard(): ReturnType<typeof buildLivingClanLeaderboard> {
     const world = this.refreshLivingAiActivity();
-    const clan = this.save.clan;
-    const player = clan
-      ? {
-          name: clan.name,
-          code: clan.code,
-          wins: this.save.clanWins,
-          losses: this.save.clanLosses,
-          tokens: this.save.clanTokens,
-          members: clan.members.length,
-        }
-      : null;
-    return buildLivingClanLeaderboard(world, player);
+    return buildLivingClanLeaderboard(world, this.playerClanBoardStanding());
   }
 
   /** Recent living-AI / played activity for halls & board (simulated chips distinguishable). */
@@ -2482,15 +2498,16 @@ export class Game {
       return;
     }
     const humanId = this.ensureClanHumanId();
+    const record = mergeClanSeasonRecords(clan, hall);
     if (!hall.members.some((m) => m.id === humanId)) {
-      const admitted = admitRealMember(hall, this.playerClanSnapshot());
+      const admitted = admitRealMember({ ...hall, ...record }, this.playerClanSnapshot());
       if (admitted.ok) {
-        this.save.clan = viewClanForHuman(admitted.clan, humanId);
-        publishClanHall(this.storage, admitted.clan);
+        this.save.clan = viewClanForHuman({ ...admitted.clan, ...record }, humanId);
+        publishClanHall(this.storage, this.save.clan);
         return;
       }
     }
-    this.save.clan = viewClanForHuman(hall, humanId);
+    this.save.clan = viewClanForHuman({ ...hall, ...record }, humanId);
   }
 
   private toastClanApiFailure(
@@ -2532,9 +2549,10 @@ export class Game {
         return;
       }
       const humanId = this.ensureClanHumanId();
-      const next = viewClanForHuman(result.clan, humanId);
+      const record = mergeClanSeasonRecords(clan, result.clan);
+      const next = viewClanForHuman({ ...result.clan, ...record }, humanId);
       this.save.clan = next;
-      publishClanHall(this.storage, result.clan);
+      publishClanHall(this.storage, next);
       // Skip changed() when nothing moved — otherwise hall render → sync → render loops.
       if (this.clanRosterKey(next) !== beforeKey) this.changed();
     } finally {
@@ -2576,7 +2594,7 @@ export class Game {
     if (this.save.crystals < CLAN_CREATE_COST) return `Need ${CLAN_CREATE_COST} crystals to found a clan.`;
     this.save.crystals -= CLAN_CREATE_COST;
     const local = createClan(this.rng, sanitizeClanName(name), this.playerClanSnapshot());
-    this.save.clan = local;
+    this.save.clan = await this.bindJoinedClanStanding(local);
 
     if (canUseClanHallCloud(this.storage)) {
       const cloud = await cloudCreateHall(this.storage, local.name, this.playerClanSnapshot(), {
@@ -2584,10 +2602,11 @@ export class Game {
         code: local.code,
       });
       if (cloud.ok) {
-        this.save.clan = viewClanForHuman(cloud.clan, this.ensureClanHumanId());
-        publishClanHall(this.storage, cloud.clan);
+        const bound = await this.bindJoinedClanStanding(cloud.clan);
+        this.save.clan = viewClanForHuman(bound, this.ensureClanHumanId());
+        publishClanHall(this.storage, this.save.clan);
       } else if (cloud.fallback) {
-        publishClanHall(this.storage, local);
+        publishClanHall(this.storage, this.save.clan);
         this.toast('Clan cloud offline — hall saved on this device', 'info');
       } else {
         this.save.clan = null;
@@ -2600,7 +2619,7 @@ export class Game {
         });
       }
     } else {
-      publishClanHall(this.storage, local);
+      publishClanHall(this.storage, this.save.clan);
     }
 
     this.say(
@@ -2712,6 +2731,11 @@ export class Game {
       }
     }
 
+    // Rebind W/L/tokens to the joined hall (never keep the previous clan's record).
+    const bound = await this.bindJoinedClanStanding(this.save.clan!);
+    this.save.clan = viewClanForHuman(bound, humanId);
+    this.publishHall();
+
     this.say(`Joined ${this.save.clan!.name} (${this.save.clan!.code})${via}.${swap}`);
     this.toast(`Joined ${this.save.clan!.name}`, 'good');
     this.advanceTutorial('clan');
@@ -2815,6 +2839,7 @@ export class Game {
     const name = this.save.clan.name;
     const code = this.save.clan.code;
     const humanId = this.ensureClanHumanId();
+    // Remove seat only — hall season record stays for remaining members.
     removeMemberFromHall(this.storage, code, humanId);
     if (canUseClanHallCloud(this.storage)) {
       const cloud = await cloudLeaveHall(this.storage);
@@ -2831,10 +2856,46 @@ export class Game {
         );
       }
     }
+    // Clear membership binding. Personal quest counters (clanWins) stay; hall UI
+    // reads clan.wins which is gone with save.clan. Do not wipe clan_results.
     this.save.clan = null;
     this.say(`Left ${name}.`);
     this.changed();
     return null;
+  }
+
+  /**
+   * After create/join, bind the local view to the hall's season record and
+   * optionally hydrate from the live clan board when the hall payload is empty.
+   */
+  private async bindJoinedClanStanding(clan: ClanData): Promise<ClanData> {
+    let next = { ...clan, ...readClanSeasonRecord(clan) };
+    const empty =
+      (next.wins ?? 0) === 0 && (next.losses ?? 0) === 0 && (next.tokens ?? 0) === 0;
+    if (empty && next.code) {
+      try {
+        const { fetchLiveClanBoard } = await import('./clanBoardClient');
+        const live = await fetchLiveClanBoard(this.save.season.seasonId, next.code);
+        if (live.ok) {
+          const hit = live.entries.find(
+            (e) => (e.code || '').toUpperCase() === next.code.toUpperCase(),
+          );
+          if (hit) {
+            next = {
+              ...next,
+              ...mergeClanSeasonRecords(next, {
+                wins: hit.wins,
+                losses: hit.losses ?? 0,
+                tokens: hit.tokens ?? 0,
+              }),
+            };
+          }
+        }
+      } catch {
+        /* offline / stub */
+      }
+    }
+    return next;
   }
 
   /** Fill the clan with AI teammates up to {@link CLAN_MAX_SIZE} (keeps the human on their class). */
@@ -3248,8 +3309,20 @@ export class Game {
     const { awarded, earnedToday } = applyTokenCap(this.save.clanTokensEarnedToday, gain);
     this.save.clanTokensEarnedToday = earnedToday;
     this.save.clanTokens += awarded;
+    // Personal quest counters (milestones / dailies).
     if (result.won) this.save.clanWins += 1;
     else this.save.clanLosses += 1;
+    // Hall-bound season record — what leave/join and the board bind to.
+    if (this.save.clan) {
+      const prev = readClanSeasonRecord(this.save.clan);
+      this.save.clan = {
+        ...this.save.clan,
+        wins: prev.wins + (result.won ? 1 : 0),
+        losses: prev.losses + (result.won ? 0 : 1),
+        tokens: prev.tokens + awarded,
+      };
+      this.publishHall();
+    }
     if (livingClanId && this.save.livingAiWorld) {
       this.save.livingAiWorld = applyPlayerResultToLivingClan(
         this.save.livingAiWorld,

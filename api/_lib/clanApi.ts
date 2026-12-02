@@ -10,6 +10,7 @@ import {
   admitRealMember,
   hallSnapshot,
   humanIdForUser,
+  mergeClanSeasonRecords,
   sanitizeClanCode,
   sanitizeClanName,
   sanitizeMemberName,
@@ -22,6 +23,7 @@ import { extractSessionToken, resolveSessionToken, clientIp } from './auth';
 import { isDatabaseUnavailable, isUndefinedTable } from './db';
 import { hitRateLimit } from './rateLimit';
 import { readJsonBody } from './readBody';
+import { clearOwnerSeasonClanBinding } from './clanBoard';
 import {
   clearSeat,
   getHallByCode,
@@ -177,10 +179,17 @@ function parseClanPayload(raw: unknown): ClanData | string {
     };
   });
   if (members.some((m) => !m || !m.id)) return 'Invalid member row.';
+  const asStat = (n: unknown) => {
+    const v = typeof n === 'number' ? n : Number(n);
+    return Number.isFinite(v) ? Math.max(0, Math.floor(v)) : 0;
+  };
   return hallSnapshot({
     id,
     name,
     code,
+    wins: asStat(obj.wins),
+    losses: asStat(obj.losses),
+    tokens: asStat(obj.tokens),
     members: members as ClanData['members'],
   });
 }
@@ -229,10 +238,14 @@ export function mergePublishRoles(
     if (restore) restore.role = 'leader';
   }
 
+  const record = mergeClanSeasonRecords(stored, published);
   return hallSnapshot({
     ...published,
     id: stored.id || published.id,
     code: stored.code,
+    wins: record.wins,
+    losses: record.losses,
+    tokens: record.tokens,
     members,
   });
 }
@@ -351,6 +364,9 @@ export async function POST(request: Request): Promise<Response> {
         id: clanId,
         name,
         code,
+        wins: 0,
+        losses: 0,
+        tokens: 0,
         members: [
           {
             id: humanId,
@@ -463,6 +479,10 @@ export async function POST(request: Request): Promise<Response> {
 
     // action === 'leave' (create/join/sync/publish handled above; unknown rejected earlier)
     const left = await leaveHallForUser(user.id);
+    // Drop this owner's season_stats clan binding only — never wipe clan_results.
+    await clearOwnerSeasonClanBinding(user.id).catch(() => {
+      /* board tables optional in older envs */
+    });
     return json({ left: true, clan: left ? hallSnapshot(left) : null });
   } catch (error) {
     return internalError(error, 'POST /api/daggah-clan');

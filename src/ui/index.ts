@@ -178,16 +178,7 @@ export function mountUI(
         clanBoardLoading = false;
         clanBoardFetchedAt = Date.now();
         if (result.ok && result.entries.length > 0) {
-          const player = game.clan
-            ? {
-                name: game.clan.name,
-                code: game.clan.code,
-                wins: game.save.clanWins,
-                losses: game.save.clanLosses,
-                tokens: game.save.clanTokens,
-                members: game.clan.members.length,
-              }
-            : null;
+          const player = game.playerClanBoardStanding();
           clanBoardLive = mergePlayerOntoBoard(result.entries, player);
           clanBoardSeasonId = seasonId;
           clanBoardSource = 'live';

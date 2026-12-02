@@ -4,6 +4,7 @@
 import {
   hallSnapshot,
   humanIdForUser,
+  mergeClanSeasonRecords,
   removeHumanFromClan,
   sanitizeClanCode,
   sanitizeClanName,
@@ -58,10 +59,15 @@ export async function getSeat(userId: string): Promise<{ clanCode: string; membe
 }
 
 export async function upsertHall(clan: ClanData): Promise<ClanData> {
-  const snap = hallSnapshot(clan);
-  const code = sanitizeClanCode(snap.code);
-  const name = sanitizeClanName(snap.name);
-  if (!code || !snap.id) throw new Error('invalid_hall');
+  const code = sanitizeClanCode(clan.code);
+  const name = sanitizeClanName(clan.name);
+  if (!code || !clan.id) throw new Error('invalid_hall');
+  // Merge season record with the stored hall so a lagging client cannot wipe W/L.
+  const existing = await getHallByCode(code);
+  const record = existing
+    ? mergeClanSeasonRecords(existing.clan, clan)
+    : mergeClanSeasonRecords({ wins: 0, losses: 0, tokens: 0 }, clan);
+  const snap = hallSnapshot({ ...clan, ...record, code, name });
   const payload = JSON.stringify(snap);
   await sql(
     `insert into clan_halls (code, clan_id, name, payload, updated_at)
