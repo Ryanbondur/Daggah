@@ -573,11 +573,13 @@ async function leaveHallForUser(userId) {
 // api/_lib/clanApi.ts
 var CLAN_BODY_MAX_BYTES = 12e4;
 var NO_STORE = { "cache-control": "private, no-store" };
-var CLAN_MUTATE_LIMIT = 20;
+var CLAN_CREATE_LIMIT = 40;
+var CLAN_CREATE_WINDOW_MS = 10 * 60 * 1e3;
+var CLAN_MUTATE_LIMIT = 40;
 var CLAN_MUTATE_WINDOW_MS = 10 * 60 * 1e3;
-var CLAN_SYNC_LIMIT = 120;
+var CLAN_SYNC_LIMIT = 240;
 var CLAN_SYNC_WINDOW_MS = 10 * 60 * 1e3;
-var CLAN_GET_LIMIT = 60;
+var CLAN_GET_LIMIT = 120;
 var CLAN_GET_WINDOW_MS = 10 * 60 * 1e3;
 function json(data, status = 200, extraHeaders = {}) {
   return Response.json(data, { status, headers: { ...NO_STORE, ...extraHeaders } });
@@ -764,16 +766,21 @@ async function POST(request) {
     if ("error" in auth && auth.error) return auth.error;
     const { user } = auth;
     const humanId = humanIdForUser(user.id);
-    const isMutate = action === "create" || action === "join" || action === "leave";
-    const isSync = action === "sync" || action === "publish";
-    if (isMutate) {
+    if (action === "create") {
+      const hit = await hitRateLimit(
+        `clan:create:${user.id}`,
+        CLAN_CREATE_LIMIT,
+        CLAN_CREATE_WINDOW_MS
+      );
+      if (!hit.ok) return limited(hit.retryAfterSec);
+    } else if (action === "join" || action === "leave") {
       const hit = await hitRateLimit(
         `clan:mutate:${user.id}`,
         CLAN_MUTATE_LIMIT,
         CLAN_MUTATE_WINDOW_MS
       );
       if (!hit.ok) return limited(hit.retryAfterSec);
-    } else if (isSync) {
+    } else if (action === "sync" || action === "publish") {
       const hit = await hitRateLimit(
         `clan:sync:${user.id}`,
         CLAN_SYNC_LIMIT,

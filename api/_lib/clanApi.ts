@@ -35,14 +35,20 @@ import {
 const CLAN_BODY_MAX_BYTES = 120_000;
 const NO_STORE = { 'cache-control': 'private, no-store' } as const;
 
-/** Create / join / leave — kept separate so hall sync/publish chatter cannot block founding a clan. */
-const CLAN_MUTATE_LIMIT = 20;
+/**
+ * Founding a clan gets its own budget so join/leave retries and hall browsing
+ * cannot false-positive block Create (live “Help” 429).
+ */
+const CLAN_CREATE_LIMIT = 40;
+const CLAN_CREATE_WINDOW_MS = 10 * 60 * 1000;
+/** Join / leave — separate from create + sync. */
+const CLAN_MUTATE_LIMIT = 40;
 const CLAN_MUTATE_WINDOW_MS = 10 * 60 * 1000;
-/** Sync / publish — higher budget; clan hall UI may refresh often while browsing. */
-const CLAN_SYNC_LIMIT = 120;
+/** Sync / publish — high budget; clan hall UI may refresh often while browsing. */
+const CLAN_SYNC_LIMIT = 240;
 const CLAN_SYNC_WINDOW_MS = 10 * 60 * 1000;
 /** Public GET by invite code. */
-const CLAN_GET_LIMIT = 60;
+const CLAN_GET_LIMIT = 120;
 const CLAN_GET_WINDOW_MS = 10 * 60 * 1000;
 
 function json(data: unknown, status = 200, extraHeaders: Record<string, string> = {}): Response {
@@ -284,18 +290,23 @@ export async function POST(request: Request): Promise<Response> {
     const { user } = auth as { user: { id: string; username: string } };
     const humanId = humanIdForUser(user.id);
 
-    // Split mutate vs sync/publish budgets. A shared post bucket let ordinary hall
-    // browsing (and Practice Hall sync/publish failures) false-positive create.
-    const isMutate = action === 'create' || action === 'join' || action === 'leave';
-    const isSync = action === 'sync' || action === 'publish';
-    if (isMutate) {
+    // Three POST budgets: create alone, join/leave, and sync/publish. Sync chatter
+    // and join/leave retries must never burn the create allowance.
+    if (action === 'create') {
+      const hit = await hitRateLimit(
+        `clan:create:${user.id}`,
+        CLAN_CREATE_LIMIT,
+        CLAN_CREATE_WINDOW_MS,
+      );
+      if (!hit.ok) return limited(hit.retryAfterSec);
+    } else if (action === 'join' || action === 'leave') {
       const hit = await hitRateLimit(
         `clan:mutate:${user.id}`,
         CLAN_MUTATE_LIMIT,
         CLAN_MUTATE_WINDOW_MS,
       );
       if (!hit.ok) return limited(hit.retryAfterSec);
-    } else if (isSync) {
+    } else if (action === 'sync' || action === 'publish') {
       const hit = await hitRateLimit(
         `clan:sync:${user.id}`,
         CLAN_SYNC_LIMIT,
