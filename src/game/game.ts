@@ -2814,7 +2814,7 @@ export class Game {
     const total = this.save.clan.members.length;
     this.toast(`AI filled to ${total}/${CLAN_MAX_SIZE} (+${added.length})`, 'good');
     this.say(
-      `AI roster filled to ${total}/${CLAN_MAX_SIZE}. 4v4 picks the strongest of each class. Real joins prefer redundant-class AI, then lowest CP.`,
+      `AI roster filled to ${total}/${CLAN_MAX_SIZE}. 4v4 picks the strongest of each class. Real joins replace spare AI of the same class first, then lowest CP.`,
     );
     this.changed();
     return null;

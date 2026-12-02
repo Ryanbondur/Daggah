@@ -179,7 +179,7 @@ export function showLogin(ctx: UIContext, opts: { allowGuest?: boolean } = {}): 
     `<div class="sheet login-sheet" role="dialog" aria-labelledby="login-title">
       <div class="login-stone-bar" aria-hidden="true"></div>
       <h2 id="login-title">Daggah</h2>
-      <p class="login-tag">Save progress to your account across devices.</p>
+      <p class="login-tag">Keep progress on your account across devices.</p>
       <div class="body">
         <div class="login-tabs" role="tablist">
           <button type="button" class="chip on" data-action="mode-login" role="tab" aria-selected="true">Log in</button>
@@ -543,7 +543,7 @@ export function showBag(ctx: UIContext): void {
     `<div class="sheet">
       <h2>Bag <small style="font-size:3.2cqw;font-family:var(--font-ui)">${bag.length}/${BAG_CAP}</small></h2>
       <div class="body">
-        <p>Tap a piece to compare — Replace / Salvage is one tap, then you return here.</p>
+        <p>Tap a piece to compare — Replace or Salvage in one tap, then you're back here.</p>
         <div class="bag-grid">${cells.join('')}</div>
         <h3>Quick clear</h3>
         <p class="bag-yield">${escapeHtml(junkPreview)}</p>
@@ -553,7 +553,7 @@ export function showBag(ctx: UIContext): void {
         <h3>Clear by rarity</h3>
         <div class="chip-row bag-ceil-row">${ceilChips}</div>
         <p class="bag-yield">${escapeHtml(salvagePreview)} · ${escapeHtml(sellPreview)}</p>
-        <p class="tagline">Salvage → dust/crystals. Sell → gold. No confirm unless you wipe upgrades.</p>
+        <p class="tagline">Salvage → dust/crystals. Sell → gold. Confirms only if you'd wipe upgrades.</p>
       </div>
       <div class="btns">
         <button class="btn stone ${below.count ? '' : 'disabled'}" data-action="bag-salvage-below"${below.count ? '' : ' disabled'}>Salvage all below</button>
@@ -705,7 +705,7 @@ export function showSetProgress(ctx: UIContext, opts: { hub?: boolean } = {}): v
   const showAscendedFortune = Boolean(snap.pity.ascendedLabel);
   let fortuneBody: string;
   if (g.inBattle) {
-    fortuneBody = `<p class="tagline">Fortune is hidden while fighting — no mid-fight drop spoilers.</p>`;
+    fortuneBody = `<p class="tagline">Fortune stays hidden in combat — no mid-fight drop spoilers.</p>`;
   } else if (!showApexFortune && !showAscendedFortune) {
     fortuneBody = `<p class="tagline">Fortune tracks dry Apex &amp; Ascended clears once those modes unlock. Dust craft still fills set gaps.</p>`;
   } else {
@@ -719,7 +719,7 @@ export function showSetProgress(ctx: UIContext, opts: { hub?: boolean } = {}): v
     ].join('');
     const solo = showApexFortune !== showAscendedFortune ? ' solo' : '';
     fortuneBody = `<div class="fortune-grid${solo}">${cards}</div>
-      <p class="tagline">Dry clears soft-ramp Epic (+2) &amp; Legendary (+1) weight per stack (cap ${snap.pity.max}). Dust craft fills gaps — pity never hard-guarantees BiS.</p>`;
+      <p class="tagline">Dry clears nudge Epic (+2) and Legendary (+1) odds per stack (cap ${snap.pity.max}). Dust craft fills gaps — Fortune never guarantees BiS.</p>`;
   }
 
   const nightscarHtml = snap.nightscar
@@ -799,12 +799,12 @@ export function showSettings(ctx: UIContext): void {
       <h2>Settings</h2>
       <div class="body">
         <button class="toggle" data-action="set-mute"><span>Mute combat SFX<small>Hit and skill sounds (persists)</small></span><i class="sw ${s.muted ? 'on' : ''}"></i></button>
-        <button class="toggle" data-action="set-simplified-menus"><span>Simplified menus<small>Arsenal hub, act accordion, Clan Hall|Services — off restores the previous layout</small></span><i class="sw ${s.simplifiedMenus !== false ? 'on' : ''}"></i></button>
-        <button class="toggle" data-action="set-landscape-phone-ui"><span>Landscape phone layout<small>Side-by-side stage + menus on short landscape (iPhone) — off keeps the portrait column</small></span><i class="sw ${s.landscapePhoneUi !== false ? 'on' : ''}"></i></button>
+        <button class="toggle" data-action="set-simplified-menus"><span>Simplified menus<small>Arsenal hub, act accordion, Clan Hall|Services — off restores the old layout</small></span><i class="sw ${s.simplifiedMenus !== false ? 'on' : ''}"></i></button>
+        <button class="toggle" data-action="set-landscape-phone-ui"><span>Landscape phone layout<small>Stage beside menus on short landscape phones — off keeps the portrait column</small></span><i class="sw ${s.landscapePhoneUi !== false ? 'on' : ''}"></i></button>
         <button class="toggle" data-action="set-auto-replaced"><span>Auto-salvage replaced gear<small>Default for the Replace dialog</small></span><i class="sw ${s.autoSalvageReplaced ? 'on' : ''}"></i></button>
-        <button class="toggle" data-action="set-auto-worse"><span>Auto-salvage non-upgrades<small>Skip the compare dialog for drops that would lower your CP</small></span><i class="sw ${s.autoSalvageWorse ? 'on' : ''}"></i></button>
+        <button class="toggle" data-action="set-auto-worse"><span>Auto-salvage non-upgrades<small>Skip compare when a drop would lower your CP</small></span><i class="sw ${s.autoSalvageWorse ? 'on' : ''}"></i></button>
         <h3>Auto-salvage rarity</h3>
-        <p class="tagline">Loot at or below this rarity is salvaged on pickup (bag overflow relief).</p>
+        <p class="tagline">Loot at or below this rarity is salvaged on pickup so your bag stays clear.</p>
         <div class="chip-row">${rarityChips}</div>
         <h3>Battle speed</h3>
         ${pvpSpeedLock ? '<p class="tagline">Clan 4v4 fights run at 1x only. Adventure speeds return after the match.</p>' : ''}
@@ -819,16 +819,16 @@ export function showSettings(ctx: UIContext): void {
           <button class="chip" data-action="dev-fill-ai">Fill AI roster (25)</button>
           <button class="chip" data-action="dev-practice-4v4">Queue vs AI</button>
         </div>
-        <p class="tagline">Queue vs AI fills the match with bots (opens a free Practice Hall if needed). Live Queue 4v4 stays separate.</p>
+        <p class="tagline">Queue vs AI fills with bots (opens a free Practice Hall if needed). Live Queue 4v4 is separate.</p>
         <h3>Season</h3>
-        <p>Local 30-day season stub. Reset wipes level, gear, currencies, acts, and dungeon progress; keeps clan membership and opens class pick.</p>
+        <p>Local 30-day season. Reset wipes level, gear, currencies, acts, and dungeon progress; keeps clan membership and opens class pick.</p>
         <button class="chip" data-action="season-reset">Reset season (local)</button>
         <h3>Account</h3>
         ${
           (() => {
             const session = readAuthSession(g.storage);
             if (session) {
-              return `<p>Signed in as <b id="account-username">${escapeHtml(session.username)}</b>. Progress auto-syncs to this account.</p>
+              return `<p>Signed in as <b id="account-username">${escapeHtml(session.username)}</b>. Progress syncs to this account.</p>
         <div class="chip-row">
           <button class="chip" data-action="account-logout">Log out</button>
           <button class="chip" data-action="account-change-password">Change password</button>
@@ -849,8 +849,8 @@ export function showSettings(ctx: UIContext): void {
         </div>`;
           })()
         }
-        <h3>Cloud sync (account code)</h3>
-        <p>Optional alternate key if you prefer not to use a username. Cursor sign-in is used automatically when available. Keep Export/Import as a backup.</p>
+        <h3>Account code sync</h3>
+        <p>Optional code if you'd rather skip a username. Cursor sign-in links automatically when available. Keep Export/Import as a backup.</p>
         <p class="tagline" id="cloud-sync-status">${escapeHtml(
           (() => {
             const st = getCloudLinkStatus(g.storage);
@@ -870,7 +870,7 @@ export function showSettings(ctx: UIContext): void {
           getCloudLinkStatus(g.storage).accountCode ?? '',
         )}</textarea>
         <h3>Save</h3>
-        <p>Progress autosaves in this browser (survives refresh on the same site). Export a code before switching devices or if a republish ever changes origin.</p>
+        <p>Progress autosaves in this browser. Export a code before switching devices or if a republish changes the site origin.</p>
         <div class="chip-row">
           <button class="chip" data-action="export-save">Export save code</button>
           <button class="chip" data-action="import-save">Import save code</button>
@@ -1333,7 +1333,7 @@ export function showDungeonKeyBuy(
         <div class="key-buy-presets">${presetChips}</div>
         <div class="row on"><span>Total Crystal cost</span><b><img class="inline-ico" src="${navIcon('crystal')}" alt="" /> ${fmt(cost)}</b></div>
         <div class="row"><span>After purchase</span><b>${afterPreview}/${KEY_CAP} Keys · ${runsAfter} ${actionLabel}${runsAfter === 1 ? '' : 's'}</b></div>
-        <p class="tagline">${DUNGEON_CRYSTAL_COST_PER_KEY} Crystals per Key. Bulk buys fill your pouch; ${escapeHtml(actionLabel)} still spends Keys after Confirm.</p>
+        <p class="tagline">${DUNGEON_CRYSTAL_COST_PER_KEY} Crystals per Key. Bulk buys fill the pouch; ${escapeHtml(actionLabel)} still spends Keys after Confirm.</p>
         ${warn}
       </div>
       <div class="btns">
@@ -1497,9 +1497,9 @@ export function showClanQueueWait(
         <p class="ai-banner">${
           practiceOnly
             ? opts.practice
-              ? 'Filling the match with bots — no waiting for players.'
-              : 'AI practice — meter still expands so timing feels familiar.'
-            : `Live matchmaking — band opens over ~${QUEUE_BAND_METER_S}s. Tap Fight AI now to fill with bots, or wait for peers.`
+              ? 'Filling the match with bots — no waiting on players.'
+              : 'AI practice — the meter still opens so timing feels familiar.'
+            : `Live matchmaking — the band opens over ~${QUEUE_BAND_METER_S}s. Tap Fight AI now to fill with bots, or wait for peers.`
         }</p>
         <div class="queue-band-card">
           <div class="queue-band-head">
@@ -1624,13 +1624,13 @@ export function showClanQueueWait(
       kind === 'live'
         ? `Live peers locked · ${escapeHtml(match?.bandLabel || 'CP band')}`
         : livingMeta
-          ? `Living AI clan · ${escapeHtml(reason)}`
+          ? `Rival AI clan · ${escapeHtml(reason)}`
           : escapeHtml(reason);
     const enemyBlock = enemy
       ? queueRosterBlockHtml('Rivals', enemy.clanName, enemy.teamCp, enemy.roster)
       : `<div class="queue-roster-col">
           <h3>Rivals</h3>
-          <p class="tagline">AI clan · similar CP band</p>
+          <p class="tagline">AI clan · nearby CP band</p>
           <p class="queue-roster-pending">Rivals appear when the fight starts.</p>
         </div>`;
     const allyBlock = ally
@@ -1851,7 +1851,7 @@ export function showClanHall(ctx: UIContext): void {
   const role = g.myClanRole();
   let body = '';
   if (!clan) {
-    body = `<p class="ai-banner">Create a clan and share the code or a one-time officer invite. Real joins prefer redundant-class AI. Cap ${CLAN_MAX_SIZE}.</p>
+    body = `<p class="ai-banner">Raise a banner and share the code, or mint a one-time officer invite. Real joins replace spare AI of the same class first. Cap ${CLAN_MAX_SIZE}.</p>
       <p>Found a clan for ${CLAN_CREATE_COST} crystals, or join with a published code / invite link.</p>
       <label class="field">Clan name<input id="clan-name" maxlength="24" placeholder="Nightscar Wolves" /></label>
       <div class="clan-actions">
@@ -1863,7 +1863,7 @@ export function showClanHall(ctx: UIContext): void {
         <button class="btn stone" data-action="clan-request">Request join</button>
         <button class="btn gold" data-action="clan-practice">Queue vs AI</button>
       </div>
-      <p class="tagline">Queue vs AI fills the match with bots — no waiting for players.</p>`;
+      <p class="tagline">Queue vs AI fills with bots — no waiting on players.</p>`;
   } else {
     const missing = g.clanMissingClasses();
     const officer = canApproveJoins(role);
@@ -1927,10 +1927,10 @@ export function showClanHall(ctx: UIContext): void {
         : '';
     body = `<div class="clan-banner"><img src="${asset('ui/clan-hall.webp')}" alt="" /><div><b>${escapeHtml(clan.name)}</b><span>Code ${escapeHtml(clan.code)} · ${clan.members.length}/${CLAN_MAX_SIZE} · you: ${escapeHtml(role)}</span><div class="class-pips">${classCheck}</div></div></div>
       <div class="clan-bracket-card"><span class="clan-bracket-pill ${bracket.bracket}">${escapeHtml(bracket.label)}</span><div><b>Team CP ${fmt(bracket.teamCp)}</b><span>${escapeHtml(bracketRangeLabel(bracket.bracket))} · Challenge-up ${bracket.challengeUpLeft}/1 today${mmrNote}</span></div></div>
-      <p class="ai-banner">Permanent code ${escapeHtml(clan.code)} or one-time officer invites. Real joins prefer redundant-class AI.</p>
+      <p class="ai-banner">Permanent code ${escapeHtml(clan.code)} or one-time officer invites. Real joins replace spare AI of the same class first.</p>
       <div class="body-scroll">${rows}</div>
       ${pendingBlock}
-      ${missing.length ? `<p class="warn">Missing: ${missing.join(', ')}. Fill AI roster for 4v4.</p>` : '<p>Roster has one of each class — ready to queue.</p>'}
+      ${missing.length ? `<p class="warn">Missing: ${missing.join(', ')}. Fill the AI roster for 4v4.</p>` : '<p>Roster ready — one of each class.</p>'}
       ${floorBlock}
       <div class="btns" style="flex-wrap:wrap">
         <button class="btn stone" data-action="clan-recruit">Fill AI roster (25)</button>
@@ -1940,7 +1940,7 @@ export function showClanHall(ctx: UIContext): void {
         <button class="btn gold" data-action="clan-practice">Queue vs AI</button>
         <button class="btn tan" data-action="clan-leave">Leave</button>
       </div>
-      <p class="tagline">${escapeHtml(bracket.label)} Win +${win} / Loss +${loss} (cap ${TOKEN_DAY_CAP}/day). Live Queue 4v4 needs sign-in. Queue vs AI fills with bots immediately.</p>`;
+      <p class="tagline">${escapeHtml(bracket.label)}: win +${win} / loss +${loss} (cap ${TOKEN_DAY_CAP}/day). Live Queue 4v4 needs sign-in; Queue vs AI fills with bots.</p>`;
   }
   const el = ctx.openModal(
     `<div class="sheet clan-sheet">
@@ -2106,7 +2106,7 @@ export function showSeasonBoard(ctx: UIContext): void {
         <div class="row"><span>Login days</span><b>${g.save.seasonLoginDays.length}</b></div>
         <h3>Local milestones</h3>
         <div class="milestone-list">${miles}</div>
-        <p>Local reset wipes level, gear, currencies, acts, and dungeon progress; keeps clan membership and re-opens class pick.</p>
+        <p>Local reset wipes level, gear, currencies, acts, and dungeon progress; keeps your clan and re-opens class pick.</p>
         <button class="chip" data-action="season-reset" style="color:#8a281f">Reset season (local)</button>
       </div>
       <div class="btns"><button class="btn gold" data-action="close">Close</button></div>
@@ -2146,7 +2146,7 @@ export function showClanArmorer(ctx: UIContext): void {
     const locked = !!o.nightscarOnly && !nightscarOk;
     const afford = !locked && g.save.clanTokens >= o.cost;
     const note = locked
-      ? 'Nightscar bracket unlock'
+      ? 'Needs a Nightscar-bracket match'
       : 'Clanforged set · Gear Lv.18–20';
     // Avoid class "dim" (modal overlay). Use is-dim for unaffordable rows.
     return `<div class="vendor-row${afford ? '' : ' is-dim'}${locked ? ' locked' : ''}" role="button" tabindex="${locked ? '-1' : '0'}"
@@ -2160,7 +2160,7 @@ export function showClanArmorer(ctx: UIContext): void {
     `<div class="sheet">
       <h2>Clan Armorer</h2>
       <div class="body">
-        <p>Spend Clan Tokens on endgame <b>Clanforged</b> gear. 2pc +8% PvP CP · 4pc +10% token gains. Legendaries need a Nightscar-bracket match unlock.</p>
+        <p>Trade Clan Tokens for <b>Clanforged</b> war-gear. Wear 2 for +8% PvP CP; wear 4 for +10% token gains. Legendaries open after a Nightscar-bracket match.</p>
         <div class="row"><span>Your tokens</span><b>${fmt(g.save.clanTokens)}</b></div>
         <div class="row"><span>Nightscar shop</span><b>${nightscarOk ? 'Unlocked' : 'Locked'}</b></div>
         <div class="vendor-list">${offers}</div>
@@ -2291,7 +2291,7 @@ export function showBlacksmith(
     }
 
     bodyInner = `<p>Spend dust on <b>${escapeHtml(heroClass)}</b> set pieces.${
-      legAvail ? ' Legendary crafts are a late-game sink (Act 8+).' : ''
+      legAvail ? ' Legendary crafts are a late-game dust sink (Act 8+).' : ''
     }</p>
       ${modeRow}
       ${setTabs}
@@ -2316,12 +2316,12 @@ export function showBlacksmith(
               </div>`;
             })
             .join('')}</div>`;
-    bodyInner = `<p>Class-locked capes (3 for ${escapeHtml(heroClass)}). Real effects — late-act dust sink.</p>${rows}`;
+    bodyInner = `<p>Three class-locked capes for ${escapeHtml(heroClass)}, each with a real combat effect — a late-act dust sink.</p>${rows}`;
   } else {
     const preview = g.dustRefinePreview();
     const over = preview.excess > 0;
     const canRefine = preview.maxCrystals > 0;
-    bodyInner = `<p>Soft cap <b>${fmt(DUST_SOFT_CAP)}</b> dust. Excess refines to crystals at a poor rate so salvage does not pile forever.</p>
+    bodyInner = `<p>Soft cap <b>${fmt(DUST_SOFT_CAP)}</b> dust. Excess refines to crystals at a poor rate so salvage doesn't pile forever.</p>
       <div class="craft-refine">
         <div class="row"><span>Soft cap</span><b>${fmt(preview.softCap)}</b></div>
         <div class="row"><span>Excess</span><b><i class="dust"></i> ${fmt(preview.excess)}</b></div>
@@ -2702,7 +2702,7 @@ export function showResult(ctx: UIContext, r: RunResult): void {
       ${frags ? `<div class="row"><span>Seal Fragments</span><b>+${frags}</b></div>` : ''}
       <div class="row"><span>Seals owned</span><b>${g.save.ascendedSeals}</b></div>
       ${r.success && r.note ? `<p>${escapeHtml(r.note)}</p>` : ''}
-      <p class="tagline">No gear, marks, or participation chests — seals feed Ascended Nightscar.</p>
+      <p class="tagline">Seals only — no gear, marks, or chests. Seals feed Ascended Nightscar.</p>
       ${fightBlock}`;
     buttons = `<button class="btn gold" data-action="res-ok">OK</button>`;
   } else if (r.kind === 'dungeon') {
@@ -2857,7 +2857,7 @@ export function showGearLoadouts(ctx: UIContext, opts: { hub?: boolean } = {}): 
       ${hub ? gearHubTabRow('loadouts') : ''}
       <div class="body">
         ${hub ? '<p class="hub-pane-label">Gear loadouts</p>' : ''}
-        <p>Save up to <b>3</b> kits and one-tap swap before Acts or 4v4. Class and level rules still apply — missing pieces stay as-is.</p>
+        <p>Save up to <b>3</b> kits and one-tap swap before Acts or clan 4v4. Class and level rules still apply — missing pieces stay as-is.</p>
         ${quick ? `<div class="craft-modes loadout-quick" role="group" aria-label="Quick equip">${quick}</div>` : ''}
         <div class="vendor-list craft-slots">${rows}</div>
       </div>
