@@ -8,15 +8,17 @@
 import { HERO_CLASSES, type HeroClass, type SkillId } from '../../src/data/types';
 import { isValidBracket, LIVE_QUEUE_FALLBACK_S } from '../../src/game/matchmaking';
 import { sanitizeClanCode, sanitizeClanName, sanitizeMemberName } from '../../src/game/clanAdmit';
-import { extractSeasonReport, upsertSeasonReport } from './clanBoard';
+import { bracketTokenReward, type ClanBracketId } from '../../src/game/clanBrackets';
+import { applyVerifiedMatchOutcome } from './clanBoard';
 import { extractSessionToken, resolveSessionToken, clientIp } from './auth';
-import { isDatabaseUnavailable, isUndefinedTable } from './db';
+import { isDatabaseUnavailable, isUndefinedTable, sql } from './db';
 import { hitRateLimit } from './rateLimit';
 import { readJsonBody } from './readBody';
 import {
   findReadyMatchForUser,
   getMatch,
   getQueueTicket,
+  listMatchReports,
   matchForUser,
   pruneStaleQueue,
   recordMatchReport,
@@ -284,43 +286,78 @@ export async function POST(request: Request): Promise<Response> {
       if (match.team_a_user_id !== user.id && match.team_b_user_id !== user.id) {
         return json({ error: 'forbidden' }, 403);
       }
+      // Already settled — accept idempotent re-reports without rewriting the board.
+      if (match.status === 'reported' || match.status === 'season_applied') {
+        return json({ ok: true, reported: false, matchId, board: match.status });
+      }
+
       const won = obj.won === true;
       const seasonId = Math.max(1, Math.floor(Number(obj.seasonId) || 1));
-      const clanCode = sanitizeClanCode(typeof obj.clanCode === 'string' ? obj.clanCode : '');
-      const clanName = sanitizeClanName(typeof obj.clanName === 'string' ? obj.clanName : '');
-      const tokens = Math.max(0, Math.min(1_000_000, Math.floor(Number(obj.tokens) || 0)));
-      const members = Math.max(0, Math.min(64, Math.floor(Number(obj.members) || 0)));
-      const wins = Math.max(0, Math.min(1_000_000, Math.floor(Number(obj.wins) || 0)));
-      const losses = Math.max(0, Math.min(1_000_000, Math.floor(Number(obj.losses) || 0)));
+      const isA = match.team_a_user_id === user.id;
+      // Clan identity comes from the formed match, not the client payload.
+      const clanCode = sanitizeClanCode(isA ? match.team_a_clan_code : match.team_b_clan_code);
+      const clanName = sanitizeClanName(isA ? match.team_a_clan_name : match.team_b_clan_name);
+      const members = Math.max(0, Math.min(25, Math.floor(Number(obj.members) || 0)));
 
-      const { firstReport } = await recordMatchReport({
+      const { firstReport, reportCount } = await recordMatchReport({
         matchId,
         userId: user.id,
         won,
         seasonId,
         clanCode: clanCode || null,
         clanName: clanName || null,
-        tokens,
+        tokens: 0,
         members,
       });
 
-      // Publish season board snapshot (GREATEST merge — same as cloud save / DG-120).
-      if (clanCode) {
-        const report = extractSeasonReport({
-          season: { seasonId },
-          clan: { code: clanCode, name: clanName, members: Array(members).fill(null) },
-          clanWins: wins,
-          clanLosses: losses,
-          clanTokens: tokens,
-        });
-        if (report) {
-          await upsertSeasonReport(user.id, report).catch((err) => {
-            console.error('match report season upsert failed', err instanceof Error ? err.message : err);
-          });
+      // Season board updates only after both sides report complementary outcomes.
+      let boardApplied = false;
+      if (firstReport && reportCount >= 2) {
+        const reports = await listMatchReports(matchId);
+        const agree =
+          reports.length === 2 &&
+          Boolean(reports[0]?.won) !== Boolean(reports[1]?.won);
+        if (agree) {
+          const claimed = await sql<{ id: string }>(
+            `update matches set status = 'season_applied'
+             where id = $1 and status = 'reported'
+             returning id`,
+            [matchId],
+          );
+          if (claimed[0]) {
+            const bracket = isValidBracket(match.bracket)
+              ? (match.bracket as ClanBracketId)
+              : 'veteran';
+            for (const row of reports) {
+              if (!row.clan_code) continue;
+              const tokenDelta = bracketTokenReward(bracket, Boolean(row.won));
+              await applyVerifiedMatchOutcome({
+                ownerKey: row.user_id,
+                seasonId: Math.max(1, Math.floor(Number(row.season_id) || seasonId)),
+                clanCode: row.clan_code,
+                clanName: row.clan_name,
+                won: Boolean(row.won),
+                tokenDelta,
+                members: Math.max(0, Math.min(25, Math.floor(Number(row.members) || 0))),
+              }).catch((err) => {
+                console.error(
+                  'verified match season apply failed',
+                  err instanceof Error ? err.message : err,
+                );
+              });
+            }
+            boardApplied = true;
+          }
         }
       }
 
-      return json({ ok: true, reported: firstReport, matchId });
+      return json({
+        ok: true,
+        reported: firstReport,
+        matchId,
+        boardApplied,
+        awaitingPeer: firstReport && reportCount < 2,
+      });
     }
 
     // Touch rate limit key with IP for anonymous probes.

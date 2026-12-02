@@ -99,7 +99,10 @@ export function extractSeasonReport(save: Record<string, unknown>): SeasonReport
   };
 }
 
-/** Upsert per-owner season_stats and (when in a clan) clan_results rollup. */
+/**
+ * Test/seed helper: write an absolute season snapshot.
+ * Production board writes must use applyVerifiedMatchOutcome (incremental, match-tied).
+ */
 export async function upsertSeasonReport(ownerKey: string, report: SeasonReport): Promise<void> {
   await sql(
     `insert into season_stats
@@ -127,7 +130,6 @@ export async function upsertSeasonReport(ownerKey: string, report: SeasonReport)
 
   if (!report.clanCode) return;
 
-  // Prefer the stronger published snapshot so a stale pull cannot wipe a better record.
   await sql(
     `insert into clan_results
        (season_id, clan_code, clan_name, wins, losses, tokens, members, updated_at)
@@ -148,6 +150,64 @@ export async function upsertSeasonReport(ownerKey: string, report: SeasonReport)
       report.tokens,
       report.members,
     ],
+  );
+}
+
+/** Max tokens credited per verified live match (nightscar win + small buffer). */
+export const VERIFIED_MATCH_TOKEN_CAP = 30;
+
+/**
+ * Increment season board from a verified live match report.
+ * Wins/losses move by ±1; tokens by a capped server award — never client absolutes.
+ */
+export async function applyVerifiedMatchOutcome(input: {
+  ownerKey: string;
+  seasonId: number;
+  clanCode: string;
+  clanName: string | null;
+  won: boolean;
+  tokenDelta: number;
+  members: number;
+}): Promise<void> {
+  const seasonId = Math.max(1, Math.min(9999, Math.floor(input.seasonId) || 1));
+  const winInc = input.won ? 1 : 0;
+  const lossInc = input.won ? 0 : 1;
+  const tokenDelta = Math.max(
+    0,
+    Math.min(VERIFIED_MATCH_TOKEN_CAP, Math.floor(Number(input.tokenDelta) || 0)),
+  );
+  const members = Math.max(0, Math.min(25, Math.floor(Number(input.members) || 0)));
+  const clanCode = cleanCode(input.clanCode);
+  if (!clanCode) return;
+  const clanName = cleanName(input.clanName);
+
+  await sql(
+    `insert into season_stats
+       (season_id, owner_key, clan_code, clan_name, wins, losses, tokens, members, updated_at)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, now())
+     on conflict (season_id, owner_key) do update set
+       clan_code = excluded.clan_code,
+       clan_name = coalesce(nullif(excluded.clan_name, ''), season_stats.clan_name),
+       wins = season_stats.wins + excluded.wins,
+       losses = season_stats.losses + excluded.losses,
+       tokens = season_stats.tokens + excluded.tokens,
+       members = greatest(season_stats.members, excluded.members),
+       updated_at = now()`,
+    [seasonId, input.ownerKey, clanCode, clanName, winInc, lossInc, tokenDelta, members],
+  );
+
+  await sql(
+    `insert into clan_results
+       (season_id, clan_code, clan_name, wins, losses, tokens, members, updated_at)
+     values ($1, $2, $3, $4, $5, $6, $7, now())
+     on conflict (season_id, clan_code) do update set
+       clan_name = coalesce(nullif(excluded.clan_name, ''), clan_results.clan_name),
+       wins = clan_results.wins + excluded.wins,
+       losses = clan_results.losses + excluded.losses,
+       tokens = clan_results.tokens + excluded.tokens,
+       members = greatest(clan_results.members, excluded.members),
+       updated_at = now()`,
+    [seasonId, clanCode, clanName, winInc, lossInc, tokenDelta, members],
   );
 }
 
