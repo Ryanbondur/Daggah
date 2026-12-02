@@ -35,6 +35,16 @@ import {
 const CLAN_BODY_MAX_BYTES = 120_000;
 const NO_STORE = { 'cache-control': 'private, no-store' } as const;
 
+/** Create / join / leave — kept separate so hall sync/publish chatter cannot block founding a clan. */
+const CLAN_MUTATE_LIMIT = 20;
+const CLAN_MUTATE_WINDOW_MS = 10 * 60 * 1000;
+/** Sync / publish — higher budget; clan hall UI may refresh often while browsing. */
+const CLAN_SYNC_LIMIT = 120;
+const CLAN_SYNC_WINDOW_MS = 10 * 60 * 1000;
+/** Public GET by invite code. */
+const CLAN_GET_LIMIT = 60;
+const CLAN_GET_WINDOW_MS = 10 * 60 * 1000;
+
 function json(data: unknown, status = 200, extraHeaders: Record<string, string> = {}): Response {
   return Response.json(data, { status, headers: { ...NO_STORE, ...extraHeaders } });
 }
@@ -189,7 +199,11 @@ export async function GET(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const code = sanitizeClanCode(url.searchParams.get('code') ?? '');
     if (!code) return json({ error: 'missing_code' }, 400);
-    const hit = await hitRateLimit(`clan:get:${clientIp(request)}`, 60, 10 * 60 * 1000);
+    const hit = await hitRateLimit(
+      `clan:get:${clientIp(request)}`,
+      CLAN_GET_LIMIT,
+      CLAN_GET_WINDOW_MS,
+    );
     if (!hit.ok) return limited(hit.retryAfterSec);
     const hall = await getHallByCode(code);
     if (!hall) return json({ error: 'not_found' }, 404);
@@ -222,8 +236,27 @@ export async function POST(request: Request): Promise<Response> {
     const { user } = auth as { user: { id: string; username: string } };
     const humanId = humanIdForUser(user.id);
 
-    const ipHit = await hitRateLimit(`clan:post:${user.id}`, 40, 10 * 60 * 1000);
-    if (!ipHit.ok) return limited(ipHit.retryAfterSec);
+    // Split mutate vs sync/publish budgets. A shared post bucket let ordinary hall
+    // browsing (and Practice Hall sync/publish failures) false-positive create.
+    const isMutate = action === 'create' || action === 'join' || action === 'leave';
+    const isSync = action === 'sync' || action === 'publish';
+    if (isMutate) {
+      const hit = await hitRateLimit(
+        `clan:mutate:${user.id}`,
+        CLAN_MUTATE_LIMIT,
+        CLAN_MUTATE_WINDOW_MS,
+      );
+      if (!hit.ok) return limited(hit.retryAfterSec);
+    } else if (isSync) {
+      const hit = await hitRateLimit(
+        `clan:sync:${user.id}`,
+        CLAN_SYNC_LIMIT,
+        CLAN_SYNC_WINDOW_MS,
+      );
+      if (!hit.ok) return limited(hit.retryAfterSec);
+    } else {
+      return json({ error: 'unknown_action' }, 400);
+    }
 
     if (action === 'create') {
       const existing = await getSeat(user.id);
@@ -365,12 +398,9 @@ export async function POST(request: Request): Promise<Response> {
       return hallResponse(saved, { published: true });
     }
 
-    if (action === 'leave') {
-      const left = await leaveHallForUser(user.id);
-      return json({ left: true, clan: left ? hallSnapshot(left) : null });
-    }
-
-    return json({ error: 'unknown_action' }, 400);
+    // action === 'leave' (create/join/sync/publish handled above; unknown rejected earlier)
+    const left = await leaveHallForUser(user.id);
+    return json({ left: true, clan: left ? hallSnapshot(left) : null });
   } catch (error) {
     return internalError(error, 'POST /api/daggah-clan');
   }

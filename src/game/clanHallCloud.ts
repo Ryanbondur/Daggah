@@ -10,7 +10,14 @@ export const CLAN_HALL_API_PATH = '/api/daggah-clan';
 
 export type ClanHallCloudResult =
   | { ok: true; clan: ClanData; meta?: Record<string, unknown> }
-  | { ok: false; error: string; status: number; fallback: boolean };
+  | {
+      ok: false;
+      error: string;
+      status: number;
+      fallback: boolean;
+      /** Seconds until the rate-limit window resets, when the API reported one. */
+      retryAfterSec?: number;
+    };
 
 function asAuthStorage(storage?: Storage): AuthStorage | undefined {
   return storage as AuthStorage | undefined;
@@ -52,11 +59,17 @@ async function postAction(
     const error = typeof data.error === 'string' ? data.error : res.statusText || 'error';
     if (!res.ok) {
       const hint = typeof data.hint === 'string' ? data.hint : error;
+      const retryRaw = data.retryAfterSec;
+      const retryAfterSec =
+        typeof retryRaw === 'number' && Number.isFinite(retryRaw)
+          ? Math.max(1, Math.ceil(retryRaw))
+          : undefined;
       return {
         ok: false,
         error: hint,
         status: res.status,
         fallback: isFallbackStatus(res.status, error),
+        retryAfterSec,
       };
     }
     if (data.left === true) {
