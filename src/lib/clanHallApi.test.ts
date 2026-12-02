@@ -460,16 +460,18 @@ describe('clan hall API (PGlite)', () => {
     expect(body.clan.code).toBe('STILL1');
   });
 
-  it('rate-limits create spam on the mutate bucket', async () => {
+  it('rate-limits create spam on the dedicated create bucket', async () => {
     const spammer = await register('CreateSpam');
     const headers = {
       'content-type': 'application/json',
       [SESSION_HEADER]: spammer.token,
     };
 
-    // First create succeeds; leave so we can create again until mutate budget trips.
+    // Create allowance is 40/10m; leave uses a separate mutate bucket so it cannot
+    // starve founding. Exhaust create by create+leave loops past 40.
     let limited = false;
-    for (let i = 0; i < 25; i++) {
+    let lastRetry: number | undefined;
+    for (let i = 0; i < 50; i++) {
       const create = await clanPost(
         new Request('http://local/api/daggah-clan', {
           method: 'POST',
@@ -486,10 +488,10 @@ describe('clan hall API (PGlite)', () => {
         const body = (await create.json()) as { error: string; retryAfterSec?: number };
         expect(body.error).toBe('rate_limited');
         expect(typeof body.retryAfterSec).toBe('number');
+        lastRetry = body.retryAfterSec;
         limited = true;
         break;
       }
-      // alreadyMember on 2nd+ without leave — leave to free the seat.
       if (create.status === 200) {
         const created = (await create.json()) as { alreadyMember?: boolean };
         if (created.alreadyMember || i === 0) {
@@ -504,5 +506,101 @@ describe('clan hall API (PGlite)', () => {
       }
     }
     expect(limited).toBe(true);
+    expect(lastRetry).toBeGreaterThan(0);
+  });
+
+  it('keeps create available after join/leave spam (separate create bucket)', async () => {
+    const founder = await register('JoinLeaveLead');
+    const founderHeaders = {
+      'content-type': 'application/json',
+      [SESSION_HEADER]: founder.token,
+    };
+    const made = await clanPost(
+      new Request('http://local/api/daggah-clan', {
+        method: 'POST',
+        headers: founderHeaders,
+        body: JSON.stringify({
+          action: 'create',
+          name: 'Busy Hall',
+          code: 'BUSY01',
+          ...playerBody('Warrior', { memberName: 'JoinLeaveLead' }),
+        }),
+      }),
+    );
+    expect(made.status).toBe(200);
+    // Publish an AI so join can replace instead of appending forever.
+    const created = (await made.json()) as { clan: { id: string; code: string; members: object[] } };
+    await clanPost(
+      new Request('http://local/api/daggah-clan', {
+        method: 'POST',
+        headers: founderHeaders,
+        body: JSON.stringify({
+          action: 'publish',
+          clan: {
+            ...created.clan,
+            members: [
+              ...created.clan.members,
+              {
+                id: 'ai_busy',
+                name: 'Busy Bot',
+                heroClass: 'Mage',
+                role: 'member',
+                isPlayer: false,
+                isAi: true,
+                level: 5,
+                cp: 100,
+                loadout: [],
+                primary: null,
+              },
+            ],
+          },
+        }),
+      }),
+    );
+
+    const hopper = await register('JoinLeaveHop');
+    const hopHeaders = {
+      'content-type': 'application/json',
+      [SESSION_HEADER]: hopper.token,
+    };
+    // 15 join+leave pairs = 30 mutate hits (under the 40/10m join/leave budget).
+    for (let i = 0; i < 15; i++) {
+      const join = await clanPost(
+        new Request('http://local/api/daggah-clan', {
+          method: 'POST',
+          headers: hopHeaders,
+          body: JSON.stringify({
+            action: 'join',
+            code: 'BUSY01',
+            ...playerBody('Rogue', { memberName: 'JoinLeaveHop' }),
+          }),
+        }),
+      );
+      expect(join.status).not.toBe(429);
+      const leave = await clanPost(
+        new Request('http://local/api/daggah-clan', {
+          method: 'POST',
+          headers: hopHeaders,
+          body: JSON.stringify({ action: 'leave' }),
+        }),
+      );
+      expect(leave.status).not.toBe(429);
+    }
+
+    const create = await clanPost(
+      new Request('http://local/api/daggah-clan', {
+        method: 'POST',
+        headers: hopHeaders,
+        body: JSON.stringify({
+          action: 'create',
+          name: 'After Hop',
+          code: 'AFTER1',
+          ...playerBody('Rogue', { memberName: 'JoinLeaveHop' }),
+        }),
+      }),
+    );
+    expect(create.status).toBe(200);
+    const body = (await create.json()) as { clan: { code: string } };
+    expect(body.clan.code).toBe('AFTER1');
   });
 });

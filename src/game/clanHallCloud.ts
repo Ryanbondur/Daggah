@@ -108,11 +108,17 @@ export async function cloudLookupHall(code: string): Promise<ClanHallCloudResult
     }
     const error = typeof data.error === 'string' ? data.error : res.statusText || 'error';
     if (!res.ok) {
+      const retryRaw = data.retryAfterSec;
+      const retryAfterSec =
+        typeof retryRaw === 'number' && Number.isFinite(retryRaw)
+          ? Math.max(1, Math.ceil(retryRaw))
+          : undefined;
       return {
         ok: false,
         error: typeof data.hint === 'string' ? data.hint : error,
         status: res.status,
         fallback: isFallbackStatus(res.status, error),
+        retryAfterSec,
       };
     }
     const clan = data.clan as ClanData | undefined;

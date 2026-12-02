@@ -776,7 +776,8 @@ export function mountUI(
       case 'clan-create': {
         const name = (pane.querySelector('#clan-name') as HTMLInputElement | null)?.value ?? '';
         void game.createClan(name).then((err) => {
-          if (err) game.toast(friendlyApiError({ error: err, surface: 'clan' }), 'bad');
+          // createClan already returns friendly copy (incl. retry-after).
+          if (err) game.toast(err, 'bad');
           else {
             ctx.clanPane = 'hall';
             ctx.render();
@@ -787,7 +788,7 @@ export function mountUI(
       case 'clan-join': {
         const code = (pane.querySelector('#clan-code') as HTMLInputElement | null)?.value ?? '';
         void game.joinClan(code).then((err) => {
-          if (err) game.toast(friendlyApiError({ error: err, surface: 'clan' }), 'bad');
+          if (err) game.toast(err, 'bad');
           else {
             ctx.clanPane = 'hall';
             ctx.render();

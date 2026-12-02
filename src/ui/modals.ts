@@ -1962,7 +1962,8 @@ export function showClanHall(ctx: UIContext): void {
     if (act === 'clan-create') {
       const name = (el.querySelector('#clan-name') as HTMLInputElement | null)?.value ?? '';
       void g.createClan(name).then((err) => {
-        if (err) g.toast(friendlyApiError({ error: err, surface: 'clan' }), 'bad');
+        // createClan already returns friendly copy (incl. retry-after).
+        if (err) g.toast(err, 'bad');
         else {
           ctx.closeModal();
           showClanHall(ctx);
@@ -1973,7 +1974,7 @@ export function showClanHall(ctx: UIContext): void {
     if (act === 'clan-join') {
       const code = (el.querySelector('#clan-code') as HTMLInputElement | null)?.value ?? '';
       void g.joinClan(code).then((err) => {
-        if (err) g.toast(friendlyApiError({ error: err, surface: 'clan' }), 'bad');
+        if (err) g.toast(err, 'bad');
         else {
           ctx.closeModal();
           showClanHall(ctx);
