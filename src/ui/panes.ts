@@ -250,8 +250,8 @@ export function renderSkill(ctx: UIContext): string {
     : `<div class="note">Equip ≥3 ${PLAYSTYLES[style].name} skills to unlock that set's 4/6 bonuses (beats raw CP).</div>`;
   const swapHint = barFull
     ? focus !== null
-      ? `<div class="tagline" style="text-align:center">Slot ${focus + 1} selected — tap Equip/Swap on a skill (including passives) to replace it.</div>`
-      : `<div class="tagline" style="text-align:center">Bar full: tap a slot above, then Equip to swap. Equipping the other playstyle passive replaces the current one.</div>`
+      ? `<div class="tagline" style="text-align:center">Slot ${focus + 1} selected — tap Equip/Swap on a skill (or passive) to replace it.</div>`
+      : `<div class="tagline" style="text-align:center">Bar full: tap a slot above, then Equip to swap. The other playstyle passive replaces the one you have.</div>`
     : `<div class="tagline" style="text-align:center">Star = Primary. Each class has 2 passives (one per playstyle) — Equip swaps between them.</div>`;
   return `<div class="pane-inner scroll">
     <div class="tab-title">Skills <small>${g.save.heroClass}  -  ${loadout.length}/${BAR_SIZE} equipped</small></div>
@@ -307,7 +307,7 @@ function renderAscendedNightscarRow(ctx: UIContext): string {
       open
         ? `${d.floors} floors  -  Gear Lv.${d.glBand[0]}-${d.glBand[1]}  -  ${clears} clears${sweepHint}  -  better BiS odds${pityHint}`
         : 'Clear Nightscar Depths to unlock'
-    }</span><br /><span>Costs ${costLabel}. Clearable without BiS — BiS is lucky upside.</span></div>
+    }</span><br /><span>Costs ${costLabel}. Clearable without full Legendary — BiS is lucky upside.</span></div>
     ${buttons}
   </div>`;
 }
@@ -574,24 +574,24 @@ function renderClanHallPane(ctx: UIContext): string {
   const clan = g.clan;
   if (!clan) {
     return `<div class="clan-panel">
-      <p class="ai-banner">Create a clan and share the code or a one-time officer invite. Real joins prefer redundant-class AI across devices when signed in. Cap ${CLAN_MAX_SIZE}. Guests share halls on this device only.</p>
+      <p class="ai-banner">Raise a banner and share the code, or mint a one-time officer invite. When signed in, real joins replace spare AI of the same class first. Cap ${CLAN_MAX_SIZE}. Guests keep halls on this device only.</p>
       <div class="clan-forms">
         <section class="clan-form">
           <h3>Create a clan</h3>
-          <p>Found your banner for <b>${CLAN_CREATE_COST}</b> crystals. You become leader. Share the code or mint invite links.</p>
+          <p>Found your banner for <b>${CLAN_CREATE_COST}</b> crystals. You lead. Share the code or mint invite links.</p>
           <label class="field">Clan name<input id="clan-name" maxlength="24" placeholder="Nightscar Wolves" autocomplete="off" /></label>
           <button type="button" class="btn red" data-action="clan-create">Create (−${CLAN_CREATE_COST} crystals)</button>
         </section>
         <section class="clan-form">
           <h3>Join a clan</h3>
-          <p>Permanent code joins immediately. One-time invite links expire. Or request join for officer approval.</p>
+          <p>A permanent code joins at once. One-time invites expire. Or request join for officer approval.</p>
           <label class="field">Code or invite<input id="clan-code" maxlength="12" placeholder="ABC123 or invite" style="text-transform:uppercase" autocomplete="off" /></label>
           <button type="button" class="btn gold" data-action="clan-join">Join</button>
           <button type="button" class="btn stone" data-action="clan-request">Request join</button>
         </section>
       </div>
       <button type="button" class="btn gold clan-practice-cta" data-action="clan-practice">Queue vs AI</button>
-      <p class="tagline">Fill the match with bots — no waiting for players.</p>
+      <p class="tagline">Fill the match with bots — no waiting on players.</p>
     </div>`;
   }
 
@@ -658,7 +658,7 @@ function renderClanHallPane(ctx: UIContext): string {
     ? 'Clear Nightscar Depths (Act 10) to unlock Clan Raid.'
     : raid.attemptsLeft <= 0
       ? `No attempts left this week (${CLAN_RAID_WEEKLY_ATTEMPTS}/${CLAN_RAID_WEEKLY_ATTEMPTS}).`
-      : 'Party of 4 (you + 3 clan AI) vs raid boss — seals & fragments only (no marks / chests / bracket bonus).';
+      : 'You + 3 clan AI vs the raid boss — seals & fragments only (no marks, chests, or bracket bonus).';
 
   return `<div class="clan-panel">
     <div class="clan-banner clan-banner-pane">
@@ -687,12 +687,12 @@ function renderClanHallPane(ctx: UIContext): string {
       <p class="tagline">${escapeHtml(raidLockNote)}</p>
       <button type="button" class="btn red ${raidReady ? '' : 'disabled'}" data-action="clan-raid" ${raidReady ? '' : 'aria-disabled="true"'}>Start Clan Raid</button>
     </div>
-    <p class="ai-banner">Permanent code above, or mint a one-time officer invite. Real joins prefer redundant-class AI.</p>
+    <p class="ai-banner">Permanent code above, or mint a one-time officer invite. Real joins replace spare AI of the same class first.</p>
     <div class="clan-roster">${rows}</div>
     ${pending.length ? `<div class="clan-pending"><b>Pending joins</b>${pendingRows}</div>` : ''}
     ${
       missing.length
-        ? `<p class="clan-warn">Missing ${missing.join(', ')}. Fill AI roster for 4v4.</p>`
+        ? `<p class="clan-warn">Missing ${missing.join(', ')}. Fill the AI roster for 4v4.</p>`
         : `<p class="clan-ok">Roster ready — one of each class.</p>`
     }
     ${floorBlock}
@@ -705,7 +705,7 @@ function renderClanHallPane(ctx: UIContext): string {
       <button type="button" class="btn gold" data-action="clan-practice">Queue vs AI</button>
       <button type="button" class="btn tan" data-action="clan-leave">Leave clan</button>
     </div>
-    <p class="tagline">${escapeHtml(bracket.label)} payout Win +${win} / Loss +${loss} (cap ${TOKEN_DAY_CAP}/day). Live Queue 4v4 needs sign-in. Queue vs AI fills with bots — no waiting. Scout ${BRACKET_TOKEN_WIN.scout}/${BRACKET_TOKEN_LOSS.scout} · Veteran ${BRACKET_TOKEN_WIN.veteran}/${BRACKET_TOKEN_LOSS.veteran} · Nightscar ${BRACKET_TOKEN_WIN.nightscar}/${BRACKET_TOKEN_LOSS.nightscar}.</p>
+    <p class="tagline">${escapeHtml(bracket.label)}: win +${win} / loss +${loss} (cap ${TOKEN_DAY_CAP}/day). Live Queue 4v4 needs sign-in; Queue vs AI fills with bots. Scout ${BRACKET_TOKEN_WIN.scout}/${BRACKET_TOKEN_LOSS.scout} · Veteran ${BRACKET_TOKEN_WIN.veteran}/${BRACKET_TOKEN_LOSS.veteran} · Nightscar ${BRACKET_TOKEN_WIN.nightscar}/${BRACKET_TOKEN_LOSS.nightscar}.</p>
     ${g.simplifiedMenus ? clanBoardPeek(ctx) : ''}
   </div>`;
 }
@@ -741,7 +741,7 @@ function renderClanBoardPane(ctx: UIContext, opts: { embed?: boolean } = {}): st
       ? 'loading season standings…'
       : liveReady
         ? 'live season standings'
-        : 'living AI clans (local)';
+        : 'local rival clans';
 
   const boardErr = ctx.clanBoardError
     ? `<p class="tagline clan-board-error" role="status">${escapeHtml(ctx.clanBoardError)}</p>`
@@ -763,7 +763,7 @@ function renderClanBoardPane(ctx: UIContext, opts: { embed?: boolean } = {}): st
     .join('');
   const standings = you
     ? `<p class="lb-you">Your clan ranks <b>#${you.rank}</b> with <b>${fmt(you.score)}</b> season score.</p>`
-    : `<p class="lb-you">Create or join a clan to appear on the board.</p>`;
+    : `<p class="lb-you">Create or join a clan to take a seat on the board.</p>`;
 
   const activity = !liveReady
     ? g
@@ -795,10 +795,10 @@ function renderClanBoardPane(ctx: UIContext, opts: { embed?: boolean } = {}): st
       ${rows}
     </div>
     ${activityBlock}
-    <p class="tagline">Score = wins×100 + tokens + members×8 − losses×12.${
+    <p class="tagline">Wins count most (100 each). Tokens and members (×8) add up; losses (−12) cut the total.${
       liveReady
-        ? ' Cloud sync publishes your clan to this board.'
-        : ' AI W/L follows CP (slow early, ramps with the season) plus played fights. Season sim / AI 4v4 chips ≠ your matches.'
+        ? ' Sign in so your clan posts to this board.'
+        : " Rival AI records climb with CP as the season warms, plus fights you've played. Season-sim and AI 4v4 chips aren't your matches."
     }</p>
   </div>`;
 }
@@ -831,25 +831,25 @@ function renderClanTownPane(ctx: UIContext): string {
     ? `<button type="button" class="town-card clickable arsenal-featured" data-action="gear-hub">
         <img src="${asset('icons/gear-a/chest.webp')}" alt="" />
         <b>Arsenal</b>
-        <span>Loadouts, Blacksmith craft, and Set Tracker in one place.</span>
+        <span>Kits, craft, and set progress — one forge.</span>
         <span class="live">${g.gearPresets.filter(Boolean).length}/3 kits · ${nightscarTrackerLive(g)} · <i class="dust"></i>${fmt(g.save.dust)}</span>
       </button>`
     : `<button type="button" class="town-card clickable" data-action="blacksmith">
         <img src="${asset('icons/gear-a/weapon.webp')}" alt="" />
         <b>Blacksmith</b>
-        <span>Spend dust to craft missing or chosen class set pieces.</span>
+        <span>Spend dust to forge missing or chosen class set pieces.</span>
         <span class="live"><i class="dust"></i>${fmt(g.save.dust)} dust</span>
       </button>
       <button type="button" class="town-card clickable" data-action="gear-loadouts">
         <img src="${asset('icons/gear-a/chest.webp')}" alt="" />
         <b>Gear Loadouts</b>
-        <span>Save 3 kits and swap before Acts or 4v4.</span>
+        <span>Save 3 kits; swap before Acts or clan 4v4.</span>
         <span class="live">${g.gearPresets.filter(Boolean).length}/3 saved</span>
       </button>
       <button type="button" class="town-card clickable" data-action="set-progress">
         <img src="${asset('icons/gear-j/chest.webp')}" alt="" />
         <b>Set Tracker</b>
-        <span>Owned pieces toward set bonuses &amp; soft Fortune (out of combat).</span>
+        <span>Owned pieces, set bonuses, and Fortune (out of combat).</span>
         <span class="live">${nightscarTrackerLive(g)}</span>
       </button>`;
 
@@ -864,20 +864,20 @@ function renderClanTownPane(ctx: UIContext): string {
       <button type="button" class="town-card clickable shop-featured" data-action="open-daily-shop">
         <img src="${navIcon('gold')}" alt="" />
         <b>Daily Shop</b>
-        <span>Rotating gear &amp; set pieces for Gold. Fresh each day.</span>
+        <span>Fresh gear and set pieces for Gold each day.</span>
         <span class="live">${shopLeft} left · ${fmt(g.save.gold)} gold</span>
       </button>
       ${gearCards}
       <button type="button" class="town-card clickable" data-action="season-board">
         <img src="${asset('ui/season-board.webp')}" alt="" />
         <b>Season Board</b>
-        <span>30-day timer, local milestones, reset.</span>
+        <span>Thirty-day season, milestones, and local reset.</span>
         <span class="live">Day ${day}/30 · ${remain}</span>
       </button>
       <button type="button" class="town-card clickable" data-action="clan-armorer">
         <img src="${asset('icons/gear-k/weapon.webp')}" alt="" />
         <b>Clan Armorer</b>
-        <span>Spend Clan Tokens on Clanforged gear.</span>
+        <span>Trade Clan Tokens for Clanforged gear.</span>
         <span class="live">${fmt(tokens)} tokens</span>
       </button>
     </div>
@@ -886,7 +886,7 @@ function renderClanTownPane(ctx: UIContext): string {
     <h3 class="pane-h">Campaign quests</h3>
     <div class="sheet-lite">${quests}</div>
     <button type="button" class="chip" data-action="settings" style="align-self:flex-start">Settings</button>
-    <div class="tagline">Class locked for the season: ${g.save.heroClass}. Reset season to re-pick.</div>
+    <div class="tagline">Class locked this season: ${g.save.heroClass}. Reset season to re-pick.</div>
   </div>`;
 }
 
