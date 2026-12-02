@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { GET as boardGet } from '../../api/_lib/clanBoardApi';
 import {
+  applyVerifiedMatchOutcome,
   clanSeasonScore,
   extractSeasonReport,
   listClanResults,
@@ -161,7 +162,7 @@ describe('clan season leaderboard (DG-120)', () => {
     expect((await req()).status).toBe(429);
   });
 
-  it('cloud save PUT publishes clan standings', async () => {
+  it('cloud save PUT does not trust client clan W/L for the public board', async () => {
     const code = validAccountCode('clanboardpublishbody01');
     const put = await savePut(
       new Request('http://localhost/api/daggah-save', {
@@ -170,7 +171,7 @@ describe('clan season leaderboard (DG-120)', () => {
           'content-type': 'application/json',
           [ACCOUNT_CODE_HEADER]: code,
         },
-        body: JSON.stringify(sampleSave({ savedAt: 200 })),
+        body: JSON.stringify(sampleSave({ savedAt: 200, clanWins: 999, clanLosses: 0 })),
       }),
     );
     expect(put.status).toBe(204);
@@ -181,9 +182,33 @@ describe('clan season leaderboard (DG-120)', () => {
     const body = (await board.json()) as {
       entries: Array<{ name: string; wins: number; isPlayer: boolean }>;
     };
-    expect(body.entries.some((e) => e.name === 'Ashwardens' && e.wins === 4 && e.isPlayer)).toBe(
-      true,
-    );
+    expect(body.entries.some((e) => e.name === 'Ashwardens' && e.wins === 999)).toBe(false);
+    expect(body.entries).toHaveLength(0);
+  });
+
+  it('applyVerifiedMatchOutcome increments rather than trusting absolutes', async () => {
+    await applyVerifiedMatchOutcome({
+      ownerKey: 'u1',
+      seasonId: 1,
+      clanCode: 'VER1',
+      clanName: 'Verified',
+      won: true,
+      tokenDelta: 20,
+      members: 4,
+    });
+    await applyVerifiedMatchOutcome({
+      ownerKey: 'u1',
+      seasonId: 1,
+      clanCode: 'VER1',
+      clanName: 'Verified',
+      won: true,
+      tokenDelta: 20,
+      members: 4,
+    });
+    const rows = await listClanResults(1);
+    const hit = rows.find((r) => r.clan_code === 'VER1');
+    expect(hit?.wins).toBe(2);
+    expect(hit?.tokens).toBe(40);
   });
 
   it('mergePlayerOntoBoard inserts or upgrades the local clan', () => {

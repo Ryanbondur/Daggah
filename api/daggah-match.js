@@ -5,6 +5,16 @@
 var HERO_CLASSES = ["Warrior", "Mage", "Ranger", "Rogue"];
 
 // src/game/clanBrackets.ts
+var BRACKET_TOKEN_WIN = {
+  scout: 15,
+  veteran: 20,
+  nightscar: 25
+};
+var BRACKET_TOKEN_LOSS = {
+  scout: 4,
+  veteran: 5,
+  nightscar: 6
+};
 var BRACKET_TARGET_AVG_CP = {
   scout: 700,
   veteran: 1175,
@@ -35,6 +45,9 @@ function matchBandTitle(band) {
   if (band.id === "standard") return "Standard";
   if (band.id === "wide") return "Wide";
   return "Open";
+}
+function bracketTokenReward(bracket, won) {
+  return won ? BRACKET_TOKEN_WIN[bracket] : BRACKET_TOKEN_LOSS[bracket];
 }
 
 // src/game/matchmaking.ts
@@ -287,10 +300,6 @@ var INLINE_SCHEMA_STATEMENTS = [
 ];
 
 // api/_lib/clanBoard.ts
-function asInt(n, fallback = 0) {
-  const v = typeof n === "number" ? n : Number(n);
-  return Number.isFinite(v) ? Math.max(0, Math.floor(v)) : fallback;
-}
 function cleanCode(raw) {
   if (typeof raw !== "string") return null;
   const code = raw.trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
@@ -301,84 +310,45 @@ function cleanName(raw) {
   const name = raw.trim().slice(0, 32);
   return name.length >= 2 ? name : null;
 }
-function extractSeasonReport(save) {
-  const season = save.season;
-  let seasonId = 1;
-  if (season && typeof season === "object" && !Array.isArray(season)) {
-    const sid = season.seasonId;
-    if (typeof sid === "number" && Number.isFinite(sid) && sid >= 1) {
-      seasonId = Math.floor(sid);
-    }
-  }
-  const clan = save.clan;
-  if (!clan || typeof clan !== "object" || Array.isArray(clan)) {
-    return {
-      seasonId,
-      clanCode: null,
-      clanName: null,
-      wins: asInt(save.clanWins),
-      losses: asInt(save.clanLosses),
-      tokens: asInt(save.clanTokens),
-      members: 0
-    };
-  }
-  const c = clan;
-  const members = Array.isArray(c.members) ? c.members.length : 0;
-  return {
-    seasonId,
-    clanCode: cleanCode(c.code),
-    clanName: cleanName(c.name),
-    wins: asInt(save.clanWins),
-    losses: asInt(save.clanLosses),
-    tokens: asInt(save.clanTokens),
-    members: Math.min(64, Math.max(0, members))
-  };
-}
-async function upsertSeasonReport(ownerKey, report) {
+var VERIFIED_MATCH_TOKEN_CAP = 30;
+async function applyVerifiedMatchOutcome(input) {
+  const seasonId = Math.max(1, Math.min(9999, Math.floor(input.seasonId) || 1));
+  const winInc = input.won ? 1 : 0;
+  const lossInc = input.won ? 0 : 1;
+  const tokenDelta = Math.max(
+    0,
+    Math.min(VERIFIED_MATCH_TOKEN_CAP, Math.floor(Number(input.tokenDelta) || 0))
+  );
+  const members = Math.max(0, Math.min(25, Math.floor(Number(input.members) || 0)));
+  const clanCode = cleanCode(input.clanCode);
+  if (!clanCode) return;
+  const clanName = cleanName(input.clanName);
   await sql(
     `insert into season_stats
        (season_id, owner_key, clan_code, clan_name, wins, losses, tokens, members, updated_at)
      values ($1, $2, $3, $4, $5, $6, $7, $8, now())
      on conflict (season_id, owner_key) do update set
        clan_code = excluded.clan_code,
-       clan_name = excluded.clan_name,
-       wins = excluded.wins,
-       losses = excluded.losses,
-       tokens = excluded.tokens,
-       members = excluded.members,
+       clan_name = coalesce(nullif(excluded.clan_name, ''), season_stats.clan_name),
+       wins = season_stats.wins + excluded.wins,
+       losses = season_stats.losses + excluded.losses,
+       tokens = season_stats.tokens + excluded.tokens,
+       members = greatest(season_stats.members, excluded.members),
        updated_at = now()`,
-    [
-      report.seasonId,
-      ownerKey,
-      report.clanCode,
-      report.clanName,
-      report.wins,
-      report.losses,
-      report.tokens,
-      report.members
-    ]
+    [seasonId, input.ownerKey, clanCode, clanName, winInc, lossInc, tokenDelta, members]
   );
-  if (!report.clanCode) return;
   await sql(
     `insert into clan_results
        (season_id, clan_code, clan_name, wins, losses, tokens, members, updated_at)
      values ($1, $2, $3, $4, $5, $6, $7, now())
      on conflict (season_id, clan_code) do update set
        clan_name = coalesce(nullif(excluded.clan_name, ''), clan_results.clan_name),
-       wins = greatest(clan_results.wins, excluded.wins),
-       losses = greatest(clan_results.losses, excluded.losses),
-       tokens = greatest(clan_results.tokens, excluded.tokens),
+       wins = clan_results.wins + excluded.wins,
+       losses = clan_results.losses + excluded.losses,
+       tokens = clan_results.tokens + excluded.tokens,
        members = greatest(clan_results.members, excluded.members),
        updated_at = now()`,
-    [
-      report.seasonId,
-      report.clanCode,
-      report.clanName,
-      report.wins,
-      report.losses,
-      report.tokens,
-      report.members
-    ]
+    [seasonId, clanCode, clanName, winInc, lossInc, tokenDelta, members]
   );
 }
 
@@ -699,12 +669,25 @@ function matchForUser(row, userId) {
     createdAt: row.created_at
   };
 }
+async function listMatchReports(matchId) {
+  return sql(
+    `select match_id, user_id, won, season_id, clan_code, clan_name, tokens, members, created_at
+     from match_reports where match_id = $1 order by created_at asc`,
+    [matchId]
+  );
+}
 async function recordMatchReport(input) {
   const existing = await sql(
     `select user_id from match_reports where match_id = $1 and user_id = $2`,
     [input.matchId, input.userId]
   );
-  if (existing[0]) return { firstReport: false };
+  if (existing[0]) {
+    const count2 = await sql(
+      `select count(*)::int as n from match_reports where match_id = $1`,
+      [input.matchId]
+    );
+    return { firstReport: false, reportCount: count2[0]?.n ?? 0 };
+  }
   await sql(
     `insert into match_reports
        (match_id, user_id, won, season_id, clan_code, clan_name, tokens, members, created_at)
@@ -725,10 +708,11 @@ async function recordMatchReport(input) {
     `select count(*)::int as n from match_reports where match_id = $1`,
     [input.matchId]
   );
-  if ((count[0]?.n ?? 0) >= 2) {
+  const reportCount = count[0]?.n ?? 0;
+  if (reportCount >= 2) {
     await sql(`update matches set status = 'reported' where id = $1`, [input.matchId]);
   }
-  return { firstReport: true };
+  return { firstReport: true, reportCount };
 }
 async function pruneStaleQueue(maxAgeMs = 12e4) {
   const rows = await sql(
@@ -971,39 +955,67 @@ async function POST(request) {
       if (match.team_a_user_id !== user.id && match.team_b_user_id !== user.id) {
         return json({ error: "forbidden" }, 403);
       }
+      if (match.status === "reported" || match.status === "season_applied") {
+        return json({ ok: true, reported: false, matchId, board: match.status });
+      }
       const won = obj.won === true;
       const seasonId = Math.max(1, Math.floor(Number(obj.seasonId) || 1));
-      const clanCode = sanitizeClanCode(typeof obj.clanCode === "string" ? obj.clanCode : "");
-      const clanName = sanitizeClanName(typeof obj.clanName === "string" ? obj.clanName : "");
-      const tokens = Math.max(0, Math.min(1e6, Math.floor(Number(obj.tokens) || 0)));
-      const members = Math.max(0, Math.min(64, Math.floor(Number(obj.members) || 0)));
-      const wins = Math.max(0, Math.min(1e6, Math.floor(Number(obj.wins) || 0)));
-      const losses = Math.max(0, Math.min(1e6, Math.floor(Number(obj.losses) || 0)));
-      const { firstReport } = await recordMatchReport({
+      const isA = match.team_a_user_id === user.id;
+      const clanCode = sanitizeClanCode(isA ? match.team_a_clan_code : match.team_b_clan_code);
+      const clanName = sanitizeClanName(isA ? match.team_a_clan_name : match.team_b_clan_name);
+      const members = Math.max(0, Math.min(25, Math.floor(Number(obj.members) || 0)));
+      const { firstReport, reportCount } = await recordMatchReport({
         matchId,
         userId: user.id,
         won,
         seasonId,
         clanCode: clanCode || null,
         clanName: clanName || null,
-        tokens,
+        tokens: 0,
         members
       });
-      if (clanCode) {
-        const report = extractSeasonReport({
-          season: { seasonId },
-          clan: { code: clanCode, name: clanName, members: Array(members).fill(null) },
-          clanWins: wins,
-          clanLosses: losses,
-          clanTokens: tokens
-        });
-        if (report) {
-          await upsertSeasonReport(user.id, report).catch((err) => {
-            console.error("match report season upsert failed", err instanceof Error ? err.message : err);
-          });
+      let boardApplied = false;
+      if (firstReport && reportCount >= 2) {
+        const reports = await listMatchReports(matchId);
+        const agree = reports.length === 2 && Boolean(reports[0]?.won) !== Boolean(reports[1]?.won);
+        if (agree) {
+          const claimed = await sql(
+            `update matches set status = 'season_applied'
+             where id = $1 and status = 'reported'
+             returning id`,
+            [matchId]
+          );
+          if (claimed[0]) {
+            const bracket = isValidBracket(match.bracket) ? match.bracket : "veteran";
+            for (const row of reports) {
+              if (!row.clan_code) continue;
+              const tokenDelta = bracketTokenReward(bracket, Boolean(row.won));
+              await applyVerifiedMatchOutcome({
+                ownerKey: row.user_id,
+                seasonId: Math.max(1, Math.floor(Number(row.season_id) || seasonId)),
+                clanCode: row.clan_code,
+                clanName: row.clan_name,
+                won: Boolean(row.won),
+                tokenDelta,
+                members: Math.max(0, Math.min(25, Math.floor(Number(row.members) || 0)))
+              }).catch((err) => {
+                console.error(
+                  "verified match season apply failed",
+                  err instanceof Error ? err.message : err
+                );
+              });
+            }
+            boardApplied = true;
+          }
         }
       }
-      return json({ ok: true, reported: firstReport, matchId });
+      return json({
+        ok: true,
+        reported: firstReport,
+        matchId,
+        boardApplied,
+        awaitingPeer: firstReport && reportCount < 2
+      });
     }
     void clientIp(request);
     return json({ error: "unknown_action" }, 400);

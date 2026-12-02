@@ -283,6 +283,26 @@ export function matchForUser(row: MatchRow, userId: string): FormedMatch | null 
   };
 }
 
+export type MatchReportRow = {
+  match_id: string;
+  user_id: string;
+  won: boolean;
+  season_id: number;
+  clan_code: string | null;
+  clan_name: string | null;
+  tokens: number;
+  members: number;
+  created_at: string | Date;
+};
+
+export async function listMatchReports(matchId: string): Promise<MatchReportRow[]> {
+  return sql<MatchReportRow>(
+    `select match_id, user_id, won, season_id, clan_code, clan_name, tokens, members, created_at
+     from match_reports where match_id = $1 order by created_at asc`,
+    [matchId],
+  );
+}
+
 export async function recordMatchReport(input: {
   matchId: string;
   userId: string;
@@ -292,12 +312,18 @@ export async function recordMatchReport(input: {
   clanName: string | null;
   tokens: number;
   members: number;
-}): Promise<{ firstReport: boolean }> {
+}): Promise<{ firstReport: boolean; reportCount: number }> {
   const existing = await sql<{ user_id: string }>(
     `select user_id from match_reports where match_id = $1 and user_id = $2`,
     [input.matchId, input.userId],
   );
-  if (existing[0]) return { firstReport: false };
+  if (existing[0]) {
+    const count = await sql<{ n: number }>(
+      `select count(*)::int as n from match_reports where match_id = $1`,
+      [input.matchId],
+    );
+    return { firstReport: false, reportCount: count[0]?.n ?? 0 };
+  }
   await sql(
     `insert into match_reports
        (match_id, user_id, won, season_id, clan_code, clan_name, tokens, members, created_at)
@@ -318,10 +344,11 @@ export async function recordMatchReport(input: {
     `select count(*)::int as n from match_reports where match_id = $1`,
     [input.matchId],
   );
-  if ((count[0]?.n ?? 0) >= 2) {
+  const reportCount = count[0]?.n ?? 0;
+  if (reportCount >= 2) {
     await sql(`update matches set status = 'reported' where id = $1`, [input.matchId]);
   }
-  return { firstReport: true };
+  return { firstReport: true, reportCount };
 }
 
 /** Drop stale queue rows older than `maxAgeMs` (default 2 min). */

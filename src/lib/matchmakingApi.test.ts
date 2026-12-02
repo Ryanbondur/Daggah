@@ -158,25 +158,59 @@ describe('4v4 matchmaking API (PGlite)', () => {
     expect(matchedA.match.matchId).toBe(matchedB.match.matchId);
     expect(matchedA.match.enemy.clanName).toBe('Bravo');
 
-    const report = await postMatch(a.token, {
+    const reportA = await postMatch(a.token, {
       action: 'report',
       matchId: matchedA.match.matchId,
       won: true,
       seasonId: 1,
-      clanCode: 'ALPH01',
-      clanName: 'Alpha',
-      wins: 1,
-      losses: 0,
-      tokens: 20,
       members: 4,
     });
-    expect(report.status).toBe(200);
+    expect(reportA.status).toBe(200);
+    const bodyA = (await reportA.json()) as { awaitingPeer?: boolean; boardApplied?: boolean };
+    expect(bodyA.awaitingPeer).toBe(true);
+    expect(bodyA.boardApplied).toBe(false);
 
-    const board = await sql<{ wins: number; clan_code: string }>(
-      `select wins, clan_code from clan_results where season_id = 1 and clan_code = $1`,
+    // One-sided report must not write the public board (client W/L ignored).
+    const earlyBoard = await sql<{ wins: number }>(
+      `select wins from clan_results where season_id = 1 and clan_code = $1`,
       ['ALPH01'],
     );
-    expect(board[0]?.wins).toBeGreaterThanOrEqual(1);
+    expect(earlyBoard).toHaveLength(0);
+
+    const reportB = await postMatch(b.token, {
+      action: 'report',
+      matchId: matchedA.match.matchId,
+      won: false,
+      seasonId: 1,
+      members: 4,
+    });
+    expect(reportB.status).toBe(200);
+    const bodyB = (await reportB.json()) as { boardApplied?: boolean };
+    expect(bodyB.boardApplied).toBe(true);
+
+    const board = await sql<{ wins: number; losses: number; clan_code: string }>(
+      `select wins, losses, clan_code from clan_results where season_id = 1 order by clan_code`,
+    );
+    expect(board.find((r) => r.clan_code === 'ALPH01')?.wins).toBe(1);
+    expect(board.find((r) => r.clan_code === 'BRAV01')?.losses).toBe(1);
+
+    // Inflated client absolutes on a settled match must not rewrite the board.
+    const replay = await postMatch(a.token, {
+      action: 'report',
+      matchId: matchedA.match.matchId,
+      won: true,
+      seasonId: 1,
+      wins: 999,
+      losses: 0,
+      tokens: 99999,
+      members: 4,
+    });
+    expect(replay.status).toBe(200);
+    const after = await sql<{ wins: number }>(
+      `select wins from clan_results where season_id = 1 and clan_code = $1`,
+      ['ALPH01'],
+    );
+    expect(after[0]?.wins).toBe(1);
   });
 
   it('does not match far CP at tight wait', async () => {

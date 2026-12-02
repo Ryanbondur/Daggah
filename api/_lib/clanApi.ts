@@ -183,6 +183,54 @@ function hallResponse(clan: ClanData, extra: Record<string, unknown> = {}) {
   return json({ clan: hallSnapshot(clan), ...extra });
 }
 
+/**
+ * Publish may refresh AI fillers / loadouts, but roles are authorized server-side.
+ * - Regular members: roles always taken from the stored hall (no self-promotion).
+ * - Officers: may set member↔officer only; cannot create/demote leaders or escalate self.
+ * - Leaders: may apply published roles, but the hall must keep at least one leader.
+ */
+export function mergePublishRoles(
+  stored: ClanData,
+  published: ClanData,
+  publisherId: string,
+): ClanData | string {
+  const publisher = stored.members.find((m) => m.id === publisherId && m.isAi === false);
+  if (!publisher) return 'Publisher is not a real member of this hall.';
+  const canEditRoles = publisher.role === 'leader' || publisher.role === 'officer';
+  const storedById = new Map(stored.members.map((m) => [m.id, m]));
+
+  const members = published.members.map((m) => {
+    const prev = storedById.get(m.id);
+    if (!canEditRoles) {
+      return { ...m, role: (prev?.role ?? 'member') as ClanRole };
+    }
+    let role = m.role as ClanRole;
+    if (publisher.role === 'officer') {
+      if (prev?.role === 'leader') role = 'leader';
+      else if (role === 'leader') role = (prev?.role ?? 'member') as ClanRole;
+      if (m.id === publisherId) role = 'officer';
+      if (role !== 'leader' && role !== 'officer' && role !== 'member') role = 'member';
+    }
+    return { ...m, role };
+  });
+
+  if (!members.some((m) => m.role === 'leader')) {
+    const priorLeader = stored.members.find((m) => m.role === 'leader');
+    const restore =
+      (priorLeader && members.find((m) => m.id === priorLeader.id)) ||
+      members.find((m) => m.isAi === false) ||
+      members[0];
+    if (restore) restore.role = 'leader';
+  }
+
+  return hallSnapshot({
+    ...published,
+    id: stored.id || published.id,
+    code: stored.code,
+    members,
+  });
+}
+
 export async function OPTIONS(): Promise<Response> {
   return new Response(null, {
     status: 204,
@@ -392,7 +440,11 @@ export async function POST(request: Request): Promise<Response> {
           return json({ error: 'cannot_drop_reals' }, 409);
         }
       }
-      const saved = await upsertHall(parsed);
+      const merged = mergePublishRoles(current.clan, parsed, humanId);
+      if (typeof merged === 'string') {
+        return json({ error: 'forbidden', hint: merged }, 403);
+      }
+      const saved = await upsertHall(merged);
       await setSeat(user.id, saved.code, humanId);
       await syncSeatsFromClan(saved);
       return hallResponse(saved, { published: true });
