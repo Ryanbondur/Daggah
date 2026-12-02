@@ -34,7 +34,17 @@ import {
   requestClanJoin,
   resolveJoinTarget,
 } from './clanHall';
-import { PVP_TIMEOUT_S, simulatePvp, buildOpponentRoster } from './pvp';
+import {
+  PVP_PLAYBACK_HOLD_S,
+  PVP_PLAYBACK_INTRO_S,
+  PVP_PLAYBACK_WALL_MAX_S,
+  PVP_PLAYBACK_WALL_MIN_S,
+  PVP_TIMEOUT_S,
+  buildOpponentRoster,
+  pvpPlaybackRate,
+  pvpPlaybackTargetWall,
+  simulatePvp,
+} from './pvp';
 import {
   matchCpBandForQueue,
   MATCH_CP_BANDS,
@@ -264,8 +274,8 @@ describe('4v4 auto-battle', () => {
     expect(game.clanRosterReady()).toBe(true);
     expect(game.mode).toBe('pvp');
     expect(game.save.clanWins + game.save.clanLosses).toBe(1);
-    // Tick playback to completion (sim clock advances via rate).
-    for (let i = 0; i < 400 && !saw; i++) game.tick(0.05);
+    // Tick playback to completion (sim clock advances via rate; paced ~20–45s body).
+    for (let i = 0; i < 1600 && !saw; i++) game.tick(0.05);
     expect(saw).toBe(true);
     expect(game.mode).toBe('camp');
   });
@@ -297,17 +307,39 @@ describe('4v4 auto-battle', () => {
     game.pickClass('Warrior');
     game.save.stagesCleared = 15;
     expect(game.queuePractice4v4()).toBeNull();
-    expect(game.pvpPlayback!.introT).toBeGreaterThan(0);
+    expect(game.pvpPlayback!.introT).toBe(PVP_PLAYBACK_INTRO_S);
     let fx = 0;
     let pvp = 0;
     game.on((e) => {
       if (e.t === 'pvpFx') fx += 1;
       if (e.t === 'pvp') pvp += 1;
     });
-    for (let i = 0; i < 800 && pvp === 0; i++) game.tick(0.05);
+    for (let i = 0; i < 1600 && pvp === 0; i++) game.tick(0.05);
     expect(fx).toBeGreaterThan(0);
     expect(pvp).toBe(1);
     expect(game.pvpPlayback).toBeNull();
+  });
+
+  it('paces clan 4v4 stage wall time much slower than the old 4–16s blur', () => {
+    expect(pvpPlaybackTargetWall(12)).toBe(PVP_PLAYBACK_WALL_MIN_S);
+    expect(pvpPlaybackTargetWall(60)).toBe(24);
+    expect(pvpPlaybackTargetWall(90)).toBe(36);
+    expect(pvpPlaybackTargetWall(150)).toBe(PVP_PLAYBACK_WALL_MAX_S);
+    // Old formula: clamp(duration/6, 4, 16) → 10s for a 60s sim; new is 24s.
+    expect(pvpPlaybackTargetWall(60)).toBeGreaterThan(16);
+    const game = new Game(memoryStorage(), mulberry32(7));
+    game.pickClass('Warrior');
+    game.save.stagesCleared = 15;
+    expect(game.queuePractice4v4()).toBeNull();
+    const pb = game.pvpPlayback!;
+    expect(pb.rate).toBeCloseTo(pvpPlaybackRate(pb.result.duration), 5);
+    expect(pb.introT).toBe(PVP_PLAYBACK_INTRO_S);
+    expect(PVP_PLAYBACK_HOLD_S).toBeGreaterThanOrEqual(1.4);
+    // Estimated body wall seconds from rate.
+    const bodyWall = pb.result.duration / pb.rate;
+    expect(bodyWall).toBeGreaterThanOrEqual(PVP_PLAYBACK_WALL_MIN_S - 0.01);
+    expect(bodyWall).toBeLessThanOrEqual(PVP_PLAYBACK_WALL_MAX_S + 0.01);
+    game.finishPvpPlayback();
   });
 
   it('recruitForRoster alias still fills the hall to capacity', () => {

@@ -13,13 +13,41 @@ import type { Rng } from './rng';
 export const PVP_TIMEOUT_S = 150;
 export const PVP_KILL_TARGET = 4;
 /** Extra HP on all fighters so trades last longer without feeling spongy. */
-export const PVP_HP_MUL = 1.85;
+export const PVP_HP_MUL = 2.25;
 /** Global outgoing damage scale (skills + autos). */
-export const PVP_DMG_MUL = 0.68;
+export const PVP_DMG_MUL = 0.52;
 /** Basic swing cadence (seconds between autos). */
-export const PVP_SWING_S = 1.55;
+export const PVP_SWING_S = 2.15;
+/** Stretch skill cooldowns in clan 4v4 so casts are watchable (adventure Battle untouched). */
+export const PVP_CD_MUL = 1.4;
 /** Ultimate skill multiplier (was 2.4). */
 export const PVP_ULT_MUL = 2.0;
+
+/**
+ * Clan/4v4 stage presentation pacing (wall-clock). Adventure Battle is unaffected.
+ * Was: wall ≈ clamp(duration/6, 4, 16) → fights felt like a blur even at 1x.
+ */
+export const PVP_PLAYBACK_INTRO_S = 1.55;
+export const PVP_PLAYBACK_HOLD_S = 1.5;
+/** Min/max wall seconds for the fight body (excluding intro/hold). */
+export const PVP_PLAYBACK_WALL_MIN_S = 20;
+export const PVP_PLAYBACK_WALL_MAX_S = 45;
+/** wall ≈ duration / this, then clamped to min/max. Was 6. */
+export const PVP_PLAYBACK_DURATION_DIV = 2.5;
+/** Floor on sim-seconds advanced per wall-clock second. */
+export const PVP_PLAYBACK_RATE_FLOOR = 0.2;
+
+/** Target wall-clock seconds for the fight body (intro/hold not included). */
+export function pvpPlaybackTargetWall(durationS: number): number {
+  const raw = Math.max(0.5, durationS) / PVP_PLAYBACK_DURATION_DIV;
+  return Math.max(PVP_PLAYBACK_WALL_MIN_S, Math.min(PVP_PLAYBACK_WALL_MAX_S, raw));
+}
+
+/** Sim-seconds advanced per wall-clock second during stage playback. */
+export function pvpPlaybackRate(durationS: number): number {
+  const wall = pvpPlaybackTargetWall(durationS);
+  return Math.max(PVP_PLAYBACK_RATE_FLOOR, Math.max(0.5, durationS) / wall);
+}
 
 export interface PvpFighter {
   id: string;
@@ -250,7 +278,8 @@ function skillCd(f: PvpFighter, id: SkillId): number {
   const minus = f.effects.skillCdMinus[id] ?? 0;
   const base = Math.max(1, SKILL_BY_ID[id].cd - minus);
   const pct = f.effects.globalCdPct;
-  return pct > 0 ? Math.max(1, base * (1 - pct / 100)) : base;
+  const cd = pct > 0 ? Math.max(1, base * (1 - pct / 100)) : base;
+  return cd * PVP_CD_MUL;
 }
 
 function dealDamage(attacker: PvpFighter, target: PvpFighter, mul: number, rng: Rng): { dmg: number; crit: boolean } {

@@ -199,7 +199,13 @@ import {
   type FightSummary,
 } from './fightSummary';
 import type { PvpEvent, PvpFighterSnap, PvpResult } from './pvp';
-import { buildOpponentRoster, simulatePvp } from './pvp';
+import {
+  buildOpponentRoster,
+  PVP_PLAYBACK_HOLD_S,
+  PVP_PLAYBACK_INTRO_S,
+  pvpPlaybackRate,
+  simulatePvp,
+} from './pvp';
 import { readAuthSession } from './authSession';
 import {
   canUseLiveMatchmaking,
@@ -3276,17 +3282,16 @@ export class Game {
   }
 
   private beginPvpPlayback(result: PvpResult, tokens: number): void {
-    // Keep short wipeouts readable; stretch long matches into ~8–16s of stage time.
-    const targetWall = Math.max(4, Math.min(16, Math.max(0.5, result.duration) / 6));
-    const rate = Math.max(0.15, result.duration / targetWall);
+    // Clan/4v4 only: stretch sim log into a weighty AFK-Arena-like watch (~20–45s body).
+    // Adventure Battle uses its own tick loop and is not affected.
     this.pvpPlayback = {
       result,
       tokens,
       t: 0,
       nextIdx: 0,
       holdT: 0,
-      introT: 0.85,
-      rate,
+      introT: PVP_PLAYBACK_INTRO_S,
+      rate: pvpPlaybackRate(result.duration),
       finished: false,
       fighters: result.fighters.map((f) => ({
         ...f,
@@ -3305,6 +3310,7 @@ export class Game {
   private tickPvp(dtReal: number): void {
     const pb = this.pvpPlayback;
     if (!pb || pb.finished) return;
+    // game.speed is forced to 1 while mode === 'pvp' (clanFightSpeedLocked).
     const dt = Math.min(dtReal, 0.25) * this.speed;
     for (const f of pb.fighters) {
       if (f.hitFlash > 0) f.hitFlash = Math.max(0, f.hitFlash - dt);
@@ -3319,7 +3325,7 @@ export class Game {
 
     if (pb.nextIdx >= pb.result.playback.length) {
       pb.holdT += dt;
-      if (pb.holdT >= 0.9) this.emitPvpResult(pb);
+      if (pb.holdT >= PVP_PLAYBACK_HOLD_S) this.emitPvpResult(pb);
       return;
     }
 
@@ -3341,10 +3347,11 @@ export class Game {
     if (ev.t === 'skill' || ev.t === 'hit') {
       const actor = find(ev.actor, ev.team);
       const target = find(ev.target, ev.targetTeam);
-      if (actor) actor.swingAnim = 0.28;
+      // Longer beats so lunge + hit flash stay readable at the slower playback rate.
+      if (actor) actor.swingAnim = 0.45;
       if (target && ev.dmg != null) {
         target.hp = Math.max(0, target.hp - ev.dmg);
-        target.hitFlash = 0.12;
+        target.hitFlash = 0.2;
         if (target.hp <= 0) {
           target.dead = true;
           if (target.deathT <= 0) target.deathT = 0.01;

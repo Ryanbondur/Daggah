@@ -861,6 +861,7 @@ export class StageScene extends Phaser.Scene {
   }
 
   private handlePvpEvent(ev: PvpEvent, W: number, H: number): void {
+    // Longer float lives than adventure combat so hits stay readable at clan pace.
     switch (ev.t) {
       case 'skill': {
         const actor = this.pvpFighterPos(ev.actor, ev.team, W, H);
@@ -869,7 +870,7 @@ export class StageScene extends Phaser.Scene {
           color: '#e8c48a',
           size: H * 0.07,
           rise: H * 0.04,
-          life: 900,
+          life: 1300,
           stroke: '#2a1408',
           family: '"Playfair Display", serif',
           weight: '900',
@@ -881,7 +882,7 @@ export class StageScene extends Phaser.Scene {
             color: ev.crit ? '#ffe14a' : '#ff9a1f',
             size: H * (ev.crit ? 0.11 : 0.09),
             rise: H * 0.16,
-            life: 850,
+            life: 1200,
             stroke: '#2a0c00',
           });
           if (ev.crit) this.cameras.main.shake(60, 0.002);
@@ -896,7 +897,7 @@ export class StageScene extends Phaser.Scene {
             color: ev.crit ? '#ffe14a' : '#ff9a1f',
             size: H * (ev.crit ? 0.1 : 0.075),
             rise: H * 0.14,
-            life: 750,
+            life: 1100,
             stroke: '#2a0c00',
           });
         }
@@ -910,7 +911,7 @@ export class StageScene extends Phaser.Scene {
           color: '#ffb199',
           size: H * 0.065,
           rise: H * 0.06,
-          life: 900,
+          life: 1300,
           stroke: '#3a0a0a',
         });
         break;
@@ -920,7 +921,7 @@ export class StageScene extends Phaser.Scene {
           color: this.game_.pvpPlayback?.result.won ? '#ffe9a8' : '#ffb199',
           size: H * 0.09,
           rise: H * 0.03,
-          life: 1200,
+          life: 1600,
           stroke: '#2a1408',
           family: '"Playfair Display", serif',
           weight: '900',
