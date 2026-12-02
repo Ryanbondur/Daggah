@@ -1,5 +1,11 @@
 import type { BackgroundId, EnemyDef, EnemyRole, NodeType } from '../data/acts';
 import { ENEMIES, enemyScale } from '../data/acts';
+import {
+  ENERGY_ON_BASIC,
+  ENERGY_ON_HIT_TAKEN,
+  ENERGY_ON_SKILL,
+  ENERGY_PASSIVE_PER_S,
+} from '../data/energy';
 import type { SetEffects } from '../data/gear';
 import { SKILL_BY_ID, defaultPrimary } from '../data/skills';
 import type { HeroClass, SkillId, Stats } from '../data/types';
@@ -385,7 +391,7 @@ export class Battle {
 
   private regenEnergy(dt: number): void {
     const fx = this.heroInput.effects;
-    const rate = (8 + this.heroInput.stats.energyRegen) * (1 + fx.energyRegenPct / 100);
+    const rate = (ENERGY_PASSIVE_PER_S + this.heroInput.stats.energyRegen) * (1 + fx.energyRegenPct / 100);
     this.gainEnergy(rate * dt, false);
   }
 
@@ -434,6 +440,7 @@ export class Battle {
       b.meteorT -= dt;
       if (b.meteorT <= 0) {
         this.heroAoe(2.8 * b.meteorMul, 'meteor');
+        this.gainEnergy(ENERGY_ON_SKILL, false);
       }
     }
     if (b.trapT > 0) {
@@ -682,7 +689,7 @@ export class Battle {
       this.hitEnemy(e, 3.0, { skill: 'executioners-guard', sp: true });
       e.stunT = Math.max(e.stunT, e.def.role === 'trash' ? 1.2 : 0.7);
       this.events.push({ t: 'stun', enemyId: e.id });
-      this.gainEnergy(2, false);
+      this.gainEnergy(ENERGY_ON_HIT_TAKEN, false);
       return;
     }
     const def = this.heroInput.stats.def;
@@ -706,7 +713,7 @@ export class Battle {
     }
     this.hero.hp -= dmg;
     this.heroHitFlash = 0.15;
-    this.gainEnergy(2, false);
+    this.gainEnergy(ENERGY_ON_HIT_TAKEN, false);
     this.events.push({ t: 'heroHit', dmg, enemyId: e.id, absorbed });
     this.syncPlayerAlly();
     if (this.hero.hp <= 0) {
@@ -746,6 +753,7 @@ export class Battle {
         b.spinTick += 0.4;
         const skill = b.spinSkill ?? 'bladestorm';
         this.heroAoe(0.9 * b.spinMul, skill);
+        this.gainEnergy(ENERGY_ON_SKILL, false);
       }
       return;
     }
@@ -818,7 +826,7 @@ export class Battle {
     if (load.includes('shadow-veil')) {
       this.buffs.veilT = Math.max(this.buffs.veilT, 1.2);
     }
-    this.gainEnergy(3, true);
+    this.gainEnergy(ENERGY_ON_BASIC, true);
   }
 
   private hitEnemy(
@@ -931,7 +939,6 @@ export class Battle {
       mult *= 1 + this.heroInput.effects.arrowRainWidth / 100;
     }
     for (const e of this.alive) this.hitEnemy(e, mult, { skill, aoe: true, sp: true });
-    this.gainEnergy(3, false);
   }
 
   // ---- skills -------------------------------------------------------------
@@ -1072,6 +1079,7 @@ export class Battle {
   private cast(id: SkillId): void {
     const def = SKILL_BY_ID[id];
     this.hero.energy -= this.skillCost(id);
+    this.gainEnergy(ENERGY_ON_SKILL, false);
     const refund = this.heroInput.effects.skillEnergyRefund;
     if (refund > 0) this.gainEnergy(refund, false);
     if (id === 'shadowstep' && this.buffs.shadowCharges > 1) {

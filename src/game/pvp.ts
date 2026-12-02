@@ -1,3 +1,4 @@
+import { ENERGY_ON_BASIC, ENERGY_ON_SKILL, ENERGY_PASSIVE_PER_S } from '../data/energy';
 import { computeHero, type Gear, type SetEffects } from '../data/gear';
 import { DEFAULT_LOADOUT, SKILL_BY_ID, defaultPrimary } from '../data/skills';
 import type { HeroClass, SkillId, Stats } from '../data/types';
@@ -387,7 +388,10 @@ export function simulatePvp(
     time += dt;
     for (const f of fighters) {
       if (f.dead) continue;
-      f.energy = Math.min(f.maxEnergy, f.energy + (8 + f.stats.energyRegen) * (1 + f.effects.energyRegenPct / 100) * dt);
+      f.energy = Math.min(
+        f.maxEnergy,
+        f.energy + (ENERGY_PASSIVE_PER_S + f.stats.energyRegen) * (1 + f.effects.energyRegenPct / 100) * dt,
+      );
       for (const id of Object.keys(f.cd) as SkillId[]) {
         f.cd[id] = Math.max(0, (f.cd[id] ?? 0) - dt);
       }
@@ -417,6 +421,7 @@ export function simulatePvp(
       if (cast) {
         const cost = skillCost(f, cast);
         f.energy -= cost;
+        f.energy = Math.min(f.maxEnergy, f.energy + ENERGY_ON_SKILL);
         f.cd[cast] = skillCd(f, cast);
         const mul = skillMul(cast);
         const { dmg, crit } = dealDamage(f, target, mul, rng);
@@ -457,6 +462,7 @@ export function simulatePvp(
 
       if (f.swingT <= 0) {
         f.swingT = PVP_SWING_S;
+        f.energy = Math.min(f.maxEnergy, f.energy + ENERGY_ON_BASIC);
         const { dmg, crit } = dealDamage(f, target, 1, rng);
         log.push({
           t: 'hit',
