@@ -573,6 +573,12 @@ async function leaveHallForUser(userId) {
 // api/_lib/clanApi.ts
 var CLAN_BODY_MAX_BYTES = 12e4;
 var NO_STORE = { "cache-control": "private, no-store" };
+var CLAN_MUTATE_LIMIT = 20;
+var CLAN_MUTATE_WINDOW_MS = 10 * 60 * 1e3;
+var CLAN_SYNC_LIMIT = 120;
+var CLAN_SYNC_WINDOW_MS = 10 * 60 * 1e3;
+var CLAN_GET_LIMIT = 60;
+var CLAN_GET_WINDOW_MS = 10 * 60 * 1e3;
 function json(data, status = 200, extraHeaders = {}) {
   return Response.json(data, { status, headers: { ...NO_STORE, ...extraHeaders } });
 }
@@ -694,7 +700,11 @@ async function GET(request) {
     const url = new URL(request.url);
     const code = sanitizeClanCode(url.searchParams.get("code") ?? "");
     if (!code) return json({ error: "missing_code" }, 400);
-    const hit = await hitRateLimit(`clan:get:${clientIp(request)}`, 60, 10 * 60 * 1e3);
+    const hit = await hitRateLimit(
+      `clan:get:${clientIp(request)}`,
+      CLAN_GET_LIMIT,
+      CLAN_GET_WINDOW_MS
+    );
     if (!hit.ok) return limited(hit.retryAfterSec);
     const hall = await getHallByCode(code);
     if (!hall) return json({ error: "not_found" }, 404);
@@ -723,8 +733,25 @@ async function POST(request) {
     if ("error" in auth && auth.error) return auth.error;
     const { user } = auth;
     const humanId = humanIdForUser(user.id);
-    const ipHit = await hitRateLimit(`clan:post:${user.id}`, 40, 10 * 60 * 1e3);
-    if (!ipHit.ok) return limited(ipHit.retryAfterSec);
+    const isMutate = action === "create" || action === "join" || action === "leave";
+    const isSync = action === "sync" || action === "publish";
+    if (isMutate) {
+      const hit = await hitRateLimit(
+        `clan:mutate:${user.id}`,
+        CLAN_MUTATE_LIMIT,
+        CLAN_MUTATE_WINDOW_MS
+      );
+      if (!hit.ok) return limited(hit.retryAfterSec);
+    } else if (isSync) {
+      const hit = await hitRateLimit(
+        `clan:sync:${user.id}`,
+        CLAN_SYNC_LIMIT,
+        CLAN_SYNC_WINDOW_MS
+      );
+      if (!hit.ok) return limited(hit.retryAfterSec);
+    } else {
+      return json({ error: "unknown_action" }, 400);
+    }
     if (action === "create") {
       const existing = await getSeat(user.id);
       if (existing) {
@@ -849,11 +876,8 @@ async function POST(request) {
       await syncSeatsFromClan(saved);
       return hallResponse(saved, { published: true });
     }
-    if (action === "leave") {
-      const left = await leaveHallForUser(user.id);
-      return json({ left: true, clan: left ? hallSnapshot(left) : null });
-    }
-    return json({ error: "unknown_action" }, 400);
+    const left = await leaveHallForUser(user.id);
+    return json({ left: true, clan: left ? hallSnapshot(left) : null });
   } catch (error) {
     return internalError(error, "POST /api/daggah-clan");
   }

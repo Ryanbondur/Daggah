@@ -2458,6 +2458,11 @@ export class Game {
     };
   }
 
+  /** Min gap between render-triggered cloud syncs (avoids sync→changed→render loops). */
+  private static readonly CLOUD_SYNC_MIN_MS = 15_000;
+  private lastCloudSyncAt = 0;
+  private cloudSyncInFlight = false;
+
   /** Pull latest shared hall into this save (other reals may have joined). */
   syncClanFromHall(): void {
     const clan = this.save.clan;
@@ -2489,30 +2494,52 @@ export class Game {
   }
 
   private toastClanApiFailure(
-    result: { error: string; status: number },
+    result: { error: string; status: number; retryAfterSec?: number },
     key: string,
   ): void {
     if (!shouldAnnounceApiFailure({ error: result.error, status: result.status })) return;
     if (!claimApiErrorAnnounce(key)) return;
     this.toast(
-      friendlyApiError({ error: result.error, status: result.status, surface: 'clan' }),
+      friendlyApiError({
+        error: result.error,
+        status: result.status,
+        retryAfterSec: result.retryAfterSec,
+        surface: 'clan',
+      }),
       'bad',
     );
+  }
+
+  private clanRosterKey(clan: { members: { id: string; cp: number; level: number; role: string; heroClass: string }[] }): string {
+    return clan.members
+      .map((m) => `${m.id}:${m.role}:${m.heroClass}:${m.level}:${m.cp}`)
+      .join('|');
   }
 
   private async syncClanFromCloudHall(): Promise<void> {
     const clan = this.save.clan;
     if (!clan || !canUseClanHallCloud(this.storage)) return;
-    const result = await cloudSyncHall(this.storage, clan.code, this.playerClanSnapshot());
-    if (!result.ok) {
-      if (result.fallback) this.syncClanFromLocalHall();
-      else this.toastClanApiFailure(result, 'clan-sync');
-      return;
+    const now = Date.now();
+    if (this.cloudSyncInFlight || now - this.lastCloudSyncAt < Game.CLOUD_SYNC_MIN_MS) return;
+    this.cloudSyncInFlight = true;
+    this.lastCloudSyncAt = now;
+    try {
+      const beforeKey = this.clanRosterKey(clan);
+      const result = await cloudSyncHall(this.storage, clan.code, this.playerClanSnapshot());
+      if (!result.ok) {
+        if (result.fallback) this.syncClanFromLocalHall();
+        else this.toastClanApiFailure(result, 'clan-sync');
+        return;
+      }
+      const humanId = this.ensureClanHumanId();
+      const next = viewClanForHuman(result.clan, humanId);
+      this.save.clan = next;
+      publishClanHall(this.storage, result.clan);
+      // Skip changed() when nothing moved — otherwise hall render → sync → render loops.
+      if (this.clanRosterKey(next) !== beforeKey) this.changed();
+    } finally {
+      this.cloudSyncInFlight = false;
     }
-    const humanId = this.ensureClanHumanId();
-    this.save.clan = viewClanForHuman(result.clan, humanId);
-    publishClanHall(this.storage, result.clan);
-    this.changed();
   }
 
   private publishHall(): void {
@@ -2568,6 +2595,7 @@ export class Game {
         return friendlyApiError({
           error: cloud.error,
           status: cloud.status,
+          retryAfterSec: cloud.retryAfterSec,
           surface: 'clan',
         });
       }
@@ -2667,6 +2695,7 @@ export class Game {
             : friendlyApiError({
                 error: cloud.error,
                 status: cloud.status,
+                retryAfterSec: cloud.retryAfterSec,
                 surface: 'clan',
               });
         }
@@ -2792,7 +2821,12 @@ export class Game {
       if (!cloud.ok && !cloud.fallback && cloud.status !== 404) {
         // Re-publish local seat so leave can retry; keep save cleared only after soft fail.
         this.toast(
-          friendlyApiError({ error: cloud.error, status: cloud.status, surface: 'clan' }),
+          friendlyApiError({
+            error: cloud.error,
+            status: cloud.status,
+            retryAfterSec: cloud.retryAfterSec,
+            surface: 'clan',
+          }),
           'bad',
         );
       }

@@ -36,6 +36,15 @@ describe('apiErrors', () => {
     expect(friendlyApiError({ error: 'rate_limited', surface: 'clan' })).toMatch(/Clan hall.*rate-limited/i);
   });
 
+  it('includes retry-after when the API reports one', () => {
+    expect(
+      friendlyApiError({ error: 'rate_limited', surface: 'clan', retryAfterSec: 45 }),
+    ).toMatch(/try again in 45s/i);
+    expect(
+      friendlyApiError({ error: 'rate_limited', surface: 'clan', retryAfterSec: 125 }),
+    ).toMatch(/try again in 3 min/i);
+  });
+
   it('writes clear network copy', () => {
     expect(friendlyApiError({ error: 'network', surface: 'clan' })).toMatch(/unreachable/i);
     expect(friendlyApiError('unreachable')).toMatch(/unreachable/i);

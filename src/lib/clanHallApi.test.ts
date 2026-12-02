@@ -307,4 +307,98 @@ describe('clan hall API (PGlite)', () => {
     );
     expect(me.status).toBe(200);
   });
+
+  it('keeps create available after sync/publish spam (separate rate buckets)', async () => {
+    const browser = await register('HallBrowser');
+    const headers = {
+      'content-type': 'application/json',
+      [SESSION_HEADER]: browser.token,
+    };
+
+    // Exhaust the old shared-style volume of sync/publish chatter (40+) without a seat.
+    // These fail with not_in_clan but must not poison the mutate bucket.
+    for (let i = 0; i < 45; i++) {
+      const sync = await clanPost(
+        new Request('http://local/api/daggah-clan', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            action: i % 2 === 0 ? 'sync' : 'publish',
+            code: 'NOSYNC',
+            clan: {
+              id: 'clan_nosync',
+              code: 'NOSYNC',
+              name: 'No Sync',
+              members: [],
+            },
+            ...playerBody('Warrior', { memberName: 'HallBrowser' }),
+          }),
+        }),
+      );
+      // not_in_clan / invalid — but never mutate rate_limited
+      expect(sync.status).not.toBe(429);
+    }
+
+    const create = await clanPost(
+      new Request('http://local/api/daggah-clan', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          action: 'create',
+          name: 'Still Works',
+          code: 'STILL1',
+          ...playerBody('Warrior', { memberName: 'HallBrowser' }),
+        }),
+      }),
+    );
+    expect(create.status).toBe(200);
+    const body = (await create.json()) as { created?: boolean; clan: { code: string } };
+    expect(body.clan.code).toBe('STILL1');
+  });
+
+  it('rate-limits create spam on the mutate bucket', async () => {
+    const spammer = await register('CreateSpam');
+    const headers = {
+      'content-type': 'application/json',
+      [SESSION_HEADER]: spammer.token,
+    };
+
+    // First create succeeds; leave so we can create again until mutate budget trips.
+    let limited = false;
+    for (let i = 0; i < 25; i++) {
+      const create = await clanPost(
+        new Request('http://local/api/daggah-clan', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            action: 'create',
+            name: `Spam ${i}`,
+            code: `SPM${String(i).padStart(3, '0')}`.slice(0, 6),
+            ...playerBody('Mage', { memberName: 'CreateSpam' }),
+          }),
+        }),
+      );
+      if (create.status === 429) {
+        const body = (await create.json()) as { error: string; retryAfterSec?: number };
+        expect(body.error).toBe('rate_limited');
+        expect(typeof body.retryAfterSec).toBe('number');
+        limited = true;
+        break;
+      }
+      // alreadyMember on 2nd+ without leave — leave to free the seat.
+      if (create.status === 200) {
+        const created = (await create.json()) as { alreadyMember?: boolean };
+        if (created.alreadyMember || i === 0) {
+          await clanPost(
+            new Request('http://local/api/daggah-clan', {
+              method: 'POST',
+              headers,
+              body: JSON.stringify({ action: 'leave' }),
+            }),
+          );
+        }
+      }
+    }
+    expect(limited).toBe(true);
+  });
 });

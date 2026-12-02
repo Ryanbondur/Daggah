@@ -13,6 +13,8 @@ export type ApiErrorInput = {
   /** Alias used by board client (`reason`). */
   reason?: string;
   surface?: ApiErrorSurface;
+  /** From 429 bodies / Retry-After — used for a concrete wait hint. */
+  retryAfterSec?: number;
 };
 
 function normalizeCode(raw: string): string {
@@ -54,6 +56,15 @@ function surfaceNoun(surface: ApiErrorSurface): string {
   }
 }
 
+/** Compact wait phrase for retry-after (e.g. `45s`, `3 min`). */
+export function formatRetryWait(retryAfterSec?: number): string | null {
+  if (retryAfterSec === undefined || !Number.isFinite(retryAfterSec)) return null;
+  const sec = Math.max(1, Math.ceil(retryAfterSec));
+  if (sec < 60) return `${sec}s`;
+  const min = Math.ceil(sec / 60);
+  return min === 1 ? '1 min' : `${min} min`;
+}
+
 /**
  * Map API error codes / HTTP statuses to a short user-facing sentence.
  * Auth login keeps its own copy in modals; this covers clan/match/board.
@@ -66,7 +77,10 @@ export function friendlyApiError(input: string | ApiErrorInput): string {
   const status = opts.status;
 
   if (isRateLimitFailure({ error: raw, status }) || status === 429) {
-    return `${surfaceNoun(surface)} is rate-limited — wait a minute and try again`;
+    const wait = formatRetryWait(opts.retryAfterSec);
+    return wait
+      ? `${surfaceNoun(surface)} is rate-limited — try again in ${wait}`
+      : `${surfaceNoun(surface)} is rate-limited — wait a minute and try again`;
   }
   if (isNetworkFailure({ error: raw, status }) || status === 0) {
     return `${surfaceNoun(surface)} unreachable — check your connection`;
