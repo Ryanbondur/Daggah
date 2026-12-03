@@ -60,6 +60,13 @@ export type HeroClass = 'Warrior' | 'Mage' | 'Ranger' | 'Rogue';
 
 export const HERO_CLASSES: HeroClass[] = ['Warrior', 'Mage', 'Ranger', 'Rogue'];
 
+/**
+ * Front → back class order for 4v4 / clan PvP lanes and lineup UI.
+ * Warrior (tank) nearest the opposing team; Mage last (furthest back).
+ * In-code name is Warrior (player-facing "Knight").
+ */
+export const PVP_LANE_ORDER: HeroClass[] = ['Warrior', 'Rogue', 'Ranger', 'Mage'];
+
 export type SlotId =
   | 'weapon'
   | 'chest'

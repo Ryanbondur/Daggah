@@ -2,13 +2,30 @@ import { ENERGY_ON_BASIC, ENERGY_ON_SKILL, ENERGY_PASSIVE_PER_S } from '../data/
 import { computeHero, type Gear, type SetEffects } from '../data/gear';
 import { DEFAULT_LOADOUT, SKILL_BY_ID, defaultPrimary } from '../data/skills';
 import type { HeroClass, SkillId, Stats } from '../data/types';
-import { HERO_CLASSES } from '../data/types';
+import { PVP_LANE_ORDER } from '../data/types';
 import { maxEnergy } from '../data/xp';
 import type { ClanMember } from './clan';
 import { buildAiMember } from './clan';
 import type { ClanBracketId } from './clanBrackets';
 import { MATCH_CP_BANDS, matchCpBandForQueue, PRACTICE_MATCH_WAIT_S } from './clanBrackets';
 import type { Rng } from './rng';
+
+/** Lane index in {@link PVP_LANE_ORDER} (0 = front / nearest opposing team). */
+export function pvpLaneIndex(heroClass: HeroClass): number {
+  const i = PVP_LANE_ORDER.indexOf(heroClass);
+  return i >= 0 ? i : 0;
+}
+
+/**
+ * Normalized stage x for a fighter.
+ * Allies face right (front = higher x); enemies face left (front = lower x)
+ * so both tanks sit nearest the midline and absorb focus-fire first.
+ */
+export function pvpLaneX(heroClass: HeroClass, team: 'ally' | 'enemy'): number {
+  const lane = pvpLaneIndex(heroClass);
+  // Ally band 0.1–0.4 (front at 0.4); enemy band 0.6–0.9 (front at 0.6).
+  return team === 'ally' ? 0.4 - lane * 0.1 : 0.6 + lane * 0.1;
+}
 
 /** Sim clock timeout (seconds). Tuned for longer, readable 4v4s. */
 export const PVP_TIMEOUT_S = 150;
@@ -181,9 +198,8 @@ function fighterFromMember(
   const stats = scaleStats(totals.stats, totals.effects.pvpCpPct);
   const primary = m.primary && loadout.includes(m.primary) ? m.primary : defaultPrimary(loadout);
   const maxEn = maxEnergy(level);
-  // Spread lanes across the short portrait stage band (allies left / foes right).
-  const lane = HERO_CLASSES.indexOf(m.heroClass);
-  const x = team === 'ally' ? 0.1 + lane * 0.1 : 0.6 + lane * 0.1;
+  // Front→back PVP_LANE_ORDER; both tanks nearest the opposing team (midline).
+  const x = pvpLaneX(m.heroClass, team);
   const isAi = m.isPlayer ? false : m.isAi !== false;
   const maxHp = Math.round(stats.hp * PVP_HP_MUL);
   return {
@@ -229,7 +245,7 @@ export function buildOpponentRoster(
   const lo = 1 - bandPct;
   const span = bandPct * 2;
   const team: ClanMember[] = [];
-  for (const cls of HERO_CLASSES) {
+  for (const cls of PVP_LANE_ORDER) {
     const mirror = ally.find((m) => m.heroClass === cls);
     // Seed level from target avg CP so low practice bands don't inherit Act-cleared mirror levels.
     const fromAvg = Math.max(3, Math.min(18, Math.round(avgCp / 70)));

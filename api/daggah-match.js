@@ -3,6 +3,7 @@
 
 // src/data/types.ts
 var HERO_CLASSES = ["Warrior", "Mage", "Ranger", "Rogue"];
+var PVP_LANE_ORDER = ["Warrior", "Rogue", "Ranger", "Mage"];
 
 // src/game/clanBrackets.ts
 var BRACKET_TOKEN_WIN = {
@@ -833,7 +834,7 @@ function parseRoster(raw) {
     if (!seen.has(cls)) return { error: `Missing ${cls} in roster.` };
   }
   members.sort(
-    (a, b) => HERO_CLASSES.indexOf(a.heroClass) - HERO_CLASSES.indexOf(b.heroClass)
+    (a, b) => PVP_LANE_ORDER.indexOf(a.heroClass) - PVP_LANE_ORDER.indexOf(b.heroClass)
   );
   return JSON.stringify(members);
 }
