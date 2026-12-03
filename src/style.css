@@ -3246,9 +3246,31 @@ button {
   border-radius: 1cqw;
   color: #2a2420;
 }
+button.lb-row.tap {
+  width: 100%;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+  appearance: none;
+  -webkit-appearance: none;
+  min-height: 8cqw;
+}
+button.lb-row.tap:focus-visible {
+  outline: 0.35cqw solid #a87828;
+  outline-offset: 0.2cqw;
+}
 .lb-row.mine {
   background: linear-gradient(180deg, rgba(244, 230, 196, 0.85), rgba(226, 207, 160, 0.75));
   border-color: #a87828;
+}
+.lb-row.clanforged {
+  border-color: #8a6418;
+  box-shadow: inset 0 0 0 0.2cqw rgba(240, 212, 138, 0.55);
+}
+.lb-name em.crest {
+  color: #6a4a18;
+  font-size: 2.2cqw;
+  letter-spacing: 0.02em;
 }
 .lb-activity-list {
   display: flex;
@@ -3562,6 +3584,32 @@ button {
 .season-hero span {
   font-size: 2.8cqw;
   color: #6b655a;
+}
+.clan-banner.clanforged {
+  padding: 1.2cqw 1.4cqw;
+  border: 0.35cqw solid #8a6418;
+  border-radius: 1.2cqw;
+  background:
+    linear-gradient(180deg, rgba(243, 230, 200, 0.92), rgba(226, 207, 160, 0.88)),
+    var(--tex-parch);
+  background-size: cover;
+  box-shadow: inset 0 0 0 0.25cqw rgba(240, 212, 138, 0.45);
+}
+.clan-crest-chip {
+  display: inline-block;
+  margin-top: 0.6cqw;
+  padding: 0.25cqw 0.8cqw;
+  font-size: 2.2cqw;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #3a2a10;
+  background: linear-gradient(180deg, #f0d48a, #c9ae72);
+  border: 0.2cqw solid #6a4a18;
+  border-radius: 0.5cqw;
+}
+.clan-inspect-sheet .clan-inspect-roster {
+  max-height: 32cqw;
 }
 .class-pips {
   display: flex;

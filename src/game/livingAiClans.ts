@@ -545,6 +545,25 @@ export function livingAiClansToBoardEntries(clans: LivingAiClan[]): ClanLeaderbo
   }));
 }
 
+/** Lookup a living AI clan by invite code or exact name (case-insensitive). */
+export function findLivingAiClan(
+  world: LivingAiWorld | null | undefined,
+  opts: { code?: string | null; name?: string | null },
+): LivingAiClan | null {
+  if (!world?.clans?.length) return null;
+  const code = (opts.code ?? '').trim().toUpperCase();
+  const name = (opts.name ?? '').trim().toLowerCase();
+  if (code) {
+    const byCode = world.clans.find((c) => c.code.toUpperCase() === code);
+    if (byCode) return byCode;
+  }
+  if (name) {
+    const byName = world.clans.find((c) => c.name.toLowerCase() === name);
+    if (byName) return byName;
+  }
+  return null;
+}
+
 /**
  * Build local season board from living AI clans (+ optional player).
  * Replaces the old deterministic stub rivals when a world exists.

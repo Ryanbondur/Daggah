@@ -138,17 +138,29 @@ import {
   seasonRemainingMs,
   setMemberRole,
   viewClanForHuman,
+  type ClanLeaderboardEntry,
 } from './clan';
 import {
   applyPlayerResultToLivingClan,
   buildLivingClanLeaderboard,
+  findLivingAiClan,
   formatLivingAiActivity,
+  livingClanFightCp,
   pickLivingAiOpponent,
   sanitizeLivingAiWorld,
   simulateLivingAiClanActivity,
   type LivingAiActivity,
+  type LivingAiClan,
   type LivingAiWorld,
 } from './livingAiClans';
+import {
+  CLANFORGED_BANNER_BLURB,
+  CLANFORGED_BANNER_LABEL,
+  clanBannerAssetPath,
+  clanShowsClanforged,
+  grantTop3Clanforged,
+  sanitizeClanCosmetics,
+} from './clanCosmetics';
 import type { ClanBracketId } from './clanBrackets';
 import {
   BRACKET_TARGET_AVG_CP,
@@ -356,6 +368,33 @@ export const CLAN_VENDOR: {
   },
 ];
 
+/** Payload for the clan leaderboard inspect sheet. */
+export interface ClanInspectView {
+  name: string;
+  code: string;
+  rank: number;
+  score: number;
+  wins: number;
+  losses: number;
+  tokens: number;
+  memberCount: number;
+  isPlayer: boolean;
+  isAi: boolean;
+  hasClanforged: boolean;
+  bannerPath: string;
+  blurb: string;
+  topMembers: Array<{
+    name: string;
+    heroClass: string;
+    cp: number;
+    role: string;
+    isPlayer: boolean;
+    isAi: boolean;
+  }>;
+  fightCp?: number;
+  source: 'player' | 'living-ai' | 'live' | 'aggregate';
+}
+
 export interface ClanBracketStatus {
   teamCp: number;
   bracket: ClanBracketId;
@@ -495,6 +534,160 @@ export class Game {
       const fmt = formatLivingAiActivity(row);
       return { ...row, text: fmt.text, chip: fmt.chip };
     });
+  }
+
+  /** Whether a clan should render the Clanforged parchment crest. */
+  clanHasClanforgedBanner(opts: {
+    code?: string | null;
+    rank?: number | null;
+    isPlayer?: boolean;
+  }): boolean {
+    const cosmetics = sanitizeClanCosmetics(this.save.clanCosmetics);
+    return clanShowsClanforged({
+      code: opts.code,
+      rank: opts.rank,
+      cosmetics,
+      isPlayer: opts.isPlayer,
+      playerOwns: cosmetics.ownedBanners.includes('clanforged'),
+    });
+  }
+
+  /** Asset path under `assets/` for a clan hall / inspect banner. */
+  clanBannerPath(opts: {
+    code?: string | null;
+    rank?: number | null;
+    isPlayer?: boolean;
+  }): string {
+    return clanBannerAssetPath(this.clanHasClanforgedBanner(opts));
+  }
+
+  /**
+   * Resolve a clan inspect sheet from the local living board (rich roster)
+   * or a live board row (aggregates only).
+   */
+  inspectClanFromBoard(
+    entry: ClanLeaderboardEntry,
+    opts?: { live?: boolean },
+  ): ClanInspectView {
+    const cosmetics = sanitizeClanCosmetics(this.save.clanCosmetics);
+    this.save.clanCosmetics = cosmetics;
+    const hasClanforged = this.clanHasClanforgedBanner({
+      code: entry.code,
+      rank: entry.rank,
+      isPlayer: entry.isPlayer,
+    });
+    const losses = typeof entry.losses === 'number' ? entry.losses : 0;
+    const tokens = typeof entry.tokens === 'number' ? entry.tokens : 0;
+
+    if (entry.isPlayer && this.save.clan) {
+      const clan = this.save.clan;
+      const top = [...clan.members].sort((a, b) => b.cp - a.cp).slice(0, 5);
+      return {
+        name: clan.name,
+        code: clan.code,
+        rank: entry.rank,
+        score: entry.score,
+        wins: entry.wins,
+        losses,
+        tokens,
+        memberCount: clan.members.length,
+        isPlayer: true,
+        isAi: false,
+        hasClanforged,
+        bannerPath: clanBannerAssetPath(hasClanforged),
+        blurb: hasClanforged
+          ? `${CLANFORGED_BANNER_LABEL} · ${CLANFORGED_BANNER_BLURB}`
+          : 'Your clan hall — roster, record, and season standing.',
+        topMembers: top.map((m) => ({
+          name: m.name,
+          heroClass: m.heroClass,
+          cp: m.cp,
+          role: m.role,
+          isPlayer: !!m.isPlayer,
+          isAi: !!m.isAi,
+        })),
+        fightCp: undefined,
+        source: 'player',
+      };
+    }
+
+    const living = findLivingAiClan(this.save.livingAiWorld, {
+      code: entry.code,
+      name: entry.name,
+    });
+    if (living && !opts?.live) {
+      return this.inspectFromLivingAi(living, entry, hasClanforged);
+    }
+
+    // Live Postgres rivals (or missing living roster): aggregates only.
+    return {
+      name: entry.name,
+      code: entry.code ?? '',
+      rank: entry.rank,
+      score: entry.score,
+      wins: entry.wins,
+      losses,
+      tokens,
+      memberCount: entry.members,
+      isPlayer: !!entry.isPlayer,
+      isAi: !entry.isPlayer,
+      hasClanforged,
+      bannerPath: clanBannerAssetPath(hasClanforged),
+      blurb: opts?.live
+        ? 'Live season standings — roster details stay in that clan’s hall.'
+        : 'Rival clan on the season board.',
+      topMembers: [],
+      fightCp: undefined,
+      source: opts?.live ? 'live' : 'aggregate',
+    };
+  }
+
+  private inspectFromLivingAi(
+    living: LivingAiClan,
+    entry: ClanLeaderboardEntry,
+    hasClanforged: boolean,
+  ): ClanInspectView {
+    const top = [...living.members].sort((a, b) => b.cp - a.cp).slice(0, 5);
+    const losses = typeof entry.losses === 'number' ? entry.losses : living.losses;
+    const tokens = typeof entry.tokens === 'number' ? entry.tokens : living.tokens;
+    return {
+      name: living.name,
+      code: living.code,
+      rank: entry.rank,
+      score: entry.score,
+      wins: entry.wins,
+      losses,
+      tokens,
+      memberCount: living.members.length,
+      isPlayer: false,
+      isAi: true,
+      hasClanforged,
+      bannerPath: clanBannerAssetPath(hasClanforged),
+      blurb: hasClanforged
+        ? `${CLANFORGED_BANNER_LABEL} · ${CLANFORGED_BANNER_BLURB}`
+        : 'Living AI rival — season sim + played 4v4s.',
+      topMembers: top.map((m) => ({
+        name: m.name,
+        heroClass: m.heroClass,
+        cp: m.cp,
+        role: m.role,
+        isPlayer: false,
+        isAi: true,
+      })),
+      fightCp: livingClanFightCp(living),
+      source: 'living-ai',
+    };
+  }
+
+  /** Grant Clanforged to current top-3 clans (season-end hook). */
+  grantSeasonTop3Clanforged(board?: ClanLeaderboardEntry[]): string[] {
+    const rows = board ?? this.localLivingClanBoard();
+    const { cosmetics, grantedNames } = grantTop3Clanforged(
+      rows,
+      sanitizeClanCosmetics(this.save.clanCosmetics),
+    );
+    this.save.clanCosmetics = cosmetics;
+    return grantedNames;
   }
 
   /**
@@ -3529,19 +3722,23 @@ export class Game {
     return null;
   }
 
-  /** Local season reset hook — wipes progression, keeps clan membership + cosmetics stub. */
+  /** Local season reset hook — wipes progression, keeps clan membership + cosmetics. */
   resetSeasonLocal(): void {
     const clan = this.save.clan;
     const seasonId = this.save.season.seasonId + 1;
     const keepTokens = 0; // GDD: clan tokens reset
     const everTut = this.save.tutorial.everCompleted;
     const lastSeen = this.save.lastSeenContentVersion;
+    // Award Clanforged crest to this season's top 3 before wiping the board.
+    const granted = this.grantSeasonTop3Clanforged();
+    const keepCosmetics = sanitizeClanCosmetics(this.save.clanCosmetics);
     this.save = defaultSave();
     this.wipeActProgress();
     this.save.tutorial.everCompleted = everTut;
     this.save.tutorial.step = everTut ? TUTORIAL_STEPS.length : 0;
     this.save.tutorial.skipped = false;
     this.save.lastSeenContentVersion = lastSeen;
+    this.save.clanCosmetics = keepCosmetics;
     this.save.clan = clan
       ? {
           ...clan,
@@ -3575,7 +3772,11 @@ export class Game {
     this.mode = 'camp';
     this.dungeonCtx = null;
     this.lives = MAX_LIVES;
-    this.say(`Season ${seasonId} begins. Re-pick your class.`);
+    const crestNote =
+      granted.length > 0
+        ? ` Clanforged crest awarded to ${granted.slice(0, 3).join(', ')}.`
+        : '';
+    this.say(`Season ${seasonId} begins. Re-pick your class.${crestNote}`);
     this.emit({ t: 'run' });
     this.changed();
     flushCloudPush(this.storage, this.save);

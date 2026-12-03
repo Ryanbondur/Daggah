@@ -1925,7 +1925,14 @@ export function showClanHall(ctx: UIContext): void {
       bracket.bracket === 'nightscar' && g.save.clanNightscarMmr
         ? ` · Soft MMR ${fmt(g.save.clanNightscarMmr)}`
         : '';
-    body = `<div class="clan-banner"><img src="${asset('ui/clan-hall.webp')}" alt="" /><div><b>${escapeHtml(clan.name)}</b><span>Code ${escapeHtml(clan.code)} · ${clan.members.length}/${CLAN_MAX_SIZE} · you: ${escapeHtml(role)}</span><div class="class-pips">${classCheck}</div></div></div>
+    const hallRank = g.localLivingClanBoard().find((e) => e.isPlayer)?.rank ?? null;
+    const hallForged = g.clanHasClanforgedBanner({
+      code: clan.code,
+      rank: hallRank,
+      isPlayer: true,
+    });
+    const hallBanner = asset(g.clanBannerPath({ code: clan.code, rank: hallRank, isPlayer: true }));
+    body = `<div class="clan-banner${hallForged ? ' clanforged' : ''}"><img src="${hallBanner}" alt="" /><div><b>${escapeHtml(clan.name)}</b><span>Code ${escapeHtml(clan.code)} · ${clan.members.length}/${CLAN_MAX_SIZE} · you: ${escapeHtml(role)}${hallForged ? ' · Clanforged crest' : ''}</span><div class="class-pips">${classCheck}</div></div></div>
       <div class="clan-bracket-card"><span class="clan-bracket-pill ${bracket.bracket}">${escapeHtml(bracket.label)}</span><div><b>Team CP ${fmt(bracket.teamCp)}</b><span>${escapeHtml(bracketRangeLabel(bracket.bracket))} · Challenge-up ${bracket.challengeUpLeft}/1 today${mmrNote}</span><span class="clan-token-line">+${win} win / +${loss} loss · ${TOKEN_DAY_CAP}/day</span></div></div>
       <p class="ai-banner">Permanent code ${escapeHtml(clan.code)} or one-time officer invites. Real joins replace spare AI of the same class first.</p>
       <div class="body-scroll">${rows}</div>
@@ -2106,7 +2113,7 @@ export function showSeasonBoard(ctx: UIContext): void {
         <div class="row"><span>Login days</span><b>${g.save.seasonLoginDays.length}</b></div>
         <h3>Local milestones</h3>
         <div class="milestone-list">${miles}</div>
-        <p>Local reset wipes level, gear, currencies, acts, and dungeon progress; keeps your clan and re-opens class pick.</p>
+        <p>Local reset wipes level, gear, currencies, acts, and dungeon progress; keeps your clan, Clanforged crest cosmetics, and re-opens class pick. Season top 3 earn the Clanforged crest.</p>
         <button class="chip" data-action="season-reset" style="color:#8a281f">Reset season (local)</button>
       </div>
       <div class="btns"><button class="btn gold" data-action="close">Close</button></div>
@@ -2136,6 +2143,99 @@ export function showSeasonBoard(ctx: UIContext): void {
         ctx.showClassPick();
       }
     }
+  });
+}
+
+/** Inspect a clan from the season leaderboard (player or AI). */
+export function showClanInspect(
+  ctx: UIContext,
+  entry: {
+    name: string;
+    code?: string;
+    rank: number;
+    score: number;
+    wins: number;
+    losses?: number;
+    tokens?: number;
+    members: number;
+    isPlayer: boolean;
+  },
+): void {
+  const g = ctx.game;
+  const live =
+    ctx.clanBoardSource === 'live' &&
+    !!ctx.clanBoardLive?.length &&
+    ctx.clanBoardSeasonId === g.save.season.seasonId;
+  const view = g.inspectClanFromBoard(
+    {
+      rank: entry.rank,
+      name: entry.name,
+      score: entry.score,
+      wins: entry.wins,
+      members: entry.members,
+      isPlayer: entry.isPlayer,
+      code: entry.code,
+      losses: entry.losses,
+      tokens: entry.tokens,
+    },
+    { live: live && !entry.isPlayer },
+  );
+
+  const memberRows = view.topMembers.length
+    ? view.topMembers
+        .map((m, i) => {
+          const badge = m.isPlayer
+            ? '<span class="ai-pill you">YOU</span>'
+            : m.isAi
+              ? '<span class="ai-pill">AI</span>'
+              : '<span class="ai-pill real">REAL</span>';
+          return `<div class="row clan-member-row"><span>${badge} ${escapeHtml(m.name)} <small>${escapeHtml(m.role)}</small></span><b>#${i + 1} · ${escapeHtml(m.heroClass)} · ${fmt(m.cp)} CP</b></div>`;
+        })
+        .join('')
+    : `<p class="tagline">${
+        view.source === 'live'
+          ? 'Live board shows standings only — open their hall for the roster.'
+          : 'No roster snapshot for this clan.'
+      }</p>`;
+
+  const crestChip = view.hasClanforged
+    ? `<span class="clan-crest-chip">Clanforged crest</span>`
+    : '';
+  const kind =
+    view.isPlayer ? 'Your clan' : view.isAi ? 'AI clan' : 'Clan';
+  const fightLine =
+    typeof view.fightCp === 'number'
+      ? `<div class="row"><span>Fight CP</span><b>${fmt(view.fightCp)}</b></div>`
+      : '';
+
+  const el = ctx.openModal(
+    `<div class="sheet clan-sheet clan-inspect-sheet">
+      <h2>Clan Inspect</h2>
+      <div class="body">
+        <div class="clan-banner${view.hasClanforged ? ' clanforged' : ''}">
+          <img src="${asset(view.bannerPath)}" alt="" />
+          <div>
+            <b>${escapeHtml(view.name)}</b>
+            <span>${escapeHtml(kind)}${view.code ? ` · ${escapeHtml(view.code)}` : ''} · #${view.rank}</span>
+            ${crestChip}
+          </div>
+        </div>
+        <p class="ai-banner">${escapeHtml(view.blurb)}</p>
+        <div class="row"><span>Season record</span><b>${view.wins}W – ${view.losses}L</b></div>
+        <div class="row"><span>Season score</span><b>${fmt(view.score)}</b></div>
+        <div class="row"><span>Tokens</span><b>${fmt(view.tokens)}</b></div>
+        <div class="row"><span>Members</span><b>${view.memberCount}</b></div>
+        ${fightLine}
+        <h3>Top members</h3>
+        <div class="body-scroll clan-inspect-roster">${memberRows}</div>
+      </div>
+      <div class="btns"><button class="btn gold" data-action="close">Close</button></div>
+    </div>`,
+    { onDismiss: () => ctx.closeModal() },
+  );
+  el.addEventListener('click', (ev) => {
+    const t = (ev.target as HTMLElement).closest('[data-action]') as HTMLElement | null;
+    if (t?.dataset.action === 'close') ctx.closeModal();
   });
 }
 
