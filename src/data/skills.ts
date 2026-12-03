@@ -11,6 +11,8 @@ export interface SkillDef {
   unlockLevel: number;
   passive?: boolean;
   ultimate?: boolean;
+  /** Damaging multi-target skill — 4v4 applies lane splash falloff. */
+  aoe?: boolean;
 }
 
 export const PLAYSTYLES: Record<PlaystyleId, { name: string; tagline: string; heroClass: HeroClass }> =
@@ -80,6 +82,7 @@ export const SKILLS: SkillDef[] = [
     energy: 120,
     cd: 8,
     unlockLevel: 3,
+    aoe: true,
   },
   {
     id: 'bladestorm',
@@ -91,6 +94,7 @@ export const SKILLS: SkillDef[] = [
     cd: 15,
     unlockLevel: 7,
     ultimate: true,
+    aoe: true,
   },
   {
     id: 'war-banner',
@@ -175,6 +179,7 @@ export const SKILLS: SkillDef[] = [
     energy: 110,
     cd: 7,
     unlockLevel: 3,
+    aoe: true,
   },
   {
     id: 'meteor',
@@ -186,6 +191,7 @@ export const SKILLS: SkillDef[] = [
     cd: 16,
     unlockLevel: 8,
     ultimate: true,
+    aoe: true,
   },
   {
     id: 'combustion',
@@ -227,6 +233,7 @@ export const SKILLS: SkillDef[] = [
     energy: 130,
     cd: 14,
     unlockLevel: 5,
+    aoe: true,
   },
   {
     id: 'glacial-armor',
@@ -270,6 +277,7 @@ export const SKILLS: SkillDef[] = [
     energy: 125,
     cd: 9,
     unlockLevel: 3,
+    aoe: true,
   },
   {
     id: 'multishot',
@@ -280,6 +288,7 @@ export const SKILLS: SkillDef[] = [
     energy: 180,
     cd: 11,
     unlockLevel: 8,
+    aoe: true,
   },
   {
     id: 'storm-of-quills',
@@ -291,6 +300,7 @@ export const SKILLS: SkillDef[] = [
     cd: 16,
     unlockLevel: 14,
     ultimate: true,
+    aoe: true,
   },
   {
     id: 'deadeye',
@@ -332,6 +342,7 @@ export const SKILLS: SkillDef[] = [
     energy: 150,
     cd: 14,
     unlockLevel: 9,
+    aoe: true,
   },
   {
     id: 'kill-shot',
@@ -508,6 +519,11 @@ export function skillsForClass(heroClass: HeroClass): SkillDef[] {
 
 export function isUnlocked(id: SkillId, level: number): boolean {
   return SKILL_BY_ID[id].unlockLevel <= level;
+}
+
+/** True for damaging multi-target skills (4v4 splash + adventure AoE). */
+export function isAoeSkill(id: SkillId): boolean {
+  return !!SKILL_BY_ID[id]?.aoe;
 }
 
 /** Default Primary = highest-cost skill in loadout (GDD §3.5). */
