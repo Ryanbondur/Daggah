@@ -548,7 +548,10 @@ function clanBoardPeek(ctx: UIContext): string {
     ? g
         .livingAiActivityFeed()
         .slice(0, 2)
-        .map((a) => `<span class="lb-peek-act ${a.simulated ? 'sim' : 'played'}">${escapeHtml(a.chip)} · ${escapeHtml(a.text)}</span>`)
+        .map((a) => {
+          const cls = a.simulated ? 'sim' : 'played';
+          return `<div class="lb-peek-act ${cls}"><span class="lb-activity-chip">${escapeHtml(a.chip)}</span><span>${escapeHtml(a.text)}</span></div>`;
+        })
         .join('')
     : '';
   return `<div class="clan-board-peek">
@@ -591,7 +594,7 @@ function renderClanHallPane(ctx: UIContext): string {
         </section>
       </div>
       <button type="button" class="btn gold clan-practice-cta" data-action="clan-practice">Queue vs AI</button>
-      <p class="tagline">Fill the match with bots — no waiting on players.</p>
+      <p class="menu-note">Fill with bots — no waiting on players.</p>
     </div>`;
   }
 
@@ -658,7 +661,7 @@ function renderClanHallPane(ctx: UIContext): string {
     ? 'Clear Nightscar Depths (Act 10) to unlock Clan Raid.'
     : raid.attemptsLeft <= 0
       ? `No attempts left this week (${CLAN_RAID_WEEKLY_ATTEMPTS}/${CLAN_RAID_WEEKLY_ATTEMPTS}).`
-      : 'You + 3 clan AI vs the raid boss — seals & fragments only (no marks, chests, or bracket bonus).';
+      : 'You + 3 clan AI. Seals & fragments only.';
 
   return `<div class="clan-panel">
     <div class="clan-banner clan-banner-pane">
@@ -674,6 +677,7 @@ function renderClanHallPane(ctx: UIContext): string {
       <div>
         <b>Team CP ${fmt(bracket.teamCp)}</b>
         <span>${escapeHtml(bracketRangeLabel(bracket.bracket))} · Challenge-up ${bracket.challengeUpLeft}/1 today${mmrNote}</span>
+        <span class="clan-token-line">+${win} win / +${loss} loss · ${TOKEN_DAY_CAP}/day</span>
       </div>
     </div>
     <div class="clan-raid-card">
@@ -684,7 +688,7 @@ function renderClanHallPane(ctx: UIContext): string {
           <span>${raid.attemptsLeft}/${raid.attemptsMax} attempts · Seals ${raid.seals} · Fragments ${raid.fragments}</span>
         </div>
       </div>
-      <p class="tagline">${escapeHtml(raidLockNote)}</p>
+      <p class="menu-note">${escapeHtml(raidLockNote)}</p>
       <button type="button" class="btn red ${raidReady ? '' : 'disabled'}" data-action="clan-raid" ${raidReady ? '' : 'aria-disabled="true"'}>Start Clan Raid</button>
     </div>
     <p class="ai-banner">Permanent code above, or mint a one-time officer invite. Real joins replace spare AI of the same class first.</p>
@@ -705,7 +709,6 @@ function renderClanHallPane(ctx: UIContext): string {
       <button type="button" class="btn gold" data-action="clan-practice">Queue vs AI</button>
       <button type="button" class="btn tan" data-action="clan-leave">Leave clan</button>
     </div>
-    <p class="tagline">${escapeHtml(bracket.label)}: win +${win} / loss +${loss} (cap ${TOKEN_DAY_CAP}/day). Live Queue 4v4 needs sign-in; Queue vs AI fills with bots. Scout ${BRACKET_TOKEN_WIN.scout}/${BRACKET_TOKEN_LOSS.scout} · Veteran ${BRACKET_TOKEN_WIN.veteran}/${BRACKET_TOKEN_LOSS.veteran} · Nightscar ${BRACKET_TOKEN_WIN.nightscar}/${BRACKET_TOKEN_LOSS.nightscar}.</p>
     ${g.simplifiedMenus ? clanBoardPeek(ctx) : ''}
   </div>`;
 }
@@ -795,10 +798,10 @@ function renderClanBoardPane(ctx: UIContext, opts: { embed?: boolean } = {}): st
       ${rows}
     </div>
     ${activityBlock}
-    <p class="tagline">Wins count most (100 each). Tokens and members (×8) add up; losses (−12) cut the total.${
+    <p class="menu-note">${
       liveReady
-        ? ' Sign in so your clan posts to this board.'
-        : " Rival AI records climb with CP as the season warms, plus fights you've played. Season-sim and AI 4v4 chips aren't your matches."
+        ? 'Sign in to post your clan on this board.'
+        : "Local rivals for this season. Chips mark sim vs fights you've played."
     }</p>
   </div>`;
 }

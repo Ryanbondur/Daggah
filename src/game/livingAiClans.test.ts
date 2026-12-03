@@ -6,6 +6,7 @@ import {
   applySeasonSimStats,
   computeSeasonSimRecord,
   expectedSimMatchesByDay,
+  formatLivingAiActivity,
   livingClanCanQueue,
   livingClanFightCp,
   mergeClanRecord,
@@ -62,6 +63,42 @@ describe('living AI clans', () => {
     const sim = { wins: 10, losses: 5, tokens: 225 };
     const played = { wins: 2, losses: 1, tokens: 45 };
     expect(mergeClanRecord(sim, played)).toEqual({ wins: 12, losses: 6, tokens: 270 });
+  });
+
+  it('formats activity with short chips (not inline fine-print)', () => {
+    expect(
+      formatLivingAiActivity({
+        id: 'a1',
+        at: 1,
+        seasonDay: 1,
+        kind: 'ai-vs-ai',
+        winnerName: 'Void Lark Cohort',
+        loserName: 'Ashen Pact',
+        simulated: true,
+      }),
+    ).toEqual({ text: 'Void Lark Cohort beat Ashen Pact', chip: 'AI', simulated: true });
+    expect(
+      formatLivingAiActivity({
+        id: 'a2',
+        at: 1,
+        seasonDay: 1,
+        kind: 'season-sim',
+        winnerName: 'A',
+        loserName: 'B',
+        simulated: true,
+      }).chip,
+    ).toBe('Sim');
+    expect(
+      formatLivingAiActivity({
+        id: 'a3',
+        at: 1,
+        seasonDay: 1,
+        kind: 'vs-player',
+        winnerName: 'A',
+        loserName: 'B',
+        simulated: false,
+      }).chip,
+    ).toBe('Played');
   });
 
   it('advances CP season stats with the day and logs distinguishable activity', () => {

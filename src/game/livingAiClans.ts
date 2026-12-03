@@ -641,8 +641,7 @@ export function formatLivingAiActivity(row: LivingAiActivity): {
   chip: string;
   simulated: boolean;
 } {
-  const chip =
-    row.kind === 'vs-player' ? 'Played' : row.kind === 'ai-vs-ai' ? 'AI 4v4' : 'Season sim';
+  const chip = row.kind === 'vs-player' ? 'Played' : row.kind === 'ai-vs-ai' ? 'AI' : 'Sim';
   return {
     text: `${row.winnerName} beat ${row.loserName}`,
     chip,
