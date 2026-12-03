@@ -216,7 +216,7 @@ export function renderSkill(ctx: UIContext): string {
       ? ''
       : `<span class="pm ${primary === id ? 'on' : ''}" data-action="primary" data-id="${id}">${ICON.star}</span>`;
     slots.push(
-      `<button type="button" class="sb-slot${focused}" data-action="skill-slot" data-i="${i}" aria-label="${def.name}"><img src="${skillIcon(id)}" alt="${def.name}" />${star}<span class="ec">${def.passive ? 'Passive' : def.energy}</span></button>`,
+      `<button type="button" class="sb-slot${focused}" data-action="skill-slot" data-i="${i}" aria-label="${def.name}"><img src="${skillIcon(id)}" alt="${def.name}" />${star}<span class="ec${def.passive ? ' pas' : ''}" title="${def.passive ? 'Passive' : def.energy}">${def.passive ? 'Pas' : def.energy}</span></button>`,
     );
   }
   const styles = CLASS_PLAYSTYLES[g.save.heroClass];
@@ -242,7 +242,7 @@ export function renderSkill(ctx: UIContext): string {
     })
     .join('');
   const tab = (id: PlaystyleId) =>
-    `<button type="button" class="tb ${style === id ? 'on' : ''}" data-action="style" data-id="${id}">${PLAYSTYLES[id].name}</button>`;
+    `<button type="button" class="tb ${style === id ? 'on' : ''}" data-action="style" data-id="${id}" title="${PLAYSTYLES[id].name}"><span class="tb-label">${PLAYSTYLES[id].name}</span></button>`;
   const locked = g.mode !== 'camp' ? '<div class="note">In battle: retreat to camp to swap skills.</div>' : '';
   const committed = playstyleCommitted(loadout, style);
   const identity = committed
