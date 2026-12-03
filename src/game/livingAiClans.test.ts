@@ -3,14 +3,18 @@ import { Game } from './game';
 import { CLAN_CREATE_COST, CLAN_MAX_SIZE } from './clan';
 import {
   LIVING_AI_CLAN_COUNT,
+  LIVING_AI_CLAN_NAMES,
   applySeasonSimStats,
   computeSeasonSimRecord,
   expectedSimMatchesByDay,
   formatLivingAiActivity,
+  livingAiPowerBias,
+  livingAiStrengthBand,
   livingClanCanQueue,
   livingClanFightCp,
   mergeClanRecord,
   pickLivingAiFightRoster,
+  pickLivingAiOpponent,
   sanitizeLivingAiWorld,
   seedLivingAiClans,
   simulateLivingAiClanActivity,
@@ -32,8 +36,9 @@ describe('living AI clans', () => {
   it('seeds a full world of fight-ready AI clans', () => {
     const rng = mulberry32(9);
     const world = seedLivingAiClans(rng, 1, 10, Date.now(), 1);
-    expect(LIVING_AI_CLAN_COUNT).toBeGreaterThanOrEqual(12);
-    expect(LIVING_AI_CLAN_COUNT).toBeLessThanOrEqual(20);
+    expect(LIVING_AI_CLAN_COUNT).toBeGreaterThanOrEqual(24);
+    expect(LIVING_AI_CLAN_COUNT).toBeLessThanOrEqual(32);
+    expect(LIVING_AI_CLAN_NAMES.length).toBeGreaterThanOrEqual(LIVING_AI_CLAN_COUNT);
     expect(world.clans.length).toBe(LIVING_AI_CLAN_COUNT);
     const names = new Set(world.clans.map((c) => c.name));
     expect(names.size).toBe(LIVING_AI_CLAN_COUNT);
@@ -44,6 +49,39 @@ describe('living AI clans', () => {
       expect(clan.fightCp).toBeGreaterThan(0);
       expect(clan.wins + clan.losses).toBeGreaterThan(0);
     }
+  });
+
+  it('spreads fight CP across weak/mid/strong bands and within halls', () => {
+    const rng = mulberry32(41);
+    const world = seedLivingAiClans(rng, 1, 12, Date.now(), 1);
+    expect(livingAiPowerBias(0)).toBeLessThanOrEqual(-4);
+    expect(livingAiPowerBias(LIVING_AI_CLAN_COUNT - 1)).toBeGreaterThanOrEqual(5);
+    expect(livingAiStrengthBand(0)).toBe('weak');
+    expect(livingAiStrengthBand(Math.floor(LIVING_AI_CLAN_COUNT / 2))).toBe('mid');
+    expect(livingAiStrengthBand(LIVING_AI_CLAN_COUNT - 1)).toBe('strong');
+
+    const fightCps = world.clans.map((c) => c.fightCp).sort((a, b) => a - b);
+    const weakest = fightCps[0]!;
+    const strongest = fightCps[fightCps.length - 1]!;
+    expect(strongest).toBeGreaterThan(weakest * 1.15);
+
+    const mid = world.clans[Math.floor(world.clans.length / 2)]!;
+    const memberCps = mid.members.map((m) => m.cp);
+    expect(Math.max(...memberCps)).toBeGreaterThan(Math.min(...memberCps));
+  });
+
+  it('matchmaking draws from a soft CP band of living rivals', () => {
+    const rng = mulberry32(88);
+    const world = seedLivingAiClans(rng, 2, 11, Date.now(), 5);
+    const midCp = world.clans[Math.floor(world.clans.length / 2)]!.fightCp;
+    const seen = new Set<string>();
+    for (let i = 0; i < 24; i++) {
+      const hit = pickLivingAiOpponent(world, midCp, mulberry32(1000 + i));
+      expect(hit).not.toBeNull();
+      seen.add(hit!.clan.id);
+    }
+    // Wider pool + soft band should yield more than one face across sessions.
+    expect(seen.size).toBeGreaterThan(1);
   });
 
   it('tops up legacy short worlds to the current pool with full halls', () => {

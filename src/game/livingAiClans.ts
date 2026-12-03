@@ -24,14 +24,14 @@ import { simulatePvp } from './pvp';
 import type { Rng } from './rng';
 import { mulberry32 } from './rng';
 
-/** Target pool size for local season rivals (12–20 band). */
-export const LIVING_AI_CLAN_COUNT = 16;
+/** Target pool size for local season rivals (24–32 band). */
+export const LIVING_AI_CLAN_COUNT = 28;
 /** Wall-clock gap between off-screen AI-vs-AI match batches. */
 export const LIVING_AI_SIM_INTERVAL_MS = 45_000;
 /** Matches to resolve per refresh (keeps boards moving without huge sims). */
-export const LIVING_AI_MATCHES_PER_TICK = 5;
+export const LIVING_AI_MATCHES_PER_TICK = 6;
 /** Cap recent activity rows kept on the world. */
-export const LIVING_AI_ACTIVITY_CAP = 16;
+export const LIVING_AI_ACTIVITY_CAP = 20;
 
 export const LIVING_AI_CLAN_NAMES = [
   'Ashen Pact',
@@ -54,7 +54,22 @@ export const LIVING_AI_CLAN_NAMES = [
   'Redroot Compact',
   'Hollow Choir',
   'Stormglass Pack',
+  'Glasspine Company',
+  'Wyrd Ember',
+  'Cobalt Howl',
+  'Sable Quill',
+  'Frostmark Syndicate',
+  'Briar Crown',
+  'Sunken Ledger',
+  'Copper Vulture',
+  'Moonlit Pike',
+  'Ashwake Sentinels',
+  'Verdant Coil',
+  'Obsidian Reed',
 ] as const;
+
+/** Soft ladder bands used for seeding + reports (not persisted). */
+export type LivingAiStrengthBand = 'weak' | 'mid' | 'strong';
 
 /** One board/hall activity row — simulated season matches vs real played fights. */
 export interface LivingAiActivity {
@@ -271,6 +286,7 @@ export function applySeasonSimStats(
 /**
  * Build a full AI hall (25) with one of each class guaranteed.
  * Living rivals always seed at {@link CLAN_MAX_SIZE} so 4v4 depth matches filled player halls.
+ * Core seats jitter around clan bias; bench spreads wider so halls aren't one flat GS.
  */
 export function buildLivingAiClanRoster(
   rng: Rng,
@@ -280,10 +296,15 @@ export function buildLivingAiClanRoster(
 ): ClanMember[] {
   const members: ClanMember[] = [];
   const size = Math.max(CLAN_MIN_SIZE, Math.min(CLAN_MAX_SIZE, Math.floor(targetSize)));
+  const clampLvl = (raw: number) => Math.max(1, Math.min(20, raw));
+  const tierFor = (lvl: number) =>
+    lvl >= 16 || (powerBias >= 4 && rng.next() > 0.4) ? 'endgame' : 'scaled';
+
   for (const cls of HERO_CLASSES) {
-    const lvl = Math.max(1, Math.min(20, playerLevel + powerBias + Math.floor(rng.next() * 4) - 1));
-    const tier = lvl >= 16 ? 'endgame' : 'scaled';
-    const m = buildAiMember(rng, cls, lvl, members.length === 0 ? 'leader' : 'member', tier);
+    // Core 4: moderate jitter so strongest-per-class fight CP still tracks clan band.
+    const jitter = Math.floor(rng.next() * 5) - 2; // −2 … +2
+    const lvl = clampLvl(playerLevel + powerBias + jitter);
+    const m = buildAiMember(rng, cls, lvl, members.length === 0 ? 'leader' : 'member', tierFor(lvl));
     members.push(m);
   }
   while (members.length < size) {
@@ -292,18 +313,37 @@ export function buildLivingAiClanRoster(
     );
     counts.sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0]));
     const cls = counts[0]![0];
-    const lvl = Math.max(1, Math.min(20, playerLevel + powerBias + Math.floor(rng.next() * 5) - 2));
-    const tier = lvl >= 16 ? 'endgame' : 'scaled';
-    members.push(buildAiMember(rng, cls, lvl, 'member', tier));
+    // Bench skew: more underperformers than stars so hall CP varies; 4v4 still picks strongest.
+    const roll = rng.next();
+    const jitter =
+      roll < 0.55
+        ? Math.floor(rng.next() * 4) - 4 // −4 … −1 weaker bench
+        : roll < 0.85
+          ? Math.floor(rng.next() * 3) - 1 // −1 … +1 mid
+          : Math.floor(rng.next() * 3) + 1; // +1 … +3 occasional star
+    const lvl = clampLvl(playerLevel + powerBias + jitter);
+    members.push(buildAiMember(rng, cls, lvl, 'member', tierFor(lvl)));
   }
   return members;
 }
 
-/** Spread CP bias across the pool so top board spots aren't a coin flip. */
+/** Soft tertile band for a ladder index (weak / mid / strong). */
+export function livingAiStrengthBand(
+  index: number,
+  count = LIVING_AI_CLAN_COUNT,
+): LivingAiStrengthBand {
+  const n = Math.max(1, count);
+  const t = Math.max(0, Math.min(n - 1, index)) / Math.max(1, n - 1);
+  if (t < 1 / 3) return 'weak';
+  if (t < 2 / 3) return 'mid';
+  return 'strong';
+}
+
+/** Spread CP bias across the pool so boards + queues see weak/mid/strong bands. */
 export function livingAiPowerBias(index: number, count = LIVING_AI_CLAN_COUNT): number {
   const n = Math.max(1, count);
-  // ~−3 … +4 across a 16-clan ladder.
-  return Math.floor((index / Math.max(1, n - 1)) * 7) - 3;
+  // −5 … +6 across a 28-clan ladder (wider than the old 16-clan −3…+4).
+  return Math.round((index / Math.max(1, n - 1)) * 11) - 5;
 }
 
 function pickUnusedClanName(used: Set<string>, rng: Rng, fallbackIndex: number): string {
@@ -666,7 +706,11 @@ export function simulateLivingAiClanActivity(
   return applySeasonSimStats(next, day, now);
 }
 
-/** Prefer a living AI clan near the player's team CP for practice / fallback rivals. */
+/**
+ * Prefer a living AI clan near the player's team CP for practice / fallback rivals.
+ * Soft CP band expands until a few candidates exist, then random among up to 8 so
+ * sessions see different clan faces without stomping / sandbagging.
+ */
 export function pickLivingAiOpponent(
   world: LivingAiWorld,
   allyTeamCp: number,
@@ -678,13 +722,23 @@ export function pickLivingAiOpponent(
       const roster = pickLivingAiFightRoster(clan);
       if (!roster) return null;
       const cp = teamCpSum(roster);
-      return { clan, roster, dist: Math.abs(cp - allyTeamCp) };
+      return { clan, roster, dist: Math.abs(cp - allyTeamCp), cp };
     })
-    .filter((x): x is { clan: LivingAiClan; roster: ClanMember[]; dist: number } => !!x)
+    .filter((x): x is { clan: LivingAiClan; roster: ClanMember[]; dist: number; cp: number } => !!x)
     .sort((a, b) => a.dist - b.dist);
   if (!scored.length) return null;
-  const top = scored.slice(0, Math.min(4, scored.length));
-  const pick = top[Math.floor(rng.next() * top.length)]!;
+
+  const target = Math.max(1, allyTeamCp);
+  let bandPct = 0.18;
+  let pool = scored.filter((x) => x.dist <= target * bandPct);
+  while (pool.length < 3 && bandPct < 0.55) {
+    bandPct += 0.1;
+    pool = scored.filter((x) => x.dist <= target * bandPct);
+  }
+  if (!pool.length) pool = scored.slice(0, Math.min(8, scored.length));
+  else pool = pool.slice(0, Math.min(8, pool.length));
+
+  const pick = pool[Math.floor(rng.next() * pool.length)]!;
   return { clan: pick.clan, roster: pick.roster.map((m) => ({ ...m, isPlayer: false, isAi: true })) };
 }
 
