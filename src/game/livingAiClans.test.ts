@@ -32,15 +32,40 @@ describe('living AI clans', () => {
   it('seeds a full world of fight-ready AI clans', () => {
     const rng = mulberry32(9);
     const world = seedLivingAiClans(rng, 1, 10, Date.now(), 1);
+    expect(LIVING_AI_CLAN_COUNT).toBeGreaterThanOrEqual(12);
+    expect(LIVING_AI_CLAN_COUNT).toBeLessThanOrEqual(20);
     expect(world.clans.length).toBe(LIVING_AI_CLAN_COUNT);
+    const names = new Set(world.clans.map((c) => c.name));
+    expect(names.size).toBe(LIVING_AI_CLAN_COUNT);
     for (const clan of world.clans) {
-      expect(clan.members.length).toBeGreaterThanOrEqual(4);
-      expect(clan.members.length).toBeLessThanOrEqual(CLAN_MAX_SIZE);
+      expect(clan.members.length).toBe(CLAN_MAX_SIZE);
       expect(pickLivingAiFightRoster(clan)?.length).toBe(4);
       expect(livingClanCanQueue(clan)).toBe(true);
       expect(clan.fightCp).toBeGreaterThan(0);
       expect(clan.wins + clan.losses).toBeGreaterThan(0);
     }
+  });
+
+  it('tops up legacy short worlds to the current pool with full halls', () => {
+    const rng = mulberry32(21);
+    const legacy = seedLivingAiClans(rng, 3, 9, 5_000, 4);
+    // Simulate an older 8-clan save with partial rosters.
+    legacy.clans = legacy.clans.slice(0, 8).map((c, i) => ({
+      ...c,
+      members: c.members.slice(0, 6 + (i % 3)),
+      playedWins: i === 0 ? 2 : 0,
+      playedLosses: i === 0 ? 1 : 0,
+      playedTokens: i === 0 ? 45 : 0,
+    }));
+    const keptId = legacy.clans[0]!.id;
+    const keptName = legacy.clans[0]!.name;
+    const next = sanitizeLivingAiWorld(legacy, 3, 9, mulberry32(22), 6_000, 4);
+    expect(next.clans.length).toBe(LIVING_AI_CLAN_COUNT);
+    expect(next.clans.every((c) => c.members.length === CLAN_MAX_SIZE)).toBe(true);
+    const kept = next.clans.find((c) => c.id === keptId);
+    expect(kept?.name).toBe(keptName);
+    expect(kept?.playedWins).toBe(2);
+    expect(kept?.playedLosses).toBe(1);
   });
 
   it('ramps season match volume slowly then faster', () => {
@@ -153,7 +178,13 @@ describe('living AI clans', () => {
     game.save.stagesCleared = 15;
     await game.createClan('Players');
     expect(game.fillAiClanRoster()).toBeNull();
+    const playerCode = game.save.clan!.code;
+    const playerMembers = game.save.clan!.members.length;
     game.ensureLivingAiWorld();
+    expect(game.save.clan?.code).toBe(playerCode);
+    expect(game.save.clan?.members.length).toBe(playerMembers);
+    expect(game.save.livingAiWorld!.clans.length).toBe(LIVING_AI_CLAN_COUNT);
+    expect(game.save.livingAiWorld!.clans.every((c) => c.code !== playerCode)).toBe(true);
     const beforePlayed = game.save.livingAiWorld!.clans.reduce(
       (s, c) => s + c.playedWins + c.playedLosses,
       0,
@@ -169,5 +200,26 @@ describe('living AI clans', () => {
     );
     expect(game.mode).toBe('pvp');
     expect(livingClanFightCp(game.save.livingAiWorld!.clans[0]!)).toBeGreaterThan(0);
+    // Player hall unchanged by living-AI seed / fight bookkeeping.
+    expect(game.save.clan?.code).toBe(playerCode);
+    expect(game.save.clan?.members.length).toBe(playerMembers);
+  });
+
+  it('puts living AI clans on the local board competing by season score', () => {
+    const game = new Game(memoryStorage(), mulberry32(77));
+    game.pickClass('Warrior');
+    const board = game.localLivingClanBoard();
+    expect(board.length).toBe(LIVING_AI_CLAN_COUNT);
+    expect(board[0]!.rank).toBe(1);
+    expect(board.every((e) => !e.isPlayer)).toBe(true);
+    const scores = board.map((e) => e.score);
+    for (let i = 1; i < scores.length; i++) {
+      expect(scores[i - 1]!).toBeGreaterThanOrEqual(scores[i]!);
+    }
+    // Force AI-vs-AI so played* moves ranks around the CP curve.
+    game.refreshLivingAiActivity({ force: true });
+    const after = game.localLivingClanBoard();
+    expect(after.length).toBe(LIVING_AI_CLAN_COUNT);
+    expect(after.some((e) => (e.wins ?? 0) + (e.losses ?? 0) > 0)).toBe(true);
   });
 });
