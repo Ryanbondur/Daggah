@@ -653,12 +653,22 @@ function renderClanHallPane(ctx: UIContext): string {
       ? `No attempts left this week (${CLAN_RAID_WEEKLY_ATTEMPTS}/${CLAN_RAID_WEEKLY_ATTEMPTS}).`
       : 'You + 3 clan AI. Seals & fragments only.';
 
+  const playerRank = (() => {
+    const board = g.localLivingClanBoard();
+    return board.find((e) => e.isPlayer)?.rank ?? null;
+  })();
+  const hallForged = g.clanHasClanforgedBanner({
+    code: clan.code,
+    rank: playerRank,
+    isPlayer: true,
+  });
+  const hallBanner = asset(g.clanBannerPath({ code: clan.code, rank: playerRank, isPlayer: true }));
   return `<div class="clan-panel">
-    <div class="clan-banner clan-banner-pane">
-      <img src="${asset('ui/clan-hall.webp')}" alt="" />
+    <div class="clan-banner clan-banner-pane${hallForged ? ' clanforged' : ''}">
+      <img src="${hallBanner}" alt="" />
       <div>
         <b>${escapeHtml(clan.name)}</b>
-        <span>Code <em class="clan-code">${escapeHtml(clan.code)}</em> · ${clan.members.length}/${CLAN_MAX_SIZE} · you: ${escapeHtml(role)}</span>
+        <span>Code <em class="clan-code">${escapeHtml(clan.code)}</em> · ${clan.members.length}/${CLAN_MAX_SIZE} · you: ${escapeHtml(role)}${hallForged ? ' · Clanforged crest' : ''}</span>
         <div class="class-pips">${classCheck}</div>
       </div>
     </div>
@@ -736,12 +746,20 @@ function renderClanBoardPane(ctx: UIContext, opts: { embed?: boolean } = {}): st
     .map((e) => {
       const mine = e.isPlayer ? ' mine' : '';
       const losses = typeof e.losses === 'number' ? e.losses : 0;
-      return `<div class="lb-row${mine}" data-rank="${e.rank}">
+      const forged = g.clanHasClanforgedBanner({
+        code: e.code,
+        rank: e.rank,
+        isPlayer: e.isPlayer,
+      })
+        ? ' clanforged'
+        : '';
+      const codeAttr = e.code ? ` data-code="${escapeHtml(e.code)}"` : '';
+      return `<button type="button" class="lb-row tap${mine}${forged}" data-action="clan-inspect" data-rank="${e.rank}" data-name="${escapeHtml(e.name)}"${codeAttr} aria-label="Inspect ${escapeHtml(e.name)}">
         <span class="lb-rank">#${e.rank}</span>
-        <span class="lb-name">${escapeHtml(e.name)}${e.isPlayer ? ' <em>you</em>' : ''}</span>
+        <span class="lb-name">${escapeHtml(e.name)}${e.isPlayer ? ' <em>you</em>' : ''}${forged ? ' <em class="crest">crest</em>' : ''}</span>
         <span class="lb-meta">${e.wins}W–${losses}L · ${e.members}</span>
         <b class="lb-score">${fmt(e.score)}</b>
-      </div>`;
+      </button>`;
     })
     .join('');
   const standings = you
@@ -778,7 +796,7 @@ function renderClanBoardPane(ctx: UIContext, opts: { embed?: boolean } = {}): st
       ${rows}
     </div>
     ${activityBlock}
-    <p class="menu-note">${
+    <p class="menu-note">Tap a clan to inspect. Season top 3 wear the Clanforged crest. ${
       liveReady
         ? 'Sign in to post your clan on this board.'
         : "Local rivals for this season. Chips mark sim vs fights you've played."

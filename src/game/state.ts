@@ -18,6 +18,11 @@ import {
 } from './clan';
 import type { LivingAiWorld } from './livingAiClans';
 import { normalizeNonNegInt } from './ascended';
+import {
+  defaultClanCosmetics,
+  sanitizeClanCosmetics,
+  type ClanCosmeticState,
+} from './clanCosmetics';
 import { clanRaidWeekKey } from './clanRaid';
 import { normalizeNightscarPity } from './nightscarPity';
 import type { GearPreset } from './gearPresets';
@@ -214,6 +219,11 @@ export interface SaveData {
    * Stores item ids by slot; apply swaps from bag without salvaging.
    */
   gearPresets: (GearPreset | null)[];
+  /**
+   * Account cosmetics that persist across seasons (Clanforged crest, etc.).
+   * Season reset keeps this block — see Game.resetSeasonLocal.
+   */
+  clanCosmetics: ClanCosmeticState;
 }
 
 export function defaultSave(now = Date.now()): SaveData {
@@ -285,6 +295,7 @@ export function defaultSave(now = Date.now()): SaveData {
     clanRaidWeekKey: clanRaidWeekKey(now),
     clanRaidAttemptsUsed: 0,
     gearPresets: [null, null, null],
+    clanCosmetics: defaultClanCosmetics(),
   };
 }
 
@@ -528,6 +539,7 @@ function migrateClanFields(parsed: Partial<SaveData>, fresh: SaveData, now: numb
   | 'clanRaidWeekKey'
   | 'clanRaidAttemptsUsed'
   | 'gearPresets'
+  | 'clanCosmetics'
 > {
   const day = new Date(now).toISOString().slice(0, 10);
   const tut = parsed.tutorial;
@@ -604,6 +616,9 @@ function migrateClanFields(parsed: Partial<SaveData>, fresh: SaveData, now: numb
     clanRaidAttemptsUsed: normalizeNonNegInt(parsed.clanRaidAttemptsUsed, 99),
     gearPresets: sanitizeGearPresets(
       (parsed as Partial<SaveData> & { gearPresets?: unknown }).gearPresets,
+    ),
+    clanCosmetics: sanitizeClanCosmetics(
+      (parsed as Partial<SaveData> & { clanCosmetics?: unknown }).clanCosmetics,
     ),
   };
 }

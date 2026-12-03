@@ -27,6 +27,7 @@ import {
   showBlacksmith,
   showChat,
   showClanArmorer,
+  showClanInspect,
   showClanQueueWait,
   showClassPick,
   showCompare,
@@ -166,11 +167,12 @@ export function mountUI(
         clanBoardSource = 'local';
         clanBoardError = null;
       }
+      // Throttle retries with clanBoardFetchedAt. Do NOT treat source==='local' as
+      // forever-stale — a failed live fetch + render() would otherwise storm the API.
       const stale =
         force ||
         clanBoardSeasonId !== seasonId ||
-        Date.now() - clanBoardFetchedAt > 60_000 ||
-        clanBoardSource === 'local';
+        Date.now() - clanBoardFetchedAt > 60_000;
       if (!stale || clanBoardLoading) return;
       clanBoardLoading = true;
       clanBoardSource = 'loading';
@@ -286,6 +288,7 @@ export function mountUI(
       ctx.setTab('clan');
     },
     showSeasonBoard: () => showSeasonBoard(ctx),
+    showClanInspect: (entry) => showClanInspect(ctx, entry),
     showClanArmorer: () => showClanArmorer(ctx),
     showBlacksmith: () => showBlacksmith(ctx),
     showSetProgress: () => showSetProgress(ctx),
@@ -880,6 +883,34 @@ export function mountUI(
       case 'season-board':
         showSeasonBoard(ctx);
         break;
+      case 'clan-inspect': {
+        const name = String(d.name ?? '').trim();
+        const code = String(d.code ?? '').trim();
+        const rank = Number(d.rank);
+        if (!name || !Number.isFinite(rank)) break;
+        const seasonId = game.save.season.seasonId;
+        const liveReady =
+          ctx.clanBoardSource === 'live' &&
+          ctx.clanBoardLive &&
+          ctx.clanBoardSeasonId === seasonId &&
+          ctx.clanBoardLive.length > 0;
+        const board = liveReady
+          ? mergePlayerOntoBoard(ctx.clanBoardLive!, game.playerClanBoardStanding())
+          : game.localLivingClanBoard();
+        const entry =
+          board.find(
+            (e) =>
+              (code && e.code && e.code.toUpperCase() === code.toUpperCase()) ||
+              e.name === name ||
+              e.rank === rank,
+          ) ?? null;
+        if (!entry) {
+          game.toast('Clan not found on this board.', 'info');
+          break;
+        }
+        showClanInspect(ctx, entry);
+        break;
+      }
       case 'clan-armorer':
         showClanArmorer(ctx);
         break;
