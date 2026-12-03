@@ -675,12 +675,13 @@ button {
   grid-row: 3;
   position: relative;
   /*
-    Rebase parchment cqw to the pane column (not #frame).
+    Rebase parchment cqw/cqi to the pane column (not #frame).
     Landscape cinema shrinks the menu to ~37% width; frame-relative cqw
     inflated skill slots / playstyle tabs until they overlapped or truncated.
     inline-size only: cqh still resolves to #frame (HUD + landscape overrides).
   */
   container-type: inline-size;
+  container-name: pane;
   background: var(--tex-stone);
   background-size: 60cqw;
   border-top: 0.6cqw solid #07060b;
@@ -2352,8 +2353,10 @@ button {
   bottom: -1.4cqw;
   left: 50%;
   transform: translateX(-50%);
-  max-width: calc(100% + 2cqw);
-  padding: 0 clamp(3px, 1cqw, 6px);
+  /* Never wider than the slot — long "Passive" chips used to collide */
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 0 clamp(2px, 0.8cqw, 5px);
   border-radius: 2cqw;
   background: #1d1a24;
   border: 0.3cqw solid #7a7266;
@@ -2364,6 +2367,7 @@ button {
   overflow: hidden;
   text-overflow: ellipsis;
   line-height: 1.2;
+  letter-spacing: 0.01em;
 }
 .tabs {
   display: flex;
@@ -2376,8 +2380,9 @@ button {
   padding: clamp(6px, 1.6cqw, 12px) clamp(4px, 1cqw, 8px);
   font-family: var(--font-title);
   font-weight: 800;
-  font-size: clamp(11px, 3.6cqw, 15px);
-  line-height: 1.15;
+  /* Prefer cqi (pane inline size) so cinema columns cannot inflate type */
+  font-size: clamp(10px, 3.2cqi, 15px);
+  line-height: 1.12;
   color: #4a4238;
   background: rgba(60, 54, 44, 0.2);
   border: 0.4cqw solid rgba(60, 54, 44, 0.4);
@@ -2387,8 +2392,10 @@ button {
     0 0.35cqw 0 rgba(0, 0, 0, 0.18);
   white-space: normal;
   overflow-wrap: anywhere;
+  word-break: break-word;
   text-wrap: balance;
   hyphens: auto;
+  overflow: visible;
 }
 .tabs .tb.on {
   background: linear-gradient(180deg, #6a6576, #5b5667 42%, #3a3644);
@@ -4559,6 +4566,12 @@ button {
     min-height: 46px;
     padding-top: 0.2cqh;
     border-top: 0.4cqw solid #16141e;
+    /*
+      Keep the stone rail full-bleed, but park Camp/Skill/Adventure/Clan
+      under the stage — not stranded under the parchment column.
+    */
+    padding-right: calc(100% - var(--ls-stage-pct));
+    grid-template-columns: 1fr 1fr minmax(56px, 18%) 1fr 1fr;
   }
 
   /* ---- Collapse secondary stage chrome ---- */
@@ -4604,7 +4617,8 @@ button {
   }
   #frame.landscape-phone .stage-title {
     top: 0.6cqh;
-    width: min(48%, 42cqw);
+    width: min(44%, 36cqw);
+    max-width: calc(var(--ls-stage-pct) - 8cqw);
     font-size: clamp(11px, 3cqh, 15px);
     line-height: 1.15;
     -webkit-text-stroke-width: 0.35cqw;
@@ -4628,7 +4642,7 @@ button {
     -webkit-text-stroke-width: 0.35cqw;
   }
 
-  /* ---- HUD strip: calm row of controls ---- */
+  /* ---- HUD strip: calm row of controls (clear of parchment seam) ---- */
   #frame.landscape-phone .hud-btn {
     top: auto;
     bottom: max(1.2cqh, 6px);
@@ -4641,23 +4655,24 @@ button {
     left: 1cqw;
   }
   #frame.landscape-phone .hud-btn.fight {
-    right: 1cqw;
+    /* Pull off the pane seam so fight/chat don't crowd the parchment edge */
+    right: max(2cqw, 10px);
   }
 
   #frame.landscape-phone .orb {
     bottom: max(1cqh, 4px);
-    width: min(11cqw, 48cqh);
-    height: min(11cqw, 48cqh);
+    width: min(10cqw, 44cqh);
+    height: min(10cqw, 44cqh);
   }
   #frame.landscape-phone .orb.hp {
     left: max(11cqw, 48px);
   }
   #frame.landscape-phone .orb.en {
-    right: max(11cqw, 48px);
+    right: max(12cqw, 56px);
   }
   #frame.landscape-phone .orb .val {
-    font-size: max(10px, min(2.8cqw, 12px));
-    -webkit-text-stroke-width: 0.4cqw;
+    font-size: max(10px, min(2.6cqw, 12px));
+    -webkit-text-stroke-width: 0.35cqw;
   }
   #frame.landscape-phone .orb .ring {
     box-shadow:
@@ -4667,17 +4682,17 @@ button {
   }
 
   #frame.landscape-phone .lvl-badge {
-    left: max(22cqw, 92px);
+    left: max(20cqw, 88px);
     bottom: 0.2cqh;
-    width: max(26px, 5.5cqw);
-    height: max(26px, 5.5cqw);
+    width: max(26px, 5.2cqw);
+    height: max(26px, 5.2cqw);
   }
   #frame.landscape-phone .lvl-badge span {
-    font-size: max(10px, 2.6cqw);
+    font-size: max(10px, 2.4cqw);
   }
   #frame.landscape-phone .xpbar {
-    left: max(28cqw, 118px);
-    right: max(28cqw, 118px);
+    left: max(26cqw, 112px);
+    right: max(30cqw, 128px);
     bottom: 0.6cqh;
     height: max(11px, 2.4cqh);
     border-width: 0.25cqw;
@@ -4686,10 +4701,10 @@ button {
     font-size: max(9px, 2cqw);
   }
   #frame.landscape-phone .speed-btn {
-    right: max(22cqw, 96px);
+    right: max(24cqw, 108px);
     bottom: max(1.4cqh, 6px);
-    width: max(40px, min(7.5cqw, 42px));
-    height: max(40px, min(7.5cqw, 42px));
+    width: max(40px, min(7cqw, 42px));
+    height: max(40px, min(7cqw, 42px));
     font-size: max(10px, 2cqw);
   }
 
@@ -4762,61 +4777,78 @@ button {
     padding-inline: 0.8cqw;
   }
 
-  /* Skills: pane-relative cqw + clamps — no overlapping slots / truncated playstyles */
+  /*
+    Skills: px floors (not frame cqw) so Marksmanship / Pas chips stay readable
+    even if a browser still resolves cqw against #frame.
+  */
   #frame.landscape-phone .skillbar {
-    gap: clamp(6px, 2.2cqw, 10px);
-    padding: clamp(4px, 1cqh, 8px) clamp(2px, 0.8cqw, 6px) clamp(12px, 3cqh, 18px);
+    gap: 6px;
+    padding: 4px 2px 14px;
   }
   #frame.landscape-phone .sb-slot {
-    border-width: max(1px, 0.45cqw);
-    box-shadow: 0 0 0 max(1px, 0.3cqw) #7a7266, inset 0 0 1cqw rgba(0, 0, 0, 0.7);
+    border-width: 1.5px;
+    box-shadow: 0 0 0 1px #7a7266, inset 0 0 8px rgba(0, 0, 0, 0.7);
   }
   #frame.landscape-phone .sb-slot.focus {
     box-shadow:
-      0 0 0 max(2px, 0.4cqw) #c4a35a,
-      0 0 0 max(3px, 0.8cqw) #3a2e18,
-      inset 0 0 1cqw rgba(0, 0, 0, 0.7);
+      0 0 0 2px #c4a35a,
+      0 0 0 3px #3a2e18,
+      inset 0 0 8px rgba(0, 0, 0, 0.7);
   }
   #frame.landscape-phone .sb-slot .pm {
-    width: max(14px, min(4.8cqw, 18px));
-    height: max(14px, min(4.8cqw, 18px));
-    right: -0.6cqw;
-    top: -0.6cqw;
+    width: 14px;
+    height: 14px;
+    right: -2px;
+    top: -2px;
+    border-width: 1px;
   }
   #frame.landscape-phone .sb-slot .ec {
-    font-size: max(8px, min(2.6cqw, 10px));
-    padding: 0 max(3px, 0.8cqw);
-    bottom: -1.2cqw;
-    max-width: 110%;
+    font-size: 8px;
+    padding: 0 3px;
+    bottom: -9px;
+    max-width: 100%;
+    border-width: 1px;
   }
   #frame.landscape-phone .tabs {
-    gap: clamp(4px, 1.2cqw, 8px);
+    gap: 4px;
     flex-shrink: 0;
   }
   #frame.landscape-phone .tabs .tb {
-    font-size: clamp(11px, 4cqw, 14px);
-    padding: max(7px, 1.1cqh) max(3px, 0.6cqw);
-    min-height: max(36px, 7cqh);
+    font-size: 11px;
+    padding: 7px 3px;
+    min-height: 36px;
+    letter-spacing: -0.01em;
+  }
+  #frame.landscape-phone .tabs .tb .tb-label {
+    display: block;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    line-height: 1.1;
+  }
+  #frame.landscape-phone .tagline,
+  #frame.landscape-phone .note {
+    font-size: 11px;
   }
   #frame.landscape-phone .skill-card {
-    gap: clamp(6px, 1.8cqw, 10px);
-    padding: max(6px, 1cqh) max(6px, 1.2cqw);
+    gap: 6px;
+    padding: 6px;
   }
   #frame.landscape-phone .skill-card .sicon {
-    width: max(34px, min(12cqw, 44px));
-    height: max(34px, min(12cqw, 44px));
+    width: 36px;
+    height: 36px;
   }
   #frame.landscape-phone .skill-card .sn {
-    font-size: clamp(12px, 3.8cqw, 15px);
+    font-size: 12px;
   }
   #frame.landscape-phone .skill-card .sd,
   #frame.landscape-phone .skill-card .sm {
-    font-size: max(10px, min(2.6cqw, 12px));
+    font-size: 10px;
   }
   #frame.landscape-phone .skill-card .eq {
-    font-size: clamp(11px, 3.2cqw, 13px);
-    min-width: max(48px, min(14cqw, 64px));
-    padding: max(6px, 0.9cqh) max(6px, 1.4cqw);
+    font-size: 11px;
+    min-width: 52px;
+    padding: 6px 8px;
   }
 
   /* ---- Nav: quieter labels; battle over stage, not the seam ---- */
@@ -4831,6 +4863,7 @@ button {
     max-width: 8cqw;
   }
   #frame.landscape-phone .battle-btn {
+    /* Stage-centered — nav padding-right already scopes tabs to --ls-stage-pct */
     left: calc(var(--ls-stage-pct) / 2);
     width: clamp(56px, 10cqw, 70px);
     height: clamp(68px, 14cqw, 84px);
@@ -4901,5 +4934,38 @@ button {
   #frame.landscape-phone .class-card img {
     width: min(16cqw, 22cqh);
     height: min(16cqw, 22cqh);
+  }
+}
+
+/* Narrow parchment column (cinema / SE) — belt-and-suspenders on Skills chrome */
+@container pane (max-width: 360px) {
+  .skillbar {
+    gap: 5px;
+    padding: 4px 1px 12px;
+  }
+  .sb-slot .ec {
+    font-size: 8px;
+    max-width: 100%;
+    padding: 0 2px;
+  }
+  .tabs .tb {
+    font-size: 10px;
+    padding: 6px 2px;
+  }
+  .tagline,
+  .note {
+    font-size: 10px;
+    padding-inline: 2px;
+  }
+  .skill-card .sicon {
+    width: 34px;
+    height: 34px;
+  }
+  .skill-card .sn {
+    font-size: 12px;
+  }
+  .skill-card .sd,
+  .skill-card .sm {
+    font-size: 10px;
   }
 }
