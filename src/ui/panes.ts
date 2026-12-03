@@ -514,18 +514,8 @@ function clanSubTabs(active: ClanPane, simplified: boolean): string {
 /** Compact season board peek for simplified Hall (full board still on Services). */
 function clanBoardPeek(ctx: UIContext): string {
   const g = ctx.game;
-  const clan = g.clan;
   const seasonId = g.save.season.seasonId;
-  const player = clan
-    ? {
-        name: clan.name,
-        code: clan.code,
-        wins: g.save.clanWins,
-        losses: g.save.clanLosses,
-        tokens: g.save.clanTokens,
-        members: clan.members.length,
-      }
-    : null;
+  const player = g.playerClanBoardStanding();
   const liveReady =
     ctx.clanBoardSource === 'live' &&
     ctx.clanBoardLive &&
@@ -712,19 +702,9 @@ function renderClanHallPane(ctx: UIContext): string {
 
 function renderClanBoardPane(ctx: UIContext, opts: { embed?: boolean } = {}): string {
   const g = ctx.game;
-  const clan = g.clan;
   const seasonId = g.save.season.seasonId;
   const embed = !!opts.embed;
-  const player = clan
-    ? {
-        name: clan.name,
-        code: clan.code,
-        wins: g.save.clanWins,
-        losses: g.save.clanLosses,
-        tokens: g.save.clanTokens,
-        members: clan.members.length,
-      }
-    : null;
+  const player = g.playerClanBoardStanding();
 
   // Prefer live Postgres standings when the last fetch succeeded for this season.
   const liveReady =
@@ -910,12 +890,13 @@ export function renderClan(ctx: UIContext): string {
         ? renderClanTownPane(ctx)
         : renderClanHallPane(ctx);
 
+  const standing = g.playerClanBoardStanding();
   return `<div class="pane-inner scroll clan-tab">
     <div class="tab-title">Clan <small>Season ${g.save.season.seasonId} · Day ${day}/30 · ${remain}</small></div>
     <div class="res-bar">
       <span class="res"><img src="${asset('ui/clan-token.webp')}" alt="" />${fmt(tokens)} <small>${earned}/${TOKEN_DAY_CAP} today</small></span>
       <span class="res"><img src="${navIcon('crystal')}" alt="" />${fmt(g.save.crystals)}</span>
-      <span class="res">${g.save.clanWins}W / ${g.save.clanLosses}L</span>
+      <span class="res">${standing?.wins ?? 0}W / ${standing?.losses ?? 0}L</span>
     </div>
     ${clanSubTabs(paneId === 'board' ? 'board' : paneId, simplified)}
     ${pane}

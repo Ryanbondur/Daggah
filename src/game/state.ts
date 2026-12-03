@@ -437,12 +437,39 @@ function sanitizeGear(gear: Gear | undefined, fallback: Gear, heroClass: HeroCla
   return out;
 }
 
-function sanitizeClan(clan: ClanData): ClanData {
+function asClanStat(n: unknown, fallback = 0): number {
+  const v = typeof n === 'number' ? n : Number(n);
+  return Number.isFinite(v) ? Math.max(0, Math.floor(v)) : fallback;
+}
+
+/**
+ * Normalize hall season standings. Legacy saves only had personal clanWins —
+ * seed the hall record from those once so the current clan does not flash 0W
+ * after this migrate. Leave/join then rebinds from the hall, not personal W/L.
+ */
+function sanitizeClan(
+  clan: ClanData,
+  personal?: { wins?: unknown; losses?: unknown; tokens?: unknown },
+): ClanData {
+  const hasHallRecord =
+    typeof clan.wins === 'number' || typeof clan.losses === 'number' || typeof clan.tokens === 'number';
+  const wins = hasHallRecord
+    ? asClanStat(clan.wins)
+    : asClanStat(personal?.wins);
+  const losses = hasHallRecord
+    ? asClanStat(clan.losses)
+    : asClanStat(personal?.losses);
+  const tokens = hasHallRecord
+    ? asClanStat(clan.tokens)
+    : asClanStat(personal?.tokens);
   return {
     ...clan,
     id: sanitizeDomId(typeof clan.id === 'string' ? clan.id : 'clan', 48),
     name: sanitizeClanName(typeof clan.name === 'string' ? clan.name : ''),
     code: sanitizeClanCode(typeof clan.code === 'string' ? clan.code : '') || 'UNKNOWN',
+    wins,
+    losses,
+    tokens,
     members: (clan.members ?? []).map((m) => {
       const member = normalizeClanMember(m);
       const gear = member.gear ? sanitizeGear(member.gear, {}, isHeroClass(member.heroClass) ? member.heroClass : null) : undefined;
@@ -530,7 +557,13 @@ function migrateClanFields(parsed: Partial<SaveData>, fresh: SaveData, now: numb
       typeof parsed.clanNightscarMmr === 'number' && Number.isFinite(parsed.clanNightscarMmr)
         ? Math.max(0, Math.round(parsed.clanNightscarMmr))
         : 0,
-    clan: parsed.clan ? sanitizeClan(parsed.clan) : null,
+    clan: parsed.clan
+      ? sanitizeClan(parsed.clan, {
+          wins: parsed.clanWins,
+          losses: parsed.clanLosses,
+          tokens: parsed.clanTokens,
+        })
+      : null,
     clanHumanId:
       typeof parsed.clanHumanId === 'string' && parsed.clanHumanId.trim()
         ? sanitizeDomId(parsed.clanHumanId, 48)

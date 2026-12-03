@@ -11,6 +11,22 @@ function sanitizePlainText(value, maxLen) {
 
 // src/game/clanAdmit.ts
 var CLAN_MAX_SIZE = 25;
+function readClanSeasonRecord(clan) {
+  const asInt = (n) => {
+    const v = typeof n === "number" ? n : Number(n);
+    return Number.isFinite(v) ? Math.max(0, Math.floor(v)) : 0;
+  };
+  return { wins: asInt(clan.wins), losses: asInt(clan.losses), tokens: asInt(clan.tokens) };
+}
+function mergeClanSeasonRecords(a, b) {
+  const left = readClanSeasonRecord(a);
+  const right = readClanSeasonRecord(b);
+  return {
+    wins: Math.max(left.wins, right.wins),
+    losses: Math.max(left.losses, right.losses),
+    tokens: Math.max(left.tokens, right.tokens)
+  };
+}
 function sanitizeMemberName(name) {
   return sanitizePlainText(name, 32) || "Unknown";
 }
@@ -98,10 +114,14 @@ function admitRealMember(clan, player) {
 }
 function hallSnapshot(clan) {
   const code = sanitizeClanCode(clan.code);
+  const record = readClanSeasonRecord(clan);
   return {
     id: clan.id,
     name: sanitizeClanName(clan.name),
     code,
+    wins: record.wins,
+    losses: record.losses,
+    tokens: record.tokens,
     members: (clan.members ?? []).map((m) => {
       const n = normalizeClanMember(m);
       return {
@@ -119,10 +139,14 @@ function removeHumanFromClan(clan, humanId) {
     const promote = members.find((m) => m.isAi === false) ?? members[0];
     if (promote) promote.role = "leader";
   }
+  const record = readClanSeasonRecord(clan);
   return {
     id: clan.id,
     name: sanitizeClanName(clan.name),
     code: sanitizeClanCode(clan.code),
+    wins: record.wins,
+    losses: record.losses,
+    tokens: record.tokens,
     members
   };
 }
@@ -457,6 +481,16 @@ async function readJsonBody(request, maxBytes) {
   return JSON.parse(text);
 }
 
+// api/_lib/clanBoard.ts
+async function clearOwnerSeasonClanBinding(ownerKey) {
+  await sql(
+    `update season_stats
+     set clan_code = null, clan_name = null, members = 0, updated_at = now()
+     where owner_key = $1 and clan_code is not null`,
+    [ownerKey]
+  );
+}
+
 // api/_lib/clanHallStore.ts
 function parseHallPayload(raw) {
   try {
@@ -493,10 +527,12 @@ async function getSeat(userId) {
   return { clanCode: row.clan_code, memberId: row.member_id };
 }
 async function upsertHall(clan) {
-  const snap = hallSnapshot(clan);
-  const code = sanitizeClanCode(snap.code);
-  const name = sanitizeClanName(snap.name);
-  if (!code || !snap.id) throw new Error("invalid_hall");
+  const code = sanitizeClanCode(clan.code);
+  const name = sanitizeClanName(clan.name);
+  if (!code || !clan.id) throw new Error("invalid_hall");
+  const existing = await getHallByCode(code);
+  const record = existing ? mergeClanSeasonRecords(existing.clan, clan) : mergeClanSeasonRecords({ wins: 0, losses: 0, tokens: 0 }, clan);
+  const snap = hallSnapshot({ ...clan, ...record, code, name });
   const payload = JSON.stringify(snap);
   await sql(
     `insert into clan_halls (code, clan_id, name, payload, updated_at)
@@ -678,10 +714,17 @@ function parseClanPayload(raw) {
     };
   });
   if (members.some((m) => !m || !m.id)) return "Invalid member row.";
+  const asStat = (n) => {
+    const v = typeof n === "number" ? n : Number(n);
+    return Number.isFinite(v) ? Math.max(0, Math.floor(v)) : 0;
+  };
   return hallSnapshot({
     id,
     name,
     code,
+    wins: asStat(obj.wins),
+    losses: asStat(obj.losses),
+    tokens: asStat(obj.tokens),
     members
   });
 }
@@ -712,10 +755,14 @@ function mergePublishRoles(stored, published, publisherId) {
     const restore = priorLeader && members.find((m) => m.id === priorLeader.id) || members.find((m) => m.isAi === false) || members[0];
     if (restore) restore.role = "leader";
   }
+  const record = mergeClanSeasonRecords(stored, published);
   return hallSnapshot({
     ...published,
     id: stored.id || published.id,
     code: stored.code,
+    wins: record.wins,
+    losses: record.losses,
+    tokens: record.tokens,
     members
   });
 }
@@ -818,6 +865,9 @@ async function POST(request) {
         id: clanId,
         name,
         code,
+        wins: 0,
+        losses: 0,
+        tokens: 0,
         members: [
           {
             id: humanId,
@@ -919,6 +969,8 @@ async function POST(request) {
       return hallResponse(saved, { published: true });
     }
     const left = await leaveHallForUser(user.id);
+    await clearOwnerSeasonClanBinding(user.id).catch(() => {
+    });
     return json({ left: true, clan: left ? hallSnapshot(left) : null });
   } catch (error) {
     return internalError(error, "POST /api/daggah-clan");

@@ -12,7 +12,9 @@ import type { ClanData, ClanPlayerSnapshot } from './clan';
 import {
   admitRealMember,
   buildHumanMember,
+  mergeClanSeasonRecords,
   normalizeClanMember,
+  readClanSeasonRecord,
   sanitizeClanCode,
   sanitizeClanName,
   sanitizeMemberName,
@@ -113,10 +115,14 @@ function makeInviteToken(rng: Rng): string {
 /** Snapshot for the shared hall: strip local isPlayer; keep isAi false for humans. */
 function hallSnapshot(clan: ClanData): ClanData {
   const code = sanitizeClanCode(clan.code);
+  const record = readClanSeasonRecord(clan);
   return {
     id: clan.id,
     name: sanitizeClanName(clan.name),
     code,
+    wins: record.wins,
+    losses: record.losses,
+    tokens: record.tokens,
     members: (clan.members ?? []).map((m) => {
       const n = normalizeClanMember(m);
       return {
@@ -153,14 +159,17 @@ function snapshotFromPending(p: ClanPendingJoin): ClanPlayerSnapshot {
   };
 }
 
-/** Publish / overwrite a hall snapshot for join-by-code. Preserves pending queue. */
+/** Publish / overwrite a hall snapshot for join-by-code. Preserves pending queue + season record max. */
 export function publishClanHall(storage: Storage | undefined, clan: ClanData, now = Date.now()): void {
   const snap = hallSnapshot(clan);
   if (!snap.code) return;
   const map = readMap(storage);
   const prev = map[snap.code];
+  const record = prev?.clan
+    ? mergeClanSeasonRecords(prev.clan, snap)
+    : readClanSeasonRecord(snap);
   map[snap.code] = {
-    clan: snap,
+    clan: { ...snap, ...record },
     updatedAt: now,
     pending: prev?.pending?.filter((p) => !snap.members.some((m) => m.id === p.humanId)) ?? [],
   };
@@ -398,8 +407,9 @@ export function removeMemberFromHall(
       const promote = members.find((m) => m.isAi === false) ?? members[0];
       if (promote) promote.role = 'leader';
     }
+    const record = readClanSeasonRecord(rec.clan);
     map[clean] = {
-      clan: { ...rec.clan, code: clean, members },
+      clan: { ...rec.clan, code: clean, members, ...record },
       updatedAt: now,
       pending,
     };
