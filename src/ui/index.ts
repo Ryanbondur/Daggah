@@ -3,6 +3,7 @@ import { defaultPrimary } from '../data/skills';
 import { getDungeon, type NodeType } from '../data/acts';
 import { xpToNext } from '../data/xp';
 import { playSfx, unlockAudio } from '../game/audio';
+import { hudEnergyValues } from './hudEnergy';
 import type { ClanLeaderboardEntry } from '../game/clan';
 import {
   fetchLiveClanBoard,
@@ -421,8 +422,12 @@ export function mountUI(
     const playerF = inPvp ? game.pvpPlayback?.fighters.find((f) => f.isPlayer) : null;
     const hpMax = inBattle && b ? b.hero.maxHp : playerF ? playerF.maxHp : totals.stats.hp;
     const hp = inBattle && b ? Math.max(0, b.hero.hp) : playerF ? Math.max(0, playerF.hp) : hpMax;
-    const enMax = inBattle && b ? b.hero.maxEnergy : 500 + game.save.level * 10;
-    const en = inBattle && b ? b.hero.energy : enMax * 0.5;
+    // Camp / idle: Energy tops off like HP. (Was hardcoded to 50% — mirrored stage startEnergy.)
+    // PvP playback snaps have no Energy field — fall through to full orb while the fight HUD focuses HP.
+    const { energy: en, maxEnergy: enMax } = hudEnergyValues({
+      battle: b && game.inBattle ? b.hero : null,
+      level: game.save.level,
+    });
     $('#hp-fill').style.height = `${(hp / hpMax) * 100}%`;
     $('#en-fill').style.height = `${(en / enMax) * 100}%`;
     setText('#hp-val', fmt(hp));
