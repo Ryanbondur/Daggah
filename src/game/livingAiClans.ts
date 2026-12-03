@@ -5,7 +5,7 @@
  *            + actual played results (player fights / resolved AI-vs-AI batches).
  * Client-local persistence (save.livingAiWorld); live Postgres board stays human-driven.
  */
-import { HERO_CLASSES, type HeroClass } from '../data/types';
+import { HERO_CLASSES, PVP_LANE_ORDER, type HeroClass } from '../data/types';
 import {
   CLAN_MAX_SIZE,
   CLAN_MIN_SIZE,
@@ -437,7 +437,7 @@ export function sanitizeLivingAiWorld(
 /** Best one-of-each-class lineup from a living AI clan (no human player seat). */
 export function pickLivingAiFightRoster(clan: LivingAiClan | { members: ClanMember[] }): ClanMember[] | null {
   const team: ClanMember[] = [];
-  for (const cls of HERO_CLASSES) {
+  for (const cls of PVP_LANE_ORDER) {
     const pick = pickStrongestForClass(clan.members, cls, { excludePlayer: false });
     if (!pick) return null;
     team.push(pick);

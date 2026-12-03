@@ -5,7 +5,7 @@
  * Auth required. Falls back to database_unavailable (503) when Postgres is down —
  * clients keep the labeled AI practice path.
  */
-import { HERO_CLASSES, type HeroClass, type SkillId } from '../../src/data/types';
+import { HERO_CLASSES, PVP_LANE_ORDER, type HeroClass, type SkillId } from '../../src/data/types';
 import { isValidBracket, LIVE_QUEUE_FALLBACK_S } from '../../src/game/matchmaking';
 import { sanitizeClanCode, sanitizeClanName, sanitizeMemberName } from '../../src/game/clanAdmit';
 import { bracketTokenReward, type ClanBracketId } from '../../src/game/clanBrackets';
@@ -127,9 +127,9 @@ function parseRoster(raw: unknown): string | { error: string } {
   for (const cls of HERO_CLASSES) {
     if (!seen.has(cls)) return { error: `Missing ${cls} in roster.` };
   }
-  // Stable class order for deterministic sims.
+  // Stable front→back class order for deterministic sims (Warrior tank first).
   members.sort(
-    (a, b) => HERO_CLASSES.indexOf(a.heroClass) - HERO_CLASSES.indexOf(b.heroClass),
+    (a, b) => PVP_LANE_ORDER.indexOf(a.heroClass) - PVP_LANE_ORDER.indexOf(b.heroClass),
   );
   return JSON.stringify(members);
 }

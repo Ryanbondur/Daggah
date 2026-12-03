@@ -34,6 +34,7 @@ import {
   requestClanJoin,
   resolveJoinTarget,
 } from './clanHall';
+import { PVP_LANE_ORDER } from '../data/types';
 import {
   PVP_PLAYBACK_HOLD_S,
   PVP_PLAYBACK_INTRO_S,
@@ -41,6 +42,7 @@ import {
   PVP_PLAYBACK_WALL_MIN_S,
   PVP_TIMEOUT_S,
   buildOpponentRoster,
+  pvpLaneX,
   pvpPlaybackRate,
   pvpPlaybackTargetWall,
   simulatePvp,
@@ -98,9 +100,53 @@ describe('clan shell', () => {
     expect(game.fillAiClanRoster()).toBeNull();
     expect(game.clanRosterReady()).toBe(true);
     const roster = pickQueueRoster(game.clan!.members, 'Warrior');
-    expect(roster?.map((m) => m.heroClass).sort()).toEqual(['Mage', 'Ranger', 'Rogue', 'Warrior'].sort());
+    expect(roster?.map((m) => m.heroClass)).toEqual([...PVP_LANE_ORDER]);
     expect(roster?.find((m) => m.isPlayer)?.isAi).toBe(false);
     expect(roster?.filter((m) => !m.isPlayer).every((m) => m.isAi)).toBe(true);
+  });
+
+  it('places Warrior tanks nearest the midline for both teams (Knight→Rogue→Ranger→Mage)', () => {
+    const rng = mulberry32(11);
+    const player = createClan(rng, 'Lane', snap('Warrior', 12, 800));
+    player.members.push(...fillAiRoster(player, rng, 12));
+    const roster = pickQueueRoster(player.members, 'Warrior')!;
+    expect(roster.map((m) => m.heroClass)).toEqual(['Warrior', 'Rogue', 'Ranger', 'Mage']);
+    const enemies = buildOpponentRoster(rng, roster, 800, { bandPct: 0.08 });
+    expect(enemies.map((m) => m.heroClass)).toEqual(['Warrior', 'Rogue', 'Ranger', 'Mage']);
+
+    const result = simulatePvp(roster, enemies, enemies[0]!.gear!, 12, rng);
+    const allyByClass = Object.fromEntries(
+      result.fighters.filter((f) => f.team === 'ally').map((f) => [f.heroClass, f.x]),
+    );
+    const enemyByClass = Object.fromEntries(
+      result.fighters.filter((f) => f.team === 'enemy').map((f) => [f.heroClass, f.x]),
+    );
+
+    // Ally front (rightmost) = Warrior; Mage furthest back (left).
+    expect(allyByClass.Warrior).toBeCloseTo(pvpLaneX('Warrior', 'ally'));
+    expect(allyByClass.Rogue).toBeCloseTo(pvpLaneX('Rogue', 'ally'));
+    expect(allyByClass.Ranger).toBeCloseTo(pvpLaneX('Ranger', 'ally'));
+    expect(allyByClass.Mage).toBeCloseTo(pvpLaneX('Mage', 'ally'));
+    expect(allyByClass.Warrior!).toBeGreaterThan(allyByClass.Rogue!);
+    expect(allyByClass.Rogue!).toBeGreaterThan(allyByClass.Ranger!);
+    expect(allyByClass.Ranger!).toBeGreaterThan(allyByClass.Mage!);
+
+    // Enemy front (leftmost) = Warrior; Mage furthest back (right).
+    expect(enemyByClass.Warrior).toBeCloseTo(pvpLaneX('Warrior', 'enemy'));
+    expect(enemyByClass.Rogue).toBeCloseTo(pvpLaneX('Rogue', 'enemy'));
+    expect(enemyByClass.Ranger).toBeCloseTo(pvpLaneX('Ranger', 'enemy'));
+    expect(enemyByClass.Mage).toBeCloseTo(pvpLaneX('Mage', 'enemy'));
+    expect(enemyByClass.Warrior!).toBeLessThan(enemyByClass.Rogue!);
+    expect(enemyByClass.Rogue!).toBeLessThan(enemyByClass.Ranger!);
+    expect(enemyByClass.Ranger!).toBeLessThan(enemyByClass.Mage!);
+
+    // Tanks are the nearest targets across the midline.
+    expect(Math.abs(allyByClass.Warrior! - enemyByClass.Warrior!)).toBeLessThan(
+      Math.abs(allyByClass.Warrior! - enemyByClass.Rogue!),
+    );
+    expect(Math.abs(enemyByClass.Warrior! - allyByClass.Warrior!)).toBeLessThan(
+      Math.abs(enemyByClass.Warrior! - allyByClass.Rogue!),
+    );
   });
 
   it('rejects unknown join codes until a hall is published', async () => {

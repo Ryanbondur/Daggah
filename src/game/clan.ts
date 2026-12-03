@@ -2,7 +2,7 @@ import { computeHero, rollItem, starterGear, type Gear } from '../data/gear';
 import type { RarityId, SetId, SlotId } from '../data/types';
 import { DEFAULT_LOADOUT, defaultPrimary, skillsForPlaystyle, CLASS_PLAYSTYLES, isUnlocked } from '../data/skills';
 import type { HeroClass, SkillId } from '../data/types';
-import { HERO_CLASSES } from '../data/types';
+import { HERO_CLASSES, PVP_LANE_ORDER } from '../data/types';
 import type { Rng } from './rng';
 import type { ClanData as AdmitClanData, ClanMember as AdmitClanMember, ClanRole } from './clanAdmit';
 import {
@@ -472,14 +472,14 @@ export function pickQueueRoster(members: ClanMember[], playerClass: HeroClass): 
   const player = members.find((m) => m.isPlayer);
   if (!player || player.heroClass !== playerClass) return null;
   const team: ClanMember[] = [player];
-  for (const cls of HERO_CLASSES) {
+  for (const cls of PVP_LANE_ORDER) {
     if (cls === playerClass) continue;
     const pick = pickStrongestForClass(members, cls);
     if (!pick) return null;
     team.push(pick);
   }
-  // Stable class order for UI.
-  return HERO_CLASSES.map((c) => team.find((m) => m.heroClass === c)!);
+  // Stable front→back class order for UI + sim (Warrior tank first).
+  return PVP_LANE_ORDER.map((c) => team.find((m) => m.heroClass === c)!);
 }
 
 export function applyTokenCap(earnedToday: number, gain: number): { awarded: number; earnedToday: number } {

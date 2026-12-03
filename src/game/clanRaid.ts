@@ -2,7 +2,8 @@ import { CLAN_RAID_DEF, type DungeonDef } from '../data/acts';
 import { computeHero } from '../data/gear';
 import { DEFAULT_LOADOUT, defaultPrimary } from '../data/skills';
 import type { HeroClass } from '../data/types';
-import { HERO_CLASSES } from '../data/types';
+import { HERO_CLASSES, PVP_LANE_ORDER } from '../data/types';
+import { pvpLaneIndex, pvpLaneX } from './pvp';
 import type { ClanData } from './clan';
 import { buildAiMember, fillAiRoster, pickQueueRoster } from './clan';
 import type { RaidAlly } from './combat';
@@ -157,18 +158,18 @@ export function buildClanRaidAllies(
     roster = pickQueueRoster(clan.members, playerClass);
   }
   if (!roster) {
-    // Last resort: player + 3 synthetic AI of other classes.
-    roster = [
-      clan.members.find((m) => m.isPlayer)!,
-      ...HERO_CLASSES.filter((c) => c !== playerClass).map((c) =>
-        buildAiMember(rng, c, playerLevel, 'member', 'scaled'),
-      ),
-    ];
+    // Last resort: one of each class in front→back lane order.
+    const player = clan.members.find((m) => m.isPlayer)!;
+    roster = PVP_LANE_ORDER.map((c) =>
+      c === playerClass
+        ? player
+        : buildAiMember(rng, c, playerLevel, 'member', 'scaled'),
+    );
   }
 
   return roster.map((m) => {
-    const lane = HERO_CLASSES.indexOf(m.heroClass);
-    const x = 0.1 + lane * 0.1;
+    const lane = pvpLaneIndex(m.heroClass);
+    const x = pvpLaneX(m.heroClass, 'ally');
     if (m.isPlayer) {
       return {
         id: m.id,
