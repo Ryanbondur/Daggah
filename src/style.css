@@ -259,6 +259,46 @@ button {
   padding: 0 0.8cqw;
   text-shadow: 0 0.25cqw 0.4cqw rgba(0, 0, 0, 0.7);
 }
+/* Clan/4v4: translucent skip chip hovering above combat (after 15s wall). */
+.pvp-skip {
+  position: absolute;
+  left: 50%;
+  /* Sit just above the fighter band / HUD seam — not over nameplates. */
+  bottom: max(10%, 36px);
+  transform: translateX(-50%);
+  z-index: 8;
+  min-width: max(132px, 30cqw);
+  min-height: max(44px, 8.2cqw);
+  padding: 1.1cqw 3.4cqw;
+  border-radius: 1.6cqw;
+  border: 0.35cqw solid rgba(232, 212, 168, 0.32);
+  background: rgba(10, 9, 16, 0.38);
+  color: rgba(244, 236, 214, 0.9);
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: max(14px, 3.1cqw);
+  letter-spacing: 0.03em;
+  text-shadow: 0 0.2cqw 0.5cqw rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  box-shadow: 0 0.4cqw 1.2cqw rgba(0, 0, 0, 0.28);
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+.pvp-skip[hidden] {
+  display: none !important;
+}
+.pvp-skip:hover,
+.pvp-skip:focus-visible {
+  background: rgba(10, 9, 16, 0.55);
+  border-color: rgba(232, 212, 168, 0.48);
+  outline: none;
+}
+.pvp-skip:active {
+  background: rgba(10, 9, 16, 0.68);
+  transform: translateX(-50%) scale(0.98);
+}
 .node {
   position: relative;
   width: 6.2cqw;
@@ -4406,6 +4446,12 @@ button {
   #frame.landscape-phone .orb img.guard,
   #frame.landscape-phone .battle-btn .cost {
     display: none !important;
+  }
+  /* Keep skip above the overlaid HUD strip in landscape cinema mode. */
+  #frame.landscape-phone .pvp-skip {
+    bottom: max(20%, 58px);
+    min-height: 44px;
+    font-size: max(13px, 2.6cqh);
   }
   #frame.landscape-phone:has(#pane.wide) .chat-log {
     visibility: hidden;

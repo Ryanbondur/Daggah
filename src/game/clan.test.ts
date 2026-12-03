@@ -41,11 +41,13 @@ import {
   PVP_PLAYBACK_INTRO_S,
   PVP_PLAYBACK_WALL_MAX_S,
   PVP_PLAYBACK_WALL_MIN_S,
+  PVP_SKIP_AFTER_WALL_S,
   PVP_TIMEOUT_S,
   buildOpponentRoster,
   pvpLaneX,
   pvpPlaybackRate,
   pvpPlaybackTargetWall,
+  pvpSkipReady,
   simulatePvp,
 } from './pvp';
 import {
@@ -409,7 +411,7 @@ describe('4v4 auto-battle', () => {
     // Tokens award immediately; breakdown modal waits for stage playback.
     expect(game.save.clanTokens).toBeGreaterThanOrEqual(4); // Scout loss floor (bracket-scaled)
     expect(game.save.clanWins + game.save.clanLosses).toBe(1);
-    game.finishPvpPlayback();
+    game.finishPvpPlayback({ force: true });
     expect(saw).toBe(true);
     expect(game.mode).toBe('camp');
   });
@@ -450,7 +452,7 @@ describe('4v4 auto-battle', () => {
     game.setSpeed(1.5);
     expect(game.save.settings.speed).toBe(2);
     expect(game.speed).toBe(1);
-    game.finishPvpPlayback();
+    game.finishPvpPlayback({ force: true });
     expect(game.mode).toBe('camp');
     expect(game.clanFightSpeedLocked).toBe(false);
     expect(game.speed).toBe(2);
@@ -493,7 +495,41 @@ describe('4v4 auto-battle', () => {
     const bodyWall = pb.result.duration / pb.rate;
     expect(bodyWall).toBeGreaterThanOrEqual(PVP_PLAYBACK_WALL_MIN_S - 0.01);
     expect(bodyWall).toBeLessThanOrEqual(PVP_PLAYBACK_WALL_MAX_S + 0.01);
+    game.finishPvpPlayback({ force: true });
+  });
+
+  it('hides Skip to end before 15s wall, then jumps to the result modal', () => {
+    expect(PVP_SKIP_AFTER_WALL_S).toBe(15);
+    expect(pvpSkipReady(14.99)).toBe(false);
+    expect(pvpSkipReady(15)).toBe(true);
+
+    const game = new Game(memoryStorage(), mulberry32(19));
+    game.pickClass('Rogue');
+    game.save.stagesCleared = 15;
+    let saw = false;
+    game.on((e) => {
+      if (e.t === 'pvp') saw = true;
+    });
+    expect(game.queuePractice4v4()).toBeNull();
+    expect(game.canSkipPvpPlayback).toBe(false);
+    expect(game.pvpPlayback!.wallT).toBe(0);
+
+    // Just under the threshold — still watching.
+    for (let i = 0; i < 70; i++) game.tick(0.2); // 14s
+    expect(game.pvpPlayback!.wallT).toBeGreaterThan(13.5);
+    expect(game.pvpPlayback!.wallT).toBeLessThan(PVP_SKIP_AFTER_WALL_S);
+    expect(game.canSkipPvpPlayback).toBe(false);
     game.finishPvpPlayback();
+    expect(saw).toBe(false);
+    expect(game.mode).toBe('pvp');
+
+    // Cross 15s wall — skip unlocks and ends the fight.
+    for (let i = 0; i < 10 && !game.canSkipPvpPlayback; i++) game.tick(0.2);
+    expect(game.canSkipPvpPlayback).toBe(true);
+    game.finishPvpPlayback();
+    expect(saw).toBe(true);
+    expect(game.mode).toBe('camp');
+    expect(game.pvpPlayback).toBeNull();
   });
 
   it('recruitForRoster alias still fills the hall to capacity', () => {

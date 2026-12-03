@@ -206,6 +206,7 @@ import {
   PVP_PLAYBACK_HOLD_S,
   PVP_PLAYBACK_INTRO_S,
   pvpPlaybackRate,
+  pvpSkipReady,
   simulatePvp,
 } from './pvp';
 import { readAuthSession } from './authSession';
@@ -298,6 +299,11 @@ export interface PvpPlayback {
   holdT: number;
   /** Wall-clock intro before the first log event so teams are visible. */
   introT: number;
+  /**
+   * Wall-clock seconds since playback began (intro + body + hold).
+   * Drives the delayed "Skip to end" affordance.
+   */
+  wallT: number;
   /** Sim-seconds advanced per wall-clock second (before game.speed). */
   rate: number;
   fighters: PvpPlaybackFighter[];
@@ -640,6 +646,12 @@ export class Game {
   }
 
   /** True while a clan 4v4 is on stage — HUD / settings cannot raise battle speed. */
+  /** Clan/4v4 stage skip — only after {@link pvpSkipReady} wall time. */
+  get canSkipPvpPlayback(): boolean {
+    const pb = this.pvpPlayback;
+    return !!pb && !pb.finished && pvpSkipReady(pb.wallT);
+  }
+
   get clanFightSpeedLocked(): boolean {
     return this.mode === 'pvp';
   }
@@ -1145,7 +1157,8 @@ export class Game {
       return;
     }
     if (this.mode === 'pvp') {
-      this.finishPvpPlayback();
+      if (this.canSkipPvpPlayback) this.finishPvpPlayback();
+      else this.toast('Skip unlocks after 15s', 'info');
       return;
     }
     if (this.battle && this.mode !== 'camp') return;
@@ -1155,7 +1168,8 @@ export class Game {
 
   retreat(): void {
     if (this.mode === 'pvp') {
-      this.finishPvpPlayback();
+      if (this.canSkipPvpPlayback) this.finishPvpPlayback();
+      else this.toast('Skip unlocks after 15s', 'info');
       return;
     }
     if (!this.battle) return;
@@ -3366,10 +3380,14 @@ export class Game {
     return null;
   }
 
-  /** Skip remaining stage playback and open the existing PvP breakdown modal. */
-  finishPvpPlayback(): void {
+  /**
+   * Skip remaining stage playback and open the existing PvP breakdown modal.
+   * UI should gate on {@link canSkipPvpPlayback}; tests/force-end may pass `force`.
+   */
+  finishPvpPlayback(opts?: { force?: boolean }): void {
     const pb = this.pvpPlayback;
     if (!pb || pb.finished) return;
+    if (!opts?.force && !pvpSkipReady(pb.wallT)) return;
     // Snap fighters to final HP from the authoritative result.
     for (const f of pb.fighters) {
       const final =
@@ -3398,6 +3416,7 @@ export class Game {
       nextIdx: 0,
       holdT: 0,
       introT: PVP_PLAYBACK_INTRO_S,
+      wallT: 0,
       rate: pvpPlaybackRate(result.duration),
       finished: false,
       fighters: result.fighters.map((f) => ({
@@ -3419,6 +3438,7 @@ export class Game {
     if (!pb || pb.finished) return;
     // game.speed is forced to 1 while mode === 'pvp' (clanFightSpeedLocked).
     const dt = Math.min(dtReal, 0.25) * this.speed;
+    pb.wallT += dt;
     for (const f of pb.fighters) {
       if (f.hitFlash > 0) f.hitFlash = Math.max(0, f.hitFlash - dt);
       if (f.swingAnim > 0) f.swingAnim = Math.max(0, f.swingAnim - dt);
