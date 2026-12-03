@@ -126,9 +126,11 @@ describe('fightSummary', () => {
           damage: 900,
           dps: 16.4,
           rank: 1,
+          cp: 1200,
         },
       ],
       mvp: null,
+      enemyMvp: null,
       matchBandLabel: '±8%',
     } satisfies PvpResult;
     const summary = summaryFromPvp(result, 12);

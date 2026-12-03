@@ -81,6 +81,7 @@ import { SEASON_MILESTONES } from '../data/season';
 import { TUTORIAL_STEPS } from '../data/tutorial';
 import { WHATS_NEW } from '../data/whatsNew';
 import { playstyleCommitted } from '../data/skills';
+import { portraitImgStyle } from './portrait';
 import {
   SET_BONUS_TARGET,
   buildSetProgressSnapshot,
@@ -2661,27 +2662,40 @@ export function showPvpResult(ctx: UIContext, result: PvpResult, tokens: number)
     .map((e) => `<div class="row"><span>${escapeHtml(e.text)}</span></div>`)
     .join('');
   const tier = CLAN_BRACKET_LABEL[result.bracket] ?? result.bracket;
-  const mvp = result.mvp;
-  const mvpBlock = mvp
-    ? `<div class="pvp-mvp" role="status">
-        <span class="pvp-mvp-tag">MVP</span>
-        <div>
-          <b>${escapeHtml(mvp.name)}</b>
-          <span>${escapeHtml(mvp.heroClass)}${mvp.isPlayer ? ' · you' : mvp.isAi ? ' · AI' : ''}</span>
-        </div>
-        <i>${fmt(mvp.damage)} dmg · ${mvp.dps}/s</i>
-      </div>`
-    : '';
+  const allyMvp = result.mvp ?? result.dpsBoard.find((e) => e.team === 'ally' && e.damage > 0) ?? null;
+  const enemyMvp =
+    result.enemyMvp ?? result.dpsBoard.find((e) => e.team === 'enemy' && e.damage > 0) ?? null;
+  const arenaMvpCard = (entry: PvpDpsEntry | null, side: 'ally' | 'enemy') => {
+    if (!entry) {
+      return `<div class="pvp-arena-mvp ${side} empty" aria-hidden="true"></div>`;
+    }
+    const who = entry.isPlayer ? 'you' : entry.isAi ? 'AI' : entry.heroClass;
+    return `<div class="pvp-arena-mvp ${side}" role="status">
+      <div class="pvp-arena-mvp-face">
+        <img src="${heroSprite(entry.heroClass)}" style="${portraitImgStyle(entry.heroClass)}" alt="" draggable="false" />
+      </div>
+      <div class="pvp-arena-mvp-meta">
+        <span class="pvp-arena-mvp-tag">MVP</span>
+        <b>${escapeHtml(entry.name)}</b>
+        <span class="pvp-arena-mvp-who">${escapeHtml(who)}</span>
+        <span class="pvp-arena-mvp-stats"><i>DPS ${fmt(entry.dps)}</i><i>GS ${fmt(entry.cp)}</i></span>
+      </div>
+    </div>`;
+  };
   const el = ctx.openModal(
     `<div class="sheet pvp-sheet">
       <h2>${result.won ? 'Clan Victory' : 'Clan Defeat'}</h2>
       <div class="body">
-        <div class="pvp-arena" style="background-image:url('${asset('bg/bg-clan-arena.jpg')}')"></div>
+        <div class="pvp-arena" style="background-image:url('${asset('bg/bg-clan-arena.jpg')}')">
+          <div class="pvp-arena-mvps">
+            ${arenaMvpCard(allyMvp, 'ally')}
+            ${arenaMvpCard(enemyMvp, 'enemy')}
+          </div>
+        </div>
         <div class="clan-bracket-card"><span class="clan-bracket-pill ${result.bracket}">${escapeHtml(tier)}</span><div><b>Team CP ${fmt(result.teamCp)}</b><span>${result.challengeUp ? 'Challenge-up match' : 'Bracket match'} · ${escapeHtml(result.matchBandLabel)}</span></div></div>
         <div class="row"><span>Score</span><b>${result.allyKills} – ${result.enemyKills}${result.timedOut ? ' (timeout)' : ''}</b></div>
         <div class="row"><span>Duration</span><b>${result.duration}s</b></div>
         <div class="row"><span>Clan Tokens</span><b>+${tokens}</b></div>
-        ${mvpBlock}
         ${fight ? fightKoStripHtml(fight) : ''}
         ${fightDpsBoardHtml(result.dpsBoard)}
         <div class="pvp-teams"><div><h3>Your clan</h3>${ally}</div><div><h3>Rivals</h3>${enemy}</div></div>

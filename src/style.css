@@ -4036,13 +4036,122 @@ button.lb-row.tap:focus-visible {
   margin-top: 0;
 }
 .pvp-sheet .pvp-arena {
-  height: 22cqw;
+  position: relative;
+  height: 28cqw;
   border-radius: 1.2cqw;
   background-size: cover;
   background-position: center;
   border: 0.35cqw solid #4a4034;
   margin-bottom: 1.6cqw;
   box-shadow: inset 0 0 2cqw rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+.pvp-arena-mvps {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  padding: 1.2cqw 1.4cqw;
+  pointer-events: none;
+  background: linear-gradient(180deg, transparent 42%, rgba(12, 8, 4, 0.55) 100%);
+}
+.pvp-arena-mvp {
+  display: flex;
+  align-items: center;
+  gap: 1cqw;
+  max-width: 42%;
+  padding: 0.8cqw 1cqw;
+  border-radius: 0.9cqw;
+  background: rgba(18, 12, 8, 0.72);
+  border: 0.3cqw solid rgba(210, 170, 90, 0.55);
+  box-shadow: 0 0.4cqw 1.2cqw rgba(0, 0, 0, 0.35);
+  text-align: left;
+}
+.pvp-arena-mvp.empty {
+  visibility: hidden;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.pvp-arena-mvp.ally {
+  border-color: rgba(180, 70, 55, 0.75);
+}
+.pvp-arena-mvp.enemy {
+  border-color: rgba(70, 110, 170, 0.75);
+  flex-direction: row-reverse;
+  text-align: right;
+}
+.pvp-arena-mvp.enemy .pvp-arena-mvp-meta {
+  align-items: flex-end;
+}
+.pvp-arena-mvp.enemy .pvp-arena-mvp-stats {
+  justify-content: flex-end;
+}
+.pvp-arena-mvp-face {
+  position: relative;
+  flex: 0 0 auto;
+  width: 9.5cqw;
+  height: 9.5cqw;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 0.35cqw solid #d8b45a;
+  background: radial-gradient(circle at 40% 35%, #8f6a52, #3a2a2a);
+  box-shadow: 0 0 0 0.25cqw rgba(10, 8, 4, 0.85);
+}
+.pvp-arena-mvp-face img {
+  position: absolute;
+  max-width: none;
+}
+.pvp-arena-mvp-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15cqw;
+  min-width: 0;
+}
+.pvp-arena-mvp-tag {
+  align-self: flex-start;
+  font-family: var(--font-title);
+  font-weight: 800;
+  font-size: 2.2cqw;
+  letter-spacing: 0.06em;
+  color: #1a140c;
+  background: linear-gradient(180deg, #ffe48a, #c98b1c);
+  border: 0.2cqw solid #5a3a10;
+  border-radius: 0.45cqw;
+  padding: 0.15cqw 0.55cqw;
+  line-height: 1.2;
+}
+.pvp-arena-mvp.enemy .pvp-arena-mvp-tag {
+  align-self: flex-end;
+}
+.pvp-arena-mvp-meta b {
+  font-family: var(--font-title);
+  font-size: 2.8cqw;
+  color: #f3e6c4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 24cqw;
+}
+.pvp-arena-mvp-who {
+  font-size: 2.1cqw;
+  color: #cbb896;
+}
+.pvp-arena-mvp-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55cqw 1cqw;
+  margin-top: 0.2cqw;
+}
+.pvp-arena-mvp-stats i {
+  font-style: normal;
+  font-size: 2.3cqw;
+  font-weight: 700;
+  color: #ffe08a;
+  white-space: nowrap;
 }
 .pvp-teams {
   display: grid;
@@ -4078,46 +4187,6 @@ button.lb-row.tap:focus-visible {
   font-style: normal;
   white-space: nowrap;
   font-size: 2.4cqw;
-}
-.pvp-mvp {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 1.2cqw;
-  align-items: center;
-  margin: 1.6cqw 0 1.2cqw;
-  padding: 1.4cqw 1.6cqw;
-  background: linear-gradient(90deg, rgba(90, 58, 18, 0.35), rgba(40, 28, 12, 0.2));
-  border: 0.35cqw solid #8a6a2a;
-  border-radius: 1cqw;
-  text-align: left;
-}
-.pvp-mvp-tag {
-  font-family: var(--font-title);
-  font-weight: 800;
-  font-size: 3cqw;
-  letter-spacing: 0.06em;
-  color: #1a140c;
-  background: linear-gradient(180deg, #ffe48a, #c98b1c);
-  border: 0.25cqw solid #5a3a10;
-  border-radius: 0.6cqw;
-  padding: 0.4cqw 0.9cqw;
-}
-.pvp-mvp b {
-  display: block;
-  font-family: var(--font-title);
-  font-size: 3.4cqw;
-  color: #3a2a14;
-}
-.pvp-mvp span {
-  font-size: 2.4cqw;
-  color: #6a5230;
-}
-.pvp-mvp i {
-  font-style: normal;
-  font-size: 2.6cqw;
-  font-weight: 700;
-  color: #6a3a12;
-  white-space: nowrap;
 }
 .pvp-dps-board {
   display: flex;
