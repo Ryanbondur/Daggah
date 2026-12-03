@@ -2577,7 +2577,6 @@ export function showPvpResult(ctx: UIContext, result: PvpResult, tokens: number)
       <h2>${result.won ? 'Clan Victory' : 'Clan Defeat'}</h2>
       <div class="body">
         <div class="pvp-arena" style="background-image:url('${asset('bg/bg-clan-arena.jpg')}')"></div>
-        ${result.practiceAi ? `<p class="ai-banner">AI practice match — rivals seeded at ${escapeHtml(result.matchBandLabel)}.</p>` : ''}
         <div class="clan-bracket-card"><span class="clan-bracket-pill ${result.bracket}">${escapeHtml(tier)}</span><div><b>Team CP ${fmt(result.teamCp)}</b><span>${result.challengeUp ? 'Challenge-up match' : 'Bracket match'} · ${escapeHtml(result.matchBandLabel)}</span></div></div>
         <div class="row"><span>Score</span><b>${result.allyKills} – ${result.enemyKills}${result.timedOut ? ' (timeout)' : ''}</b></div>
         <div class="row"><span>Duration</span><b>${result.duration}s</b></div>
