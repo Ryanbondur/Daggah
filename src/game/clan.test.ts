@@ -389,6 +389,11 @@ describe('4v4 auto-battle', () => {
     expect(result.dpsBoard.length).toBe(8);
     expect(result.mvp).toBeTruthy();
     expect(result.mvp!.team).toBe('ally');
+    expect(result.mvp!.cp).toBeGreaterThan(0);
+    expect(result.enemyMvp).toBeTruthy();
+    expect(result.enemyMvp!.team).toBe('enemy');
+    expect(result.enemyMvp!.cp).toBeGreaterThan(0);
+    expect(result.fighters.every((f) => f.cp > 0)).toBe(true);
     expect(result.dpsBoard[0]!.damage).toBeGreaterThanOrEqual(result.dpsBoard[1]!.damage);
   });
 

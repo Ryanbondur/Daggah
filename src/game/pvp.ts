@@ -118,6 +118,8 @@ export interface PvpFighter {
   x: number;
   /** Cumulative damage dealt this match (for DPS board / MVP). */
   damageDealt: number;
+  /** Combat power / gear score snapshot for post-match MVP cards. */
+  cp: number;
 }
 
 export interface PvpEvent {
@@ -146,6 +148,8 @@ export interface PvpFighterSnap {
   x: number;
   isAi: boolean;
   isPlayer: boolean;
+  /** Combat power / gear score snapshot (0 when unknown). */
+  cp: number;
 }
 
 /** Ranked damage entry for mid-fight HUD + post-match MVP board. */
@@ -161,6 +165,8 @@ export interface PvpDpsEntry {
   dps: number;
   /** 1-based rank among all eight fighters by damage. */
   rank: number;
+  /** Combat power / gear score for MVP cards (0 when unknown). */
+  cp: number;
 }
 
 export interface PvpResult {
@@ -191,6 +197,8 @@ export interface PvpResult {
   dpsBoard: PvpDpsEntry[];
   /** Highest-damage ally (MVP). Null only if ally team dealt 0. */
   mvp: PvpDpsEntry | null;
+  /** Highest-damage enemy (rival MVP). Null only if enemy team dealt 0. */
+  enemyMvp: PvpDpsEntry | null;
   /** Matchmaking band label used to seed rivals (e.g. ±8% CP). */
   matchBandLabel: string;
 }
@@ -252,6 +260,7 @@ function fighterFromMember(
     dead: false,
     x,
     damageDealt: 0,
+    cp: totals.cp,
   };
 }
 
@@ -353,7 +362,16 @@ function dealDamage(
 
 /** Build ranked DPS board from fighter damage totals. */
 export function buildDpsBoard(
-  fighters: { id: string; name: string; heroClass: HeroClass; team: 'ally' | 'enemy'; isPlayer: boolean; isAi: boolean; damageDealt: number }[],
+  fighters: {
+    id: string;
+    name: string;
+    heroClass: HeroClass;
+    team: 'ally' | 'enemy';
+    isPlayer: boolean;
+    isAi: boolean;
+    damageDealt: number;
+    cp?: number;
+  }[],
   duration: number,
 ): PvpDpsEntry[] {
   const dur = Math.max(0.1, duration);
@@ -368,6 +386,7 @@ export function buildDpsBoard(
     damage: f.damageDealt,
     dps: Math.round((f.damageDealt / dur) * 10) / 10,
     rank: i + 1,
+    cp: Math.max(0, Math.floor(f.cp ?? 0)),
   }));
 }
 
@@ -396,6 +415,7 @@ export function dpsBoardFromPlayback(
       isPlayer: f.isPlayer,
       isAi: f.isAi,
       damageDealt: dmg.get(`${f.team}|${f.name}`) ?? 0,
+      cp: f.cp,
     })),
     elapsed,
   );
@@ -609,11 +629,13 @@ export function simulatePvp(
     x: f.x,
     isAi: f.isAi,
     isPlayer: f.isPlayer,
+    cp: f.cp,
   }));
 
   const duration = Math.round(time * 10) / 10;
   const dpsBoard = buildDpsBoard(fighters, duration);
   const mvp = dpsBoard.find((e) => e.team === 'ally' && e.damage > 0) ?? null;
+  const enemyMvp = dpsBoard.find((e) => e.team === 'enemy' && e.damage > 0) ?? null;
   const matchBandLabel =
     meta.matchBandLabel ?? matchCpBandForQueue(PRACTICE_MATCH_WAIT_S).label;
 
@@ -636,6 +658,7 @@ export function simulatePvp(
     teamCp: meta.teamCp,
     dpsBoard,
     mvp,
+    enemyMvp,
     matchBandLabel,
   };
 }
