@@ -819,7 +819,7 @@ export function showSettings(ctx: UIContext): void {
           <button class="chip" data-action="dev-fill-ai">Fill AI roster (25)</button>
           <button class="chip" data-action="dev-practice-4v4">Queue vs AI</button>
         </div>
-        <p class="tagline">Queue vs AI fills with bots (opens a free Practice Hall if needed). Live Queue 4v4 is separate.</p>
+        <p class="menu-note">Queue vs AI opens a free Practice Hall and fills with bots.</p>
         <h3>Season</h3>
         <p>Local 30-day season. Reset wipes level, gear, currencies, acts, and dungeon progress; keeps clan membership and opens class pick.</p>
         <button class="chip" data-action="season-reset">Reset season (local)</button>
@@ -1497,9 +1497,9 @@ export function showClanQueueWait(
         <p class="ai-banner">${
           practiceOnly
             ? opts.practice
-              ? 'Filling the match with bots — no waiting on players.'
-              : 'AI practice — the meter still opens so timing feels familiar.'
-            : `Live matchmaking — the band opens over ~${QUEUE_BAND_METER_S}s. Tap Fight AI now to fill with bots, or wait for peers.`
+              ? 'Filling with bots — no waiting on players.'
+              : 'AI practice — meter opens so timing feels familiar.'
+            : `Live matchmaking (~${QUEUE_BAND_METER_S}s). Fight AI now, or wait for peers.`
         }</p>
         <div class="queue-band-card">
           <div class="queue-band-head">
@@ -1863,7 +1863,7 @@ export function showClanHall(ctx: UIContext): void {
         <button class="btn stone" data-action="clan-request">Request join</button>
         <button class="btn gold" data-action="clan-practice">Queue vs AI</button>
       </div>
-      <p class="tagline">Queue vs AI fills with bots — no waiting on players.</p>`;
+      <p class="menu-note">Fill with bots — no waiting on players.</p>`;
   } else {
     const missing = g.clanMissingClasses();
     const officer = canApproveJoins(role);
@@ -1926,7 +1926,7 @@ export function showClanHall(ctx: UIContext): void {
         ? ` · Soft MMR ${fmt(g.save.clanNightscarMmr)}`
         : '';
     body = `<div class="clan-banner"><img src="${asset('ui/clan-hall.webp')}" alt="" /><div><b>${escapeHtml(clan.name)}</b><span>Code ${escapeHtml(clan.code)} · ${clan.members.length}/${CLAN_MAX_SIZE} · you: ${escapeHtml(role)}</span><div class="class-pips">${classCheck}</div></div></div>
-      <div class="clan-bracket-card"><span class="clan-bracket-pill ${bracket.bracket}">${escapeHtml(bracket.label)}</span><div><b>Team CP ${fmt(bracket.teamCp)}</b><span>${escapeHtml(bracketRangeLabel(bracket.bracket))} · Challenge-up ${bracket.challengeUpLeft}/1 today${mmrNote}</span></div></div>
+      <div class="clan-bracket-card"><span class="clan-bracket-pill ${bracket.bracket}">${escapeHtml(bracket.label)}</span><div><b>Team CP ${fmt(bracket.teamCp)}</b><span>${escapeHtml(bracketRangeLabel(bracket.bracket))} · Challenge-up ${bracket.challengeUpLeft}/1 today${mmrNote}</span><span class="clan-token-line">+${win} win / +${loss} loss · ${TOKEN_DAY_CAP}/day</span></div></div>
       <p class="ai-banner">Permanent code ${escapeHtml(clan.code)} or one-time officer invites. Real joins replace spare AI of the same class first.</p>
       <div class="body-scroll">${rows}</div>
       ${pendingBlock}
@@ -1939,8 +1939,7 @@ export function showClanHall(ctx: UIContext): void {
         ${challengeBtn}
         <button class="btn gold" data-action="clan-practice">Queue vs AI</button>
         <button class="btn tan" data-action="clan-leave">Leave</button>
-      </div>
-      <p class="tagline">${escapeHtml(bracket.label)}: win +${win} / loss +${loss} (cap ${TOKEN_DAY_CAP}/day). Live Queue 4v4 needs sign-in; Queue vs AI fills with bots.</p>`;
+      </div>`;
   }
   const el = ctx.openModal(
     `<div class="sheet clan-sheet">
@@ -2703,7 +2702,7 @@ export function showResult(ctx: UIContext, r: RunResult): void {
       ${frags ? `<div class="row"><span>Seal Fragments</span><b>+${frags}</b></div>` : ''}
       <div class="row"><span>Seals owned</span><b>${g.save.ascendedSeals}</b></div>
       ${r.success && r.note ? `<p>${escapeHtml(r.note)}</p>` : ''}
-      <p class="tagline">Seals only — no gear, marks, or chests. Seals feed Ascended Nightscar.</p>
+      <p class="menu-note">Seals only — no gear, marks, or chests.</p>
       ${fightBlock}`;
     buttons = `<button class="btn gold" data-action="res-ok">OK</button>`;
   } else if (r.kind === 'dungeon') {
