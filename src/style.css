@@ -1651,8 +1651,14 @@ button {
   font-family: var(--font-title);
   font-weight: 800;
   font-size: 4.2cqw;
-  border: 0.45cqw solid rgba(30, 20, 14, 0.85);
-  box-shadow: inset 0 0.4cqw 0 rgba(255, 255, 255, 0.28), 0 0.5cqw 0 rgba(0, 0, 0, 0.35);
+  border: 0.5cqw solid #121016;
+  border-radius: 1.2cqw;
+  /* Carved crest slab: round-btn outer ring + inset bevel (no trapezoid clip-path). */
+  box-shadow:
+    inset 0 0.55cqw 0 rgba(255, 255, 255, 0.34),
+    inset 0 -0.55cqw 0.85cqw rgba(0, 0, 0, 0.42),
+    0 0 0 0.4cqw #7a7266,
+    0 0.65cqw 0 rgba(0, 0, 0, 0.4);
   color: #fff;
   text-shadow: 0 0.3cqw 0 rgba(0, 0, 0, 0.45);
 }
@@ -1664,26 +1670,42 @@ button {
   transform: translateY(0.3cqw);
 }
 .btn.tan {
-  background: linear-gradient(#b8a888, #8f8068);
+  background:
+    radial-gradient(ellipse at 40% 22%, rgba(255, 248, 230, 0.35), transparent 55%),
+    linear-gradient(180deg, #c9b89a 0%, #9a8a6e 50%, #6f6250 100%);
   color: #2e2820;
   text-shadow: none;
   font-size: 3.6cqw;
   flex: 0.82;
-  border-color: #2a2218;
-  clip-path: polygon(2% 8%, 8% 0, 92% 2%, 100% 10%, 98% 90%, 90% 100%, 8% 98%, 0 88%);
+  border-color: #1a1610;
+  box-shadow:
+    inset 0 0.55cqw 0 rgba(255, 248, 230, 0.4),
+    inset 0 -0.55cqw 0.85cqw rgba(40, 30, 18, 0.4),
+    0 0 0 0.4cqw #8a816f,
+    0 0.65cqw 0 rgba(0, 0, 0, 0.4);
 }
 .btn.red {
-  background: linear-gradient(#c83e3a, #8a1c20);
+  background:
+    radial-gradient(ellipse at 40% 22%, rgba(255, 180, 160, 0.28), transparent 55%),
+    linear-gradient(180deg, #d4504a 0%, #a82828 50%, #6a1418 100%);
   flex: 1.15;
   font-size: 4.8cqw;
-  border-color: #2a0c0e;
-  clip-path: polygon(0 10%, 10% 0, 94% 2%, 100% 12%, 98% 92%, 88% 100%, 6% 98%, 0 86%);
+  border-color: #1a080a;
+  box-shadow:
+    inset 0 0.55cqw 0 rgba(255, 200, 180, 0.28),
+    inset 0 -0.55cqw 0.85cqw rgba(40, 0, 0, 0.45),
+    0 0 0 0.4cqw #7a5a56,
+    0 0.65cqw 0 rgba(0, 0, 0, 0.4);
 }
 .btn.gold {
-  background: linear-gradient(#e2a53a, #b0701a);
+  background:
+    radial-gradient(ellipse at 40% 22%, rgba(255, 240, 180, 0.35), transparent 55%),
+    linear-gradient(180deg, #ecc05a 0%, #e2a53a 45%, #9a5c12 100%);
 }
 .btn.stone {
-  background: linear-gradient(#5b5667, #3a3644);
+  background:
+    radial-gradient(ellipse at 40% 22%, rgba(180, 175, 195, 0.28), transparent 55%),
+    linear-gradient(180deg, #6a6576 0%, #5b5667 45%, #2e2a36 100%);
 }
 .btn.disabled {
   filter: grayscale(0.9) brightness(0.8);
@@ -2052,13 +2074,19 @@ button {
   background: rgba(255, 252, 245, 0.72);
   border: 0.35cqw solid rgba(60, 54, 44, 0.55);
   border-radius: 1cqw;
-  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  box-shadow:
+    inset 0 0.35cqw 0 rgba(255, 255, 255, 0.35),
+    0 0.35cqw 0 rgba(0, 0, 0, 0.18);
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 }
 .camp-sub.on {
   color: #14110e;
   background: linear-gradient(180deg, #f4e6c4, #e2cfa0);
   border-color: #a87828;
-  box-shadow: inset 0 0 0 0.2cqw rgba(255, 248, 220, 0.5);
+  box-shadow:
+    inset 0 0.35cqw 0 rgba(255, 248, 220, 0.55),
+    inset 0 0 0 0.2cqw rgba(255, 248, 220, 0.35),
+    0 0.35cqw 0 rgba(0, 0, 0, 0.2);
 }
 .camp-shop {
   display: flex;
@@ -2293,11 +2321,20 @@ button {
   color: #4a4238;
   background: rgba(60, 54, 44, 0.2);
   border: 0.4cqw solid rgba(60, 54, 44, 0.4);
+  border-radius: 1.2cqw;
+  box-shadow:
+    inset 0 0.35cqw 0 rgba(255, 255, 255, 0.22),
+    0 0.35cqw 0 rgba(0, 0, 0, 0.18);
 }
 .tabs .tb.on {
-  background: linear-gradient(#5b5667, #3a3644);
+  background: linear-gradient(180deg, #6a6576, #5b5667 42%, #3a3644);
   color: #ffe9a8;
   border-color: #15121a;
+  box-shadow:
+    inset 0 0.45cqw 0 rgba(255, 255, 255, 0.22),
+    inset 0 -0.3cqw 0.5cqw rgba(0, 0, 0, 0.28),
+    0 0 0 0.22cqw rgba(90, 85, 100, 0.4),
+    0 0.45cqw 0 rgba(0, 0, 0, 0.3);
 }
 .tagline {
   font-size: 2.9cqw;
@@ -2656,13 +2693,20 @@ button {
   background: rgba(255, 255, 255, 0.22);
   border: 0.35cqw solid rgba(60, 54, 44, 0.35);
   border-radius: 1cqw;
-  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  box-shadow:
+    inset 0 0.35cqw 0 rgba(255, 255, 255, 0.28),
+    0 0.35cqw 0 rgba(0, 0, 0, 0.16);
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
   min-height: max(44px, 9cqw);
 }
 .clan-sub.on {
   color: #2a2420;
   background: linear-gradient(180deg, #f4e6c4, #e2cfa0);
   border-color: #a87828;
+  box-shadow:
+    inset 0 0.35cqw 0 rgba(255, 248, 220, 0.55),
+    inset 0 0 0 0.2cqw rgba(255, 248, 220, 0.35),
+    0 0.35cqw 0 rgba(0, 0, 0, 0.2);
 }
 /* Simplified Hall — compact season board peek (full list under Services). */
 .clan-board-peek {
@@ -2882,6 +2926,20 @@ button {
   font-size: 2.5cqw;
   width: auto;
   min-height: 0;
+  border-width: 0.3cqw;
+  border-radius: 0.8cqw;
+  box-shadow:
+    inset 0 0.3cqw 0 rgba(255, 255, 255, 0.28),
+    inset 0 -0.25cqw 0.4cqw rgba(0, 0, 0, 0.3),
+    0 0 0 0.22cqw #7a7266,
+    0 0.35cqw 0 rgba(0, 0, 0, 0.3);
+}
+.btn.tiny.tan {
+  box-shadow:
+    inset 0 0.3cqw 0 rgba(255, 248, 230, 0.35),
+    inset 0 -0.25cqw 0.4cqw rgba(40, 30, 18, 0.35),
+    0 0 0 0.22cqw #8a816f,
+    0 0.35cqw 0 rgba(0, 0, 0, 0.3);
 }
 .clan-pending {
   display: flex;
@@ -3715,13 +3773,19 @@ button {
   background: rgba(255, 255, 255, 0.22);
   border: 0.35cqw solid rgba(60, 54, 44, 0.35);
   border-radius: 1cqw;
-  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  box-shadow:
+    inset 0 0.35cqw 0 rgba(255, 255, 255, 0.28),
+    0 0.35cqw 0 rgba(0, 0, 0, 0.16);
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 }
 .gear-hub-tab.on {
   color: #2a2420;
   background: linear-gradient(180deg, #f4e6c4, #e2cfa0);
   border-color: #a87828;
-  box-shadow: inset 0 0 0 0.2cqw rgba(255, 248, 220, 0.5);
+  box-shadow:
+    inset 0 0.35cqw 0 rgba(255, 248, 220, 0.55),
+    inset 0 0 0 0.2cqw rgba(255, 248, 220, 0.35),
+    0 0.35cqw 0 rgba(0, 0, 0, 0.2);
 }
 .hub-pane-label {
   margin: 0 0 1cqw;
