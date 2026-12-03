@@ -37,6 +37,16 @@ export const PVP_PLAYBACK_WALL_MAX_S = 45;
 export const PVP_PLAYBACK_DURATION_DIV = 2.5;
 /** Floor on sim-seconds advanced per wall-clock second. */
 export const PVP_PLAYBACK_RATE_FLOOR = 0.2;
+/**
+ * Wall-clock seconds of stage playback before "Skip to end" appears.
+ * Hide the control earlier so short watches stay uninterrupted.
+ */
+export const PVP_SKIP_AFTER_WALL_S = 15;
+
+/** True once clan/4v4 stage playback has been on screen long enough to offer skip. */
+export function pvpSkipReady(wallT: number): boolean {
+  return wallT >= PVP_SKIP_AFTER_WALL_S;
+}
 
 /** Target wall-clock seconds for the fight body (intro/hold not included). */
 export function pvpPlaybackTargetWall(durationS: number): number {

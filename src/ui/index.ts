@@ -84,6 +84,7 @@ export function mountUI(
         <div class="stage-title" id="stage-title"></div>
         <div class="track" id="track"></div>
       </div>
+      <button type="button" id="pvp-skip" class="pvp-skip" data-action="pvp-skip" hidden aria-label="Skip to end">Skip to end</button>
     </section>
     <section id="hud">
       <button class="hud-btn chat" data-action="chat" aria-label="Chat">${ICON.chat}</button>
@@ -452,11 +453,15 @@ export function mountUI(
     btn.classList.toggle('fighting', inBattle);
     const loadout = game.heroInput().loadout;
     const prim = game.save.primary && loadout.includes(game.save.primary) ? game.save.primary : defaultPrimary(loadout);
+    const pvpSkipBtn = $('#pvp-skip');
+    const canSkipPvp = inPvp && game.canSkipPvpPlayback;
+    pvpSkipBtn.hidden = !canSkipPvp;
     if (inPvp) {
       btn.classList.remove('ready');
       btn.style.setProperty('--cd', '0%');
       const costEl = $('#battle-cost');
-      if (costEl.textContent !== 'Skip') costEl.textContent = 'Skip';
+      const skipLabel = canSkipPvp ? 'Skip' : 'Watch';
+      if (costEl.textContent !== skipLabel) costEl.textContent = skipLabel;
     } else if (inBattle && b && prim) {
       const img = $('#battle-skill') as unknown as HTMLImageElement;
       const src = skillIcon(prim);
@@ -575,7 +580,8 @@ export function mountUI(
     switch (d.action) {
       case 'battle':
         if (game.mode === 'pvp') {
-          game.finishPvpPlayback();
+          if (game.canSkipPvpPlayback) game.finishPvpPlayback();
+          else game.toast('Skip unlocks after 15s', 'info');
         } else if (game.inBattle) {
           if (!game.forceCast()) game.toast('Primary skill not ready', 'info');
         } else {
@@ -588,8 +594,14 @@ export function mountUI(
           });
         }
         break;
+      case 'pvp-skip':
+        if (game.canSkipPvpPlayback) game.finishPvpPlayback();
+        break;
       case 'toggle-battle':
-        if (game.inBattle) game.retreat();
+        if (game.mode === 'pvp') {
+          if (game.canSkipPvpPlayback) game.finishPvpPlayback();
+          else game.toast('Skip unlocks after 15s', 'info');
+        } else if (game.inBattle) game.retreat();
         else {
           void withStage(() => {
             game.startBattle();
