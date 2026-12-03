@@ -1,6 +1,6 @@
 import { ENERGY_ON_BASIC, ENERGY_ON_SKILL, ENERGY_PASSIVE_PER_S } from '../data/energy';
 import { computeHero, type Gear, type SetEffects } from '../data/gear';
-import { DEFAULT_LOADOUT, SKILL_BY_ID, defaultPrimary } from '../data/skills';
+import { DEFAULT_LOADOUT, SKILL_BY_ID, defaultPrimary, isAoeSkill } from '../data/skills';
 import type { HeroClass, SkillId, Stats } from '../data/types';
 import { PVP_LANE_ORDER } from '../data/types';
 import { maxEnergy } from '../data/xp';
@@ -40,6 +40,25 @@ export const PVP_SWING_S = 2.15;
 export const PVP_CD_MUL = 1.4;
 /** Ultimate skill multiplier (was 2.4). */
 export const PVP_ULT_MUL = 2.0;
+
+/**
+ * 4v4 AoE splash fractions by lane steps from the focused target.
+ * Index = |lane(focus) − lane(other)| in {@link PVP_LANE_ORDER}
+ * (Knight → Rogue → Ranger → Mage). Focus (0) is full damage; splash
+ * only hits other living foes on that same enemy team (no friendly fire).
+ */
+export const PVP_AOE_SPLASH_FALLOFF = [1, 0.55, 0.3, 0.15] as const;
+
+/** Splash damage multiplier for a lane-step distance (clamped to the table). */
+export function pvpAoeSplashMul(distance: number): number {
+  const d = Math.max(0, Math.min(PVP_AOE_SPLASH_FALLOFF.length - 1, Math.floor(Math.abs(distance))));
+  return PVP_AOE_SPLASH_FALLOFF[d]!;
+}
+
+/** Lane steps between two hero classes on the PvP front→back line. */
+export function pvpLaneDistance(a: HeroClass, b: HeroClass): number {
+  return Math.abs(pvpLaneIndex(a) - pvpLaneIndex(b));
+}
 
 /**
  * Clan/4v4 stage presentation pacing (wall-clock). Adventure Battle is unaffected.
@@ -309,7 +328,15 @@ function skillCd(f: PvpFighter, id: SkillId): number {
   return cd * PVP_CD_MUL;
 }
 
-function dealDamage(attacker: PvpFighter, target: PvpFighter, mul: number, rng: Rng): { dmg: number; crit: boolean } {
+function dealDamage(
+  attacker: PvpFighter,
+  target: PvpFighter,
+  mul: number,
+  rng: Rng,
+  opts: { /** Extra scale after mitigation (AoE splash falloff). */ factor?: number } = {},
+): { dmg: number; crit: boolean } {
+  const factor = opts.factor ?? 1;
+  if (factor <= 0) return { dmg: 0, crit: false };
   const raw = attacker.stats.atk * mul * (0.95 + rng.next() * 0.1);
   const sp = 1 + attacker.stats.skillPower / 100;
   let dmg = raw * (mul > 1.05 ? sp : 1);
@@ -318,7 +345,7 @@ function dealDamage(attacker: PvpFighter, target: PvpFighter, mul: number, rng: 
   if (crit) dmg *= Math.max(1.2, attacker.stats.critDmg / 100);
   const mitigated = Math.max(1, dmg * (100 / (100 + target.stats.def * 0.95)));
   const ultBonus = mul >= 2 ? 1 + attacker.effects.ultimateDmgPct / 100 : 1;
-  const final = Math.round(mitigated * ultBonus * (1 + attacker.effects.aoePct / 200) * PVP_DMG_MUL);
+  const final = Math.max(1, Math.round(mitigated * ultBonus * (1 + attacker.effects.aoePct / 200) * PVP_DMG_MUL * factor));
   target.hp = Math.max(0, target.hp - final);
   attacker.damageDealt += final;
   return { dmg: final, crit };
@@ -410,6 +437,26 @@ export function simulatePvp(
   const living = (team: 'ally' | 'enemy') => fighters.filter((f) => f.team === team && !f.dead);
   const opponents = (f: PvpFighter) => living(f.team === 'ally' ? 'enemy' : 'ally');
 
+  const noteKill = (killer: PvpFighter, fallen: PvpFighter) => {
+    if (fallen.dead || fallen.hp > 0) return;
+    fallen.dead = true;
+    if (killer.team === 'ally') allyKills += 1;
+    else enemyKills += 1;
+    log.push({
+      t: 'kill',
+      text: `${fallen.name} falls (${killer.team === 'ally' ? 'ally' : 'enemy'} kill)`,
+      time,
+      actor: killer.name,
+      actorClass: killer.heroClass,
+      team: killer.team,
+      target: fallen.name,
+      targetTeam: fallen.team,
+    });
+    if (killer.effects.onKillHealPct > 0) {
+      killer.hp = Math.min(killer.maxHp, killer.hp + killer.maxHp * (killer.effects.onKillHealPct / 100));
+    }
+  };
+
   while (time < PVP_TIMEOUT_S && allyKills < PVP_KILL_TARGET && enemyKills < PVP_KILL_TARGET) {
     time += dt;
     for (const f of fighters) {
@@ -465,22 +512,31 @@ export function simulatePvp(
           dmg,
           crit,
         });
-        if (target.hp <= 0) {
-          target.dead = true;
-          if (f.team === 'ally') allyKills += 1;
-          else enemyKills += 1;
-          log.push({
-            t: 'kill',
-            text: `${target.name} falls (${f.team === 'ally' ? 'ally' : 'enemy'} kill)`,
-            time,
-            actor: f.name,
-            actorClass: f.heroClass,
-            team: f.team,
-            target: target.name,
-            targetTeam: target.team,
-          });
-          if (f.effects.onKillHealPct > 0) {
-            f.hp = Math.min(f.maxHp, f.hp + f.maxHp * (f.effects.onKillHealPct / 100));
+        noteKill(f, target);
+
+        // AoE: full damage on focus; reduced splash on other living foes on that team.
+        if (isAoeSkill(cast)) {
+          const splashTargets = living(target.team).filter((o) => o !== target);
+          for (const other of splashTargets) {
+            const dist = pvpLaneDistance(target.heroClass, other.heroClass);
+            const factor = pvpAoeSplashMul(dist);
+            if (factor <= 0 || factor >= 1) continue;
+            const splash = dealDamage(f, other, mul, rng, { factor });
+            log.push({
+              t: 'hit',
+              text: `${f.name} splash → ${other.name} ${splash.dmg}${splash.crit ? '!' : ''} (${Math.round(factor * 100)}%)`,
+              time,
+              actor: f.name,
+              actorClass: f.heroClass,
+              team: f.team,
+              skillId: cast,
+              skillName: SKILL_BY_ID[cast].name,
+              target: other.name,
+              targetTeam: other.team,
+              dmg: splash.dmg,
+              crit: splash.crit,
+            });
+            noteKill(f, other);
           }
         }
         continue;
@@ -502,21 +558,7 @@ export function simulatePvp(
           dmg,
           crit,
         });
-        if (target.hp <= 0) {
-          target.dead = true;
-          if (f.team === 'ally') allyKills += 1;
-          else enemyKills += 1;
-          log.push({
-            t: 'kill',
-            text: `${target.name} falls`,
-            time,
-            actor: f.name,
-            actorClass: f.heroClass,
-            team: f.team,
-            target: target.name,
-            targetTeam: target.team,
-          });
-        }
+        noteKill(f, target);
       }
     }
   }
