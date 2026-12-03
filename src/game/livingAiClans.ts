@@ -24,13 +24,14 @@ import { simulatePvp } from './pvp';
 import type { Rng } from './rng';
 import { mulberry32 } from './rng';
 
-export const LIVING_AI_CLAN_COUNT = 8;
+/** Target pool size for local season rivals (12–20 band). */
+export const LIVING_AI_CLAN_COUNT = 16;
 /** Wall-clock gap between off-screen AI-vs-AI match batches. */
 export const LIVING_AI_SIM_INTERVAL_MS = 45_000;
 /** Matches to resolve per refresh (keeps boards moving without huge sims). */
-export const LIVING_AI_MATCHES_PER_TICK = 3;
+export const LIVING_AI_MATCHES_PER_TICK = 5;
 /** Cap recent activity rows kept on the world. */
-export const LIVING_AI_ACTIVITY_CAP = 12;
+export const LIVING_AI_ACTIVITY_CAP = 16;
 
 export const LIVING_AI_CLAN_NAMES = [
   'Ashen Pact',
@@ -43,6 +44,16 @@ export const LIVING_AI_CLAN_NAMES = [
   'Void Lark Cohort',
   'Cinder Foxes',
   'Echo Step',
+  'Saltvein Order',
+  'Thornwake',
+  'Gilded Maw',
+  'Pale Banner',
+  'Iron Orchid',
+  'Duskcoil',
+  'Shard Lanterns',
+  'Redroot Compact',
+  'Hollow Choir',
+  'Stormglass Pack',
 ] as const;
 
 /** One board/hall activity row — simulated season matches vs real played fights. */
@@ -257,15 +268,18 @@ export function applySeasonSimStats(
   return next;
 }
 
-/** Build a full AI hall (up to 25) with one of each class guaranteed. */
+/**
+ * Build a full AI hall (25) with one of each class guaranteed.
+ * Living rivals always seed at {@link CLAN_MAX_SIZE} so 4v4 depth matches filled player halls.
+ */
 export function buildLivingAiClanRoster(
   rng: Rng,
   playerLevel: number,
   powerBias = 0,
+  targetSize = CLAN_MAX_SIZE,
 ): ClanMember[] {
   const members: ClanMember[] = [];
-  const size =
-    CLAN_MIN_SIZE + Math.floor(rng.next() * (CLAN_MAX_SIZE - CLAN_MIN_SIZE + 1));
+  const size = Math.max(CLAN_MIN_SIZE, Math.min(CLAN_MAX_SIZE, Math.floor(targetSize)));
   for (const cls of HERO_CLASSES) {
     const lvl = Math.max(1, Math.min(20, playerLevel + powerBias + Math.floor(rng.next() * 4) - 1));
     const tier = lvl >= 16 ? 'endgame' : 'scaled';
@@ -285,6 +299,80 @@ export function buildLivingAiClanRoster(
   return members;
 }
 
+/** Spread CP bias across the pool so top board spots aren't a coin flip. */
+export function livingAiPowerBias(index: number, count = LIVING_AI_CLAN_COUNT): number {
+  const n = Math.max(1, count);
+  // ~−3 … +4 across a 16-clan ladder.
+  return Math.floor((index / Math.max(1, n - 1)) * 7) - 3;
+}
+
+function pickUnusedClanName(used: Set<string>, rng: Rng, fallbackIndex: number): string {
+  const free = LIVING_AI_CLAN_NAMES.filter((n) => !used.has(n));
+  if (free.length) {
+    const name = free[Math.floor(rng.next() * free.length)]!;
+    used.add(name);
+    return name;
+  }
+  const name = `AI Clan ${fallbackIndex + 1}`;
+  used.add(name);
+  return name;
+}
+
+/** Create one living AI rival (full 25 roster, fight-ready). */
+export function createLivingAiClan(
+  rng: Rng,
+  seasonId: number,
+  playerLevel: number,
+  index: number,
+  name: string,
+  now = Date.now(),
+  powerBias = livingAiPowerBias(index),
+): LivingAiClan {
+  const members = buildLivingAiClanRoster(rng, Math.max(3, playerLevel), powerBias);
+  const draft: LivingAiClan = {
+    id: `ai_clan_${seasonId}_${index}_${Math.floor(rng.next() * 1e6).toString(36)}`,
+    name: name.slice(0, 32),
+    code: makeCode(rng),
+    members,
+    wins: 0,
+    losses: 0,
+    tokens: 0,
+    playedWins: 0,
+    playedLosses: 0,
+    playedTokens: 0,
+    fightCp: 0,
+    lastMatchAt: now - Math.floor(rng.next() * 86_400_000),
+  };
+  draft.fightCp = livingClanFightCp(draft);
+  return draft;
+}
+
+/** Pad an existing AI roster up to a full hall without dropping current members. */
+export function topUpLivingAiRoster(
+  members: ClanMember[],
+  rng: Rng,
+  playerLevel: number,
+  powerBias = 0,
+): ClanMember[] {
+  const next = members.map((m) => ({ ...m }));
+  for (const cls of HERO_CLASSES) {
+    if (!next.some((m) => m.heroClass === cls)) {
+      next.push(buildAiMember(rng, cls, Math.max(3, playerLevel), 'member', 'scaled'));
+    }
+  }
+  while (next.length < CLAN_MAX_SIZE) {
+    const counts = HERO_CLASSES.map(
+      (c) => [c, next.filter((m) => m.heroClass === c).length] as const,
+    );
+    counts.sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0]));
+    const cls = counts[0]![0];
+    const lvl = Math.max(1, Math.min(20, playerLevel + powerBias + Math.floor(rng.next() * 5) - 2));
+    const tier = lvl >= 16 ? 'endgame' : 'scaled';
+    next.push(buildAiMember(rng, cls, lvl, 'member', tier));
+  }
+  return next.slice(0, CLAN_MAX_SIZE);
+}
+
 export function seedLivingAiClans(
   rng: Rng,
   seasonId: number,
@@ -299,24 +387,17 @@ export function seedLivingAiClans(
   }
   const clans: LivingAiClan[] = [];
   for (let i = 0; i < LIVING_AI_CLAN_COUNT; i++) {
-    const powerBias = Math.floor(i / 2) - 1;
-    const members = buildLivingAiClanRoster(rng, Math.max(3, playerLevel), powerBias);
-    const draft: LivingAiClan = {
-      id: `ai_clan_${seasonId}_${i}_${Math.floor(rng.next() * 1e6).toString(36)}`,
-      name: names[i] ?? `AI Clan ${i + 1}`,
-      code: makeCode(rng),
-      members,
-      wins: 0,
-      losses: 0,
-      tokens: 0,
-      playedWins: 0,
-      playedLosses: 0,
-      playedTokens: 0,
-      fightCp: 0,
-      lastMatchAt: now - Math.floor(rng.next() * 86_400_000),
-    };
-    draft.fightCp = livingClanFightCp(draft);
-    clans.push(draft);
+    clans.push(
+      createLivingAiClan(
+        rng,
+        seasonId,
+        playerLevel,
+        i,
+        names[i] ?? `AI Clan ${i + 1}`,
+        now,
+        livingAiPowerBias(i),
+      ),
+    );
   }
   const world: LivingAiWorld = {
     seasonId,
@@ -384,17 +465,15 @@ export function sanitizeLivingAiWorld(
     return seedLivingAiClans(rng, seasonId, playerLevel, now, seasonDayNum);
   }
   const clans: LivingAiClan[] = [];
+  const usedNames = new Set<string>();
   for (const c of w.clans) {
     if (!c || typeof c !== 'object') continue;
-    const members = Array.isArray(c.members)
+    let members = Array.isArray(c.members)
       ? c.members.map(sanitizeMember).filter((m): m is ClanMember => !!m)
       : [];
     if (members.length < CLAN_MIN_SIZE) continue;
-    for (const cls of HERO_CLASSES) {
-      if (!members.some((m) => m.heroClass === cls)) {
-        members.push(buildAiMember(rng, cls, playerLevel, 'member', 'scaled'));
-      }
-    }
+    const bias = livingAiPowerBias(clans.length);
+    members = topUpLivingAiRoster(members, rng, playerLevel, bias);
     const draft: LivingAiClan = {
       id: typeof c.id === 'string' ? c.id : `ai_clan_${clans.length}`,
       name: typeof c.name === 'string' ? c.name.slice(0, 32) : `AI Clan ${clans.length + 1}`,
@@ -402,7 +481,7 @@ export function sanitizeLivingAiWorld(
         typeof c.code === 'string'
           ? c.code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12) || makeCode(rng)
           : makeCode(rng),
-      members: members.slice(0, CLAN_MAX_SIZE),
+      members,
       wins: typeof c.wins === 'number' ? Math.max(0, Math.floor(c.wins)) : 0,
       losses: typeof c.losses === 'number' ? Math.max(0, Math.floor(c.losses)) : 0,
       tokens: typeof c.tokens === 'number' ? Math.max(0, Math.floor(c.tokens)) : 0,
@@ -412,16 +491,23 @@ export function sanitizeLivingAiWorld(
       fightCp: typeof c.fightCp === 'number' ? Math.max(0, Math.floor(c.fightCp)) : 0,
       lastMatchAt: typeof c.lastMatchAt === 'number' ? c.lastMatchAt : now,
     };
-    if (!draft.fightCp) draft.fightCp = livingClanFightCp(draft);
+    draft.fightCp = livingClanFightCp(draft);
     // Legacy saves without played* — treat prior wins as season-sim baseline (no double count).
     if (!('playedWins' in c) && draft.wins > 0) {
       draft.playedWins = 0;
       draft.playedLosses = 0;
       draft.playedTokens = 0;
     }
+    usedNames.add(draft.name);
     clans.push(draft);
   }
   if (clans.length < 2) return seedLivingAiClans(rng, seasonId, playerLevel, now, seasonDayNum);
+  // Expand older 8-clan worlds toward the current pool without wiping played* / names.
+  while (clans.length < LIVING_AI_CLAN_COUNT) {
+    const i = clans.length;
+    const name = pickUnusedClanName(usedNames, rng, i);
+    clans.push(createLivingAiClan(rng, seasonId, playerLevel, i, name, now, livingAiPowerBias(i)));
+  }
   const world: LivingAiWorld = {
     seasonId,
     clans,
