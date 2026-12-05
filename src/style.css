@@ -852,9 +852,11 @@ button {
   flex: 1 1 auto;
   min-height: 0;
 }
-/* Gear footer is a short baseline — give the doll the leftover parchment. */
-.pane-inner:has(.gear-grid) {
-  gap: 0.9cqw;
+/* Gear footer sits on the parchment edge. Slots take the height that used to be a blank band. */
+.pane-inner.scroll:has(.gear-grid) {
+  gap: 6px;
+  padding-bottom: 6px;
+  justify-content: flex-start;
 }
 .slot.empty-slot {
   /* Empty gear cells (esp. Boots after legs collapse) must stay readable on parchment. */
@@ -1030,22 +1032,48 @@ button {
 }
 .bottom-row {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: flex-start;
   gap: 8px;
   min-height: 0;
   height: auto;
   flex: none;
-  /* Combat readout + Camp utilities clear of the centered battle orb overhang */
-  padding-inline: 2px 0;
+  padding-inline: 0;
   margin-bottom: 0;
   position: relative;
   z-index: 4;
 }
+/* Tutorial spans the stats column so nothing blank sits to its left. */
+.gear-readout-stack {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 4px;
+  align-self: flex-end;
+}
+/* With Tutorial, the bar grows to the button column so no parchment strip sits beside it. */
+.gear-readout-stack:has(.tut-chip) {
+  align-self: stretch;
+}
+.gear-readout-stack .tut-chip {
+  flex: 1 0 auto;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  margin: 0;
+  text-align: center;
+  line-height: 1.15;
+  padding: 4px 8px !important;
+  font-size: clamp(11px, 2.4cqw, 13px) !important;
+}
 /* Compact CP + ATK/DEF/HP/EN — ink on parchment, height hugs the two lines */
 .gear-combat-readout {
-  flex: 1 1 auto;
-  align-self: center;
+  flex: none;
+  align-self: stretch;
   min-width: 0;
   width: auto;
   display: flex;
@@ -1121,14 +1149,6 @@ button {
   flex: none;
   margin-left: auto;
   width: max-content;
-}
-.gear-actions .tut-chip {
-  width: 100%;
-  margin: 0;
-  text-align: center;
-  line-height: 1.15;
-  padding: 4px 8px !important;
-  font-size: clamp(11px, 2.4cqw, 13px) !important;
 }
 .round-btns {
   display: flex;
@@ -5173,6 +5193,10 @@ button.lb-row.tap:focus-visible {
   }
   #frame.landscape-phone .pane-inner.scroll {
     padding-bottom: max(22px, 5cqh);
+  }
+  #frame.landscape-phone .pane-inner.scroll:has(.gear-grid) {
+    gap: 4px;
+    padding-bottom: 4px;
   }
   #frame.landscape-phone .lb-list {
     max-height: min(48cqh, 280px);

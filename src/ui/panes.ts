@@ -127,9 +127,11 @@ function renderCampGear(ctx: UIContext): string {
      Bottom-left: compact CP + key combat stats (fills the hole left by the quest strip). */
   return `<div class="gear-grid">${slots}</div>
     <div class="bottom-row">
-      ${gearCombatReadoutHtml(g.totals)}
-      <div class="gear-actions" data-utils="${utilButtons.length}" data-cols="${utilCols}">
+      <div class="gear-readout-stack">
         ${tut}
+        ${gearCombatReadoutHtml(g.totals)}
+      </div>
+      <div class="gear-actions" data-utils="${utilButtons.length}" data-cols="${utilCols}">
         <div class="round-btns gear-utils">${utilButtons.join('')}</div>
       </div>
     </div>`;
