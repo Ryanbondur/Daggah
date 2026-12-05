@@ -153,6 +153,7 @@ import {
   type LivingAiClan,
   type LivingAiWorld,
 } from './livingAiClans';
+import { mergeLiveWithLivingAi, mergePlayerOntoBoard } from './clanBoardClient';
 import {
   CLANFORGED_BANNER_BLURB,
   CLANFORGED_BANNER_LABEL,
@@ -554,6 +555,17 @@ export class Game {
   localLivingClanBoard(): ReturnType<typeof buildLivingClanLeaderboard> {
     const world = this.refreshLivingAiActivity();
     return buildLivingClanLeaderboard(world, this.playerClanBoardStanding());
+  }
+
+  /**
+   * Season board for UI: live Postgres humans when available, hybrid-filled
+   * with living AI dens so a sparse cloud board still scrolls past top 3.
+   */
+  seasonClanBoard(liveEntries: ClanLeaderboardEntry[] | null | undefined): ClanLeaderboardEntry[] {
+    const local = this.localLivingClanBoard();
+    if (!liveEntries?.length) return local;
+    const liveMerged = mergePlayerOntoBoard(liveEntries, this.playerClanBoardStanding());
+    return mergeLiveWithLivingAi(liveMerged, local);
   }
 
   /** Recent living-AI / played activity for halls & board (simulated chips distinguishable). */

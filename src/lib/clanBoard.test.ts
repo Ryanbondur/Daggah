@@ -13,7 +13,7 @@ import { PUT as savePut } from '../../api/_lib/saveApi';
 import { ACCOUNT_CODE_HEADER } from './owner';
 import { sql } from './db';
 import { resetPgliteForTests } from './dbPglite';
-import { mergePlayerOntoBoard } from '../game/clanBoardClient';
+import { mergeLiveWithLivingAi, mergePlayerOntoBoard } from '../game/clanBoardClient';
 import { clanSeasonScore as clientScore } from '../game/clan';
 
 function validAccountCode(body = 'abcdefghijklmnopqrstuvwx'): string {
@@ -280,5 +280,30 @@ describe('clan season leaderboard (DG-120)', () => {
     expect(merged[0]!.isPlayer).toBe(true);
     expect(merged[0]!.name).toBe('Mine');
     expect(merged).toHaveLength(2);
+  });
+
+  it('mergeLiveWithLivingAi fills a sparse live board with AI dens', () => {
+    const live = mergePlayerOntoBoard(
+      [
+        { rank: 1, name: 'Nameless Clan', score: 602, wins: 1, members: 4, isPlayer: false, code: 'NMLS', losses: 4 },
+        { rank: 2, name: 'Champions', score: 185, wins: 0, members: 25, isPlayer: true, code: 'CHMP', losses: 3 },
+        { rank: 3, name: 'Clan J6JQ', score: 16, wins: 0, members: 2, isPlayer: false, code: 'J6JQ', losses: 0 },
+      ],
+      { name: 'Champions', code: 'CHMP', wins: 0, losses: 3, tokens: 0, members: 25 },
+    );
+    const living = [
+      ...live,
+      { rank: 0, name: 'Ashen Pact', score: 900, wins: 8, members: 25, isPlayer: false, code: 'ASH1', losses: 2, tokens: 40 },
+      { rank: 0, name: 'Spire Hawks', score: 400, wins: 3, members: 25, isPlayer: false, code: 'SPI1', losses: 1, tokens: 20 },
+      { rank: 0, name: 'Nameless Clan', score: 50, wins: 0, members: 25, isPlayer: false, code: 'FAKE', losses: 0 }, // name collide
+      { rank: 0, name: 'Dup Code', score: 50, wins: 0, members: 25, isPlayer: false, code: 'CHMP', losses: 0 }, // code collide
+    ];
+    const hybrid = mergeLiveWithLivingAi(live, living);
+    expect(hybrid.length).toBe(5); // 3 live + 2 AI (collisions dropped)
+    expect(hybrid[0]!.name).toBe('Ashen Pact');
+    expect(hybrid.some((e) => e.name === 'Spire Hawks')).toBe(true);
+    expect(hybrid.filter((e) => e.name === 'Nameless Clan')).toHaveLength(1);
+    expect(hybrid.find((e) => e.isPlayer)?.name).toBe('Champions');
+    expect(hybrid.every((e, i) => e.rank === i + 1)).toBe(true);
   });
 });

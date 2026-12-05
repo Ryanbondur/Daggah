@@ -4,6 +4,9 @@
  * Prefers Postgres `GET /api/daggah-clan-board`. Intentional fallback: local
  * stub rivals (deterministic) when the API is unreachable, empty, or guests
  * play without cloud — not a leftover localStorage board registry.
+ *
+ * When live Postgres only has a few human clans, the UI hybrid-merges living
+ * AI dens from the local season world so the board stays competitive (top 100).
  */
 import type { ClanLeaderboardEntry } from './clan';
 import { buildClanLeaderboard, CLAN_BOARD_TOP_N, clanSeasonScore } from './clan';
@@ -97,6 +100,37 @@ export function mergePlayerOntoBoard(
   }
   next.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
   return next.map((e, i) => ({ ...e, isPlayer: e.isPlayer === true, rank: i + 1 }));
+}
+
+/**
+ * Fill a sparse live (Postgres) board with local living-AI dens so season
+ * standings stay dense and scrollable. Live humans / player keep priority on
+ * code+name collisions; AI rows keep their season W/L / score from the local sim.
+ */
+export function mergeLiveWithLivingAi(
+  liveBoard: ClanLeaderboardEntry[],
+  livingBoard: ClanLeaderboardEntry[],
+): ClanLeaderboardEntry[] {
+  const codes = new Set<string>();
+  const names = new Set<string>();
+  for (const e of liveBoard) {
+    const code = e.code?.trim().toUpperCase();
+    if (code) codes.add(code);
+    names.add(e.name.trim().toLowerCase());
+  }
+  const extras = livingBoard.filter((e) => {
+    if (e.isPlayer) return false;
+    const code = e.code?.trim().toUpperCase();
+    if (code && codes.has(code)) return false;
+    if (names.has(e.name.trim().toLowerCase())) return false;
+    return true;
+  });
+  const next = [
+    ...liveBoard.map((e) => ({ ...e, isPlayer: e.isPlayer === true })),
+    ...extras.map((e) => ({ ...e, isPlayer: false })),
+  ];
+  next.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+  return next.slice(0, CLAN_BOARD_TOP_N).map((e, i) => ({ ...e, rank: i + 1 }));
 }
 
 /** Local stub board (deterministic rivals) — used when API is down or empty. */

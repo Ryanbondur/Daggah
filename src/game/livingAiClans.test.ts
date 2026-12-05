@@ -260,4 +260,59 @@ describe('living AI clans', () => {
     expect(after.length).toBe(LIVING_AI_CLAN_COUNT);
     expect(after.some((e) => (e.wins ?? 0) + (e.losses ?? 0) > 0)).toBe(true);
   });
+
+  it('hybrid season board fills sparse live standings with living AI dens', async () => {
+    const game = new Game(memoryStorage(), mulberry32(42));
+    game.pickClass('Warrior');
+    game.save.crystals = CLAN_CREATE_COST;
+    expect(await game.createClan('Champions')).toBeNull();
+    const liveSparse = [
+      {
+        rank: 1,
+        name: 'Nameless Clan',
+        score: 602,
+        wins: 1,
+        members: 4,
+        isPlayer: false,
+        code: 'NMLS',
+        losses: 4,
+        tokens: 0,
+      },
+      {
+        rank: 2,
+        name: 'Champions',
+        score: 185,
+        wins: 0,
+        members: 25,
+        isPlayer: true,
+        code: game.save.clan!.code,
+        losses: 3,
+        tokens: 0,
+      },
+      {
+        rank: 3,
+        name: 'Clan J6JQ',
+        score: 16,
+        wins: 0,
+        members: 2,
+        isPlayer: false,
+        code: 'J6JQ',
+        losses: 0,
+        tokens: 0,
+      },
+    ];
+    const hybrid = game.seasonClanBoard(liveSparse);
+    // 3 live humans (incl. player) + 28 AI dens that don't collide by code/name.
+    expect(hybrid.length).toBe(LIVING_AI_CLAN_COUNT + 3);
+    expect(hybrid.length).toBeGreaterThan(3);
+    expect(hybrid.some((e) => e.name === 'Nameless Clan')).toBe(true);
+    expect(hybrid.some((e) => e.name === 'Clan J6JQ')).toBe(true);
+    expect(hybrid.filter((e) => e.isPlayer)).toHaveLength(1);
+    expect(hybrid.find((e) => e.isPlayer)?.code).toBe(game.save.clan!.code);
+    const aiNames = new Set(game.save.livingAiWorld!.clans.map((c) => c.name));
+    expect(hybrid.filter((e) => aiNames.has(e.name)).length).toBe(LIVING_AI_CLAN_COUNT);
+    expect(hybrid[hybrid.length - 1]!.rank).toBe(hybrid.length);
+    // Footer range should not read 1–3 when rivals exist.
+    expect(hybrid[hybrid.length - 1]!.rank).toBeGreaterThan(3);
+  });
 });
