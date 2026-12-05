@@ -35,6 +35,10 @@ describe('portrait / landscape pane UI scale', () => {
     expect(css).toMatch(
       /#frame\.landscape-phone\s*\.lb-list\s*\{[^}]*max-height:\s*min\(48cqh/s,
     );
+    expect(css).toMatch(/\.lb-meta\s*\{[^}]*white-space:\s*nowrap/s);
+    expect(css).toMatch(
+      /\.lb-head,\s*\.lb-row\s*\{[^}]*grid-template-columns:\s*7cqw\s+minmax\(0,\s*1fr\)\s+max-content/s,
+    );
   });
 
   it('uses fixed px Skills type in landscape-phone (no frame-cqw inflation)', () => {

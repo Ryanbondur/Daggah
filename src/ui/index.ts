@@ -325,6 +325,8 @@ export function mountUI(
     pane.classList.toggle('wide', wide);
     const keepScroll = scrollTab === ctx.tab;
     const scroll = keepScroll ? (pane.querySelector('.pane-inner.scroll')?.scrollTop ?? 0) : 0;
+    // Clan board ranks live in a nested scroller — keep that offset across modal close/re-render.
+    const lbScroll = keepScroll ? (pane.querySelector('.lb-rows')?.scrollTop ?? 0) : 0;
     scrollTab = ctx.tab;
     switch (ctx.tab) {
       case 'camp':
@@ -342,6 +344,8 @@ export function mountUI(
     }
     const sc = pane.querySelector('.pane-inner.scroll');
     if (sc) sc.scrollTop = scroll;
+    const lb = pane.querySelector('.lb-rows');
+    if (lb) lb.scrollTop = lbScroll;
     if (flash) {
       pane.querySelector(`.slot[data-slot="${flash}"]`)?.classList.add('flash');
       flash = null;

@@ -3243,7 +3243,8 @@ button {
 .lb-head,
 .lb-row {
   display: grid;
-  grid-template-columns: 8cqw 1fr 16cqw 12cqw;
+  /* Name flexes; record/score stay on one line so tall boards don't overlap. */
+  grid-template-columns: 7cqw minmax(0, 1fr) max-content 11cqw;
   gap: 1cqw;
   align-items: center;
   text-align: left;
@@ -3341,8 +3342,12 @@ button.lb-row.tap:focus-visible {
   color: #6a4a18;
 }
 .lb-name {
+  min-width: 0;
   color: #2a2420;
   font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .lb-name em {
   font-style: normal;
@@ -3352,11 +3357,14 @@ button.lb-row.tap:focus-visible {
 }
 .lb-meta {
   color: #5d574d;
+  white-space: nowrap;
+  font-size: 2.4cqw;
 }
 .lb-score {
   text-align: right;
   font-family: var(--font-num);
   color: #2a2420;
+  white-space: nowrap;
 }
 .town-grid {
   display: grid;
