@@ -37,8 +37,14 @@ describe('portrait / landscape pane UI scale', () => {
     );
     expect(css).toMatch(/\.lb-meta\s*\{[^}]*white-space:\s*nowrap/s);
     expect(css).toMatch(
-      /\.lb-head,\s*\.lb-row\s*\{[^}]*grid-template-columns:\s*7cqw\s+minmax\(0,\s*1fr\)\s+max-content/s,
+      /\.lb-head,\s*\.lb-row\s*\{[^}]*grid-template-columns:\s*8cqw\s+minmax\(0,\s*1fr\)\s+12cqw\s+12cqw/s,
     );
+    expect(css).toMatch(/\.lb-meta\s*\{[^}]*text-align:\s*right/s);
+    expect(css).toMatch(
+      /\.lb-head,\s*\.lb-row\s*\{[^}]*align-items:\s*center/s,
+    );
+    expect(css).toMatch(/\.lb-row\s*\{[^}]*height:\s*max\(44px,\s*9\.2cqw\)/s);
+    expect(css).toMatch(/\.lb-name\s*\{[^}]*text-overflow:\s*ellipsis/s);
   });
 
   it('uses fixed px Skills type in landscape-phone (no frame-cqw inflation)', () => {

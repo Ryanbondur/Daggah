@@ -3243,36 +3243,44 @@ button {
 .lb-head,
 .lb-row {
   display: grid;
-  /* Name flexes; record/score stay on one line so tall boards don't overlap. */
-  grid-template-columns: 7cqw minmax(0, 1fr) max-content 11cqw;
-  gap: 1cqw;
+  /* Shared tracks so headers and cells stay locked under # / Clan / Record / Score. */
+  grid-template-columns: 8cqw minmax(0, 1fr) 12cqw 12cqw;
+  column-gap: 1.2cqw;
   align-items: center;
+  justify-items: stretch;
   text-align: left;
   font-size: 2.7cqw;
+  line-height: 1.15;
+  box-sizing: border-box;
+  padding: 0 1.2cqw;
 }
 .lb-head {
   flex: 0 0 auto;
-  padding: 0.6cqw 1.2cqw;
+  min-height: max(28px, 5.5cqw);
   color: #6b655a;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
 .lb-row {
-  padding: 1.4cqw 1.2cqw;
+  /* Fixed slot height + shared horizontal padding with header — center via grid. */
+  height: max(44px, 9.2cqw);
+  min-height: max(44px, 9.2cqw);
+  margin: 0;
   background: rgba(255, 255, 255, 0.22);
   border: 0.25cqw solid rgba(60, 54, 44, 0.28);
   border-radius: 1cqw;
   color: #2a2420;
 }
 button.lb-row.tap {
+  display: grid;
   width: 100%;
   cursor: pointer;
   font: inherit;
+  line-height: 1.15;
   text-align: left;
   appearance: none;
   -webkit-appearance: none;
-  min-height: 8cqw;
 }
 button.lb-row.tap:focus-visible {
   outline: 0.35cqw solid #a87828;
@@ -3336,13 +3344,23 @@ button.lb-row.tap:focus-visible {
   background: rgba(40, 120, 60, 0.18);
   color: #1a5c24;
 }
+.lb-rank,
+.lb-name,
+.lb-meta,
+.lb-score {
+  display: block;
+  align-self: center;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  line-height: 1.15;
+}
 .lb-rank {
   font-family: var(--font-num);
   font-weight: 700;
   color: #6a4a18;
 }
 .lb-name {
-  min-width: 0;
   color: #2a2420;
   font-weight: 700;
   overflow: hidden;
@@ -3358,13 +3376,32 @@ button.lb-row.tap:focus-visible {
 .lb-meta {
   color: #5d574d;
   white-space: nowrap;
-  font-size: 2.4cqw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 2.5cqw;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
 }
 .lb-score {
   text-align: right;
   font-family: var(--font-num);
   color: #2a2420;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lb-head .lb-name,
+.lb-head .lb-rank {
+  color: inherit;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.lb-head .lb-meta,
+.lb-head .lb-score {
+  color: inherit;
+  font-family: inherit;
+  font-weight: 700;
+  text-transform: uppercase;
 }
 .town-grid {
   display: grid;
@@ -4867,6 +4904,18 @@ button.lb-row.tap:focus-visible {
   }
   #frame.landscape-phone .lb-list {
     max-height: min(48cqh, 280px);
+  }
+  #frame.landscape-phone .lb-head,
+  #frame.landscape-phone .lb-row {
+    grid-template-columns: max(28px, 7cqw) minmax(0, 1fr) max(52px, 11cqw) max(52px, 11cqw);
+    font-size: max(11px, 2.4cqw);
+  }
+  #frame.landscape-phone .lb-row {
+    height: max(40px, 8.5cqh);
+    min-height: max(40px, 8.5cqh);
+  }
+  #frame.landscape-phone .lb-meta {
+    font-size: max(10px, 2.2cqw);
   }
   #frame.landscape-phone .pane-inner.pane-shop {
     padding-bottom: max(12px, 2.5cqh);

@@ -755,10 +755,11 @@ function renderClanBoardPane(ctx: UIContext, opts: { embed?: boolean } = {}): st
         ? ' clanforged'
         : '';
       const codeAttr = e.code ? ` data-code="${escapeHtml(e.code)}"` : '';
+      // Record = W–L only (member count used to leak into this cell and break alignment).
       return `<button type="button" class="lb-row tap${mine}${forged}" data-action="clan-inspect" data-rank="${e.rank}" data-name="${escapeHtml(e.name)}"${codeAttr} aria-label="Inspect ${escapeHtml(e.name)}">
         <span class="lb-rank">#${e.rank}</span>
         <span class="lb-name">${escapeHtml(e.name)}${e.isPlayer ? ' <em>you</em>' : ''}${forged ? ' <em class="crest">crest</em>' : ''}</span>
-        <span class="lb-meta">${e.wins}W–${losses}L · ${e.members}</span>
+        <span class="lb-meta">${e.wins}W–${losses}L</span>
         <b class="lb-score">${fmt(e.score)}</b>
       </button>`;
     })
@@ -797,7 +798,7 @@ function renderClanBoardPane(ctx: UIContext, opts: { embed?: boolean } = {}): st
     ${boardErr}
     ${standings}
     <div class="lb-list">
-      <div class="lb-head"><span>#</span><span>Clan</span><span>Record</span><span>Score</span></div>
+      <div class="lb-head" aria-hidden="true"><span class="lb-rank">#</span><span class="lb-name">Clan</span><span class="lb-meta">Record</span><span class="lb-score">Score</span></div>
       <div class="lb-rows" role="list">${rows}</div>
     </div>
     ${activityBlock}
