@@ -27,7 +27,6 @@ import {
   canPromoteDemote,
 } from '../game/clan';
 import type { ClanMember } from '../game/clan';
-import { mergePlayerOntoBoard } from '../game/clanBoardClient';
 import { BRACKET_TOKEN_LOSS, BRACKET_TOKEN_WIN, bracketRangeLabel } from '../game/clanBrackets';
 import { CLAN_RAID_WEEKLY_ATTEMPTS } from '../game/clanRaid';
 import { pityAdventureHint } from '../game/setProgress';
@@ -516,15 +515,12 @@ function clanSubTabs(active: ClanPane, simplified: boolean): string {
 function clanBoardPeek(ctx: UIContext): string {
   const g = ctx.game;
   const seasonId = g.save.season.seasonId;
-  const player = g.playerClanBoardStanding();
   const liveReady =
     ctx.clanBoardSource === 'live' &&
     ctx.clanBoardLive &&
     ctx.clanBoardSeasonId === seasonId &&
     ctx.clanBoardLive.length > 0;
-  const board = liveReady
-    ? mergePlayerOntoBoard(ctx.clanBoardLive!, player)
-    : g.localLivingClanBoard();
+  const board = g.seasonClanBoard(liveReady ? ctx.clanBoardLive : null);
   const you = board.find((e) => e.isPlayer);
   const top = board.slice(0, 3)
     .map(
@@ -535,16 +531,14 @@ function clanBoardPeek(ctx: UIContext): string {
   const rankLine = you
     ? `Your clan <b>#${you.rank}</b> · ${fmt(you.score)} score`
     : 'Join a clan to appear on the board';
-  const peekAct = !liveReady
-    ? g
-        .livingAiActivityFeed()
-        .slice(0, 2)
-        .map((a) => {
-          const cls = a.simulated ? 'sim' : 'played';
-          return `<div class="lb-peek-act ${cls}"><span class="lb-activity-chip">${escapeHtml(a.chip)}</span><span>${escapeHtml(a.text)}</span></div>`;
-        })
-        .join('')
-    : '';
+  const peekAct = g
+    .livingAiActivityFeed()
+    .slice(0, 2)
+    .map((a) => {
+      const cls = a.simulated ? 'sim' : 'played';
+      return `<div class="lb-peek-act ${cls}"><span class="lb-activity-chip">${escapeHtml(a.chip)}</span><span>${escapeHtml(a.text)}</span></div>`;
+    })
+    .join('');
   return `<div class="clan-board-peek">
     <div class="clan-board-peek-head">
       <b>Season board</b>
@@ -718,23 +712,24 @@ function renderClanBoardPane(ctx: UIContext, opts: { embed?: boolean } = {}): st
   const g = ctx.game;
   const seasonId = g.save.season.seasonId;
   const embed = !!opts.embed;
-  const player = g.playerClanBoardStanding();
 
-  // Prefer live Postgres standings when the last fetch succeeded for this season.
+  // Live Postgres humans when fetched; always hybrid-fill with living AI dens
+  // so a sparse cloud board (e.g. 3 player clans) still scrolls.
   const liveReady =
     ctx.clanBoardSource === 'live' &&
     ctx.clanBoardLive &&
     ctx.clanBoardSeasonId === seasonId &&
     ctx.clanBoardLive.length > 0;
-  const board = liveReady
-    ? mergePlayerOntoBoard(ctx.clanBoardLive!, player)
-    : g.localLivingClanBoard();
+  const board = g.seasonClanBoard(liveReady ? ctx.clanBoardLive : null);
+  const hybridFill = liveReady && board.length > (ctx.clanBoardLive?.length ?? 0);
 
   const sourceLabel =
     ctx.clanBoardSource === 'loading'
       ? 'loading season standings…'
       : liveReady
-        ? 'live season standings'
+        ? hybridFill
+          ? 'live standings + local rivals'
+          : 'live season standings'
         : 'local rival clans';
 
   const boardErr = ctx.clanBoardError
@@ -768,16 +763,14 @@ function renderClanBoardPane(ctx: UIContext, opts: { embed?: boolean } = {}): st
     ? `<p class="lb-you">Your clan ranks <b>#${you.rank}</b> with <b>${fmt(you.score)}</b> season score.</p>`
     : `<p class="lb-you">Create or join a clan to take a seat on the board.</p>`;
 
-  const activity = !liveReady
-    ? g
-        .livingAiActivityFeed()
-        .slice(0, 6)
-        .map((a) => {
-          const cls = a.simulated ? 'sim' : 'played';
-          return `<div class="lb-activity ${cls}"><span class="lb-activity-chip">${escapeHtml(a.chip)}</span><span>${escapeHtml(a.text)}</span></div>`;
-        })
-        .join('')
-    : '';
+  const activity = g
+    .livingAiActivityFeed()
+    .slice(0, 6)
+    .map((a) => {
+      const cls = a.simulated ? 'sim' : 'played';
+      return `<div class="lb-activity ${cls}"><span class="lb-activity-chip">${escapeHtml(a.chip)}</span><span>${escapeHtml(a.text)}</span></div>`;
+    })
+    .join('');
   const activityBlock = activity
     ? `<div class="lb-activity-list" aria-label="Recent clan fights"><b>Recent activity</b>${activity}</div>`
     : '';
@@ -787,6 +780,11 @@ function renderClanBoardPane(ctx: UIContext, opts: { embed?: boolean } = {}): st
     shown.length > 0
       ? `Showing ranks 1–${shown[shown.length - 1]!.rank}${board.length > CLAN_BOARD_TOP_N ? ` of ${board.length}` : ''}.`
       : 'No clans on the board yet.';
+  const footExtra = liveReady
+    ? hybridFill
+      ? 'Live human clans plus local AI rivals. Sign in to post your clan on this board.'
+      : 'Sign in to post your clan on this board.'
+    : "Local rivals for this season. Chips mark sim vs fights you've played.";
   return `<div class="${wrapClass}">
     <div class="lb-hero">
       <img src="${asset('ui/season-board.webp')}" alt="" />
@@ -802,11 +800,7 @@ function renderClanBoardPane(ctx: UIContext, opts: { embed?: boolean } = {}): st
       <div class="lb-rows" role="list">${rows}</div>
     </div>
     ${activityBlock}
-    <p class="menu-note">${escapeHtml(rangeNote)} Tap a clan to inspect. Season top 3 wear the Clanforged crest. ${
-      liveReady
-        ? 'Sign in to post your clan on this board.'
-        : "Local rivals for this season. Chips mark sim vs fights you've played."
-    }</p>
+    <p class="menu-note">${escapeHtml(rangeNote)} Tap a clan to inspect. Season top 3 wear the Clanforged crest. ${escapeHtml(footExtra)}</p>
   </div>`;
 }
 

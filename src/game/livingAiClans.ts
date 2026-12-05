@@ -3,7 +3,8 @@
  *
  * Season W/L = CP-driven simulated curve (slow early, ramps with season day + luck)
  *            + actual played results (player fights / resolved AI-vs-AI batches).
- * Client-local persistence (save.livingAiWorld); live Postgres board stays human-driven.
+ * Client-local persistence (save.livingAiWorld); live Postgres stays human-driven.
+ * The season board UI hybrid-merges these dens onto sparse live standings.
  */
 import { HERO_CLASSES, PVP_LANE_ORDER, type HeroClass } from '../data/types';
 import {

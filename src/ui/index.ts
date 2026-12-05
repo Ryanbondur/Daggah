@@ -903,9 +903,7 @@ export function mountUI(
           ctx.clanBoardLive &&
           ctx.clanBoardSeasonId === seasonId &&
           ctx.clanBoardLive.length > 0;
-        const board = liveReady
-          ? mergePlayerOntoBoard(ctx.clanBoardLive!, game.playerClanBoardStanding())
-          : game.localLivingClanBoard();
+        const board = game.seasonClanBoard(liveReady ? ctx.clanBoardLive : null);
         const entry =
           board.find(
             (e) =>
