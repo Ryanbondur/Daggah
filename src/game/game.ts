@@ -151,6 +151,7 @@ import {
 import {
   applyPlayerResultToLivingClan,
   buildLivingClanLeaderboard,
+  claimLivingAiClanByCode,
   findLivingAiClan,
   formatLivingAiActivity,
   livingClanFightCp,
@@ -2918,6 +2919,7 @@ export class Game {
   /**
    * Join an existing published clan by permanent code OR one-time officer invite token.
    * Replaces class-priority AI when AI remain; never kicks real players.
+   * Living AI dens codes (shown on board inspect) materialize into a joinable hall.
    * Signed-in players use the cross-device API for permanent codes; guests/local-dev fall back to same-origin storage.
    */
   async joinClan(code: string): Promise<string | null> {
@@ -2944,37 +2946,24 @@ export class Game {
       via = ' via invite link';
     } else {
       const clean = target.code;
+      let joined = false;
       if (canUseClanHallCloud(this.storage)) {
         const cloud = await cloudJoinHall(this.storage, clean, this.playerClanSnapshot());
         if (cloud.ok) {
           this.save.clan = viewClanForHuman(cloud.clan, humanId);
           publishClanHall(this.storage, cloud.clan);
-          const replaced = cloud.meta?.replacedAi as { name?: string; cp?: number; heroClass?: string } | null | undefined;
+          const replaced = cloud.meta?.replacedAi as
+            | { name?: string; cp?: number; heroClass?: string }
+            | null
+            | undefined;
           if (replaced?.name) {
             const klass = replaced.heroClass ? `${replaced.heroClass}, ` : '';
             swap = ` Replaced AI ${replaced.name}${typeof replaced.cp === 'number' ? ` (${klass}${replaced.cp} CP)` : ''}.`;
           }
+          joined = true;
         } else if (cloud.fallback) {
           const hall = lookupClanHall(this.storage, clean);
-          if (!hall) {
-            const lookup = await cloudLookupHall(clean);
-            if (!lookup.ok) {
-              return lookup.fallback
-                ? 'No clan with that code on this device. Sign-in halls need the cloud API.'
-                : friendlyApiError({
-                    error: lookup.error,
-                    status: lookup.status,
-                    surface: 'clan',
-                  });
-            }
-            const result = admitRealMember(lookup.clan, this.playerClanSnapshot());
-            if (!result.ok) return result.error;
-            this.save.clan = viewClanForHuman(result.clan, humanId);
-            publishClanHall(this.storage, result.clan);
-            swap = result.replacedAi
-              ? ` Replaced AI ${result.replacedAi.name} (${result.replacedAi.heroClass}, ${result.replacedAi.cp} CP).`
-              : '';
-          } else {
+          if (hall) {
             const result = admitRealMember(hall, this.playerClanSnapshot());
             if (!result.ok) return result.error;
             this.save.clan = viewClanForHuman(result.clan, humanId);
@@ -2982,27 +2971,59 @@ export class Game {
             swap = result.replacedAi
               ? ` Replaced AI ${result.replacedAi.name} (${result.replacedAi.heroClass}, ${result.replacedAi.cp} CP).`
               : '';
-          }
-        } else {
-          return cloud.error === 'not_found'
-            ? 'No clan with that code. Ask an officer for an invite.'
-            : friendlyApiError({
-                error: cloud.error,
-                status: cloud.status,
-                retryAfterSec: cloud.retryAfterSec,
+            joined = true;
+          } else {
+            const lookup = await cloudLookupHall(clean);
+            if (lookup.ok) {
+              const result = admitRealMember(lookup.clan, this.playerClanSnapshot());
+              if (!result.ok) return result.error;
+              this.save.clan = viewClanForHuman(result.clan, humanId);
+              publishClanHall(this.storage, result.clan);
+              swap = result.replacedAi
+                ? ` Replaced AI ${result.replacedAi.name} (${result.replacedAi.heroClass}, ${result.replacedAi.cp} CP).`
+                : '';
+              joined = true;
+            } else if (!lookup.fallback) {
+              return friendlyApiError({
+                error: lookup.error,
+                status: lookup.status,
                 surface: 'clan',
               });
+            }
+            // else: cloud offline + no local hall → try living dens below
+          }
+        } else if (cloud.error !== 'not_found') {
+          return friendlyApiError({
+            error: cloud.error,
+            status: cloud.status,
+            retryAfterSec: cloud.retryAfterSec,
+            surface: 'clan',
+          });
         }
+        // not_found → try living dens below
       } else {
         const hall = lookupClanHall(this.storage, clean);
-        if (!hall) return 'No clan with that code. Ask an officer for an invite.';
-        const result = admitRealMember(hall, this.playerClanSnapshot());
-        if (!result.ok) return result.error;
-        this.save.clan = viewClanForHuman(result.clan, humanId);
-        this.publishHall();
-        swap = result.replacedAi
-          ? ` Replaced AI ${result.replacedAi.name} (${result.replacedAi.heroClass}, ${result.replacedAi.cp} CP).`
-          : '';
+        if (hall) {
+          const result = admitRealMember(hall, this.playerClanSnapshot());
+          if (!result.ok) return result.error;
+          this.save.clan = viewClanForHuman(result.clan, humanId);
+          this.publishHall();
+          swap = result.replacedAi
+            ? ` Replaced AI ${result.replacedAi.name} (${result.replacedAi.heroClass}, ${result.replacedAi.cp} CP).`
+            : '';
+          joined = true;
+        }
+      }
+
+      if (!joined) {
+        const dens = await this.claimLivingAiDensHall(clean);
+        if (dens.kind === 'error') return dens.error;
+        if (dens.kind === 'miss') {
+          return 'No clan with that code. Ask an officer for an invite.';
+        }
+        this.save.clan = viewClanForHuman(dens.clan, humanId);
+        swap = dens.swap;
+        via = ' (living dens)';
       }
     }
 
@@ -3016,6 +3037,61 @@ export class Game {
     this.advanceTutorial('clan');
     this.changed();
     return null;
+  }
+
+  /**
+   * When a join code is missing from local/cloud halls, try materializing a living AI dens.
+   * Registers the dens as a real hall (local + cloud when signed in) and removes it from the AI world.
+   */
+  private async claimLivingAiDensHall(
+    clean: string,
+  ): Promise<
+    | { kind: 'claimed'; clan: ClanData; swap: string }
+    | { kind: 'miss' }
+    | { kind: 'error'; error: string }
+  > {
+    const world = this.ensureLivingAiWorld();
+    const claim = claimLivingAiClanByCode(world, clean, this.playerClanSnapshot());
+    if (!claim.ok) {
+      if (/no living ai dens/i.test(claim.error)) return { kind: 'miss' };
+      return { kind: 'error', error: claim.error };
+    }
+
+    this.save.livingAiWorld = claim.world;
+    let clan = claim.clan;
+
+    if (canUseClanHallCloud(this.storage)) {
+      const created = await cloudCreateHall(this.storage, clan.name, this.playerClanSnapshot(), {
+        clanId: clan.id,
+        code: clan.code,
+      });
+      if (created.ok) {
+        const published = await cloudPublishHall(this.storage, clan);
+        if (published.ok) clan = published.clan;
+        publishClanHall(this.storage, clan);
+      } else if (created.error === 'code_taken') {
+        // Rare collision with a human hall that appeared between join+create — join that instead.
+        const join = await cloudJoinHall(this.storage, clan.code, this.playerClanSnapshot());
+        if (join.ok) {
+          clan = join.clan;
+          publishClanHall(this.storage, clan);
+        } else {
+          publishClanHall(this.storage, clan);
+        }
+      } else if (created.fallback) {
+        publishClanHall(this.storage, clan);
+      } else {
+        // Still materialize locally so dens codes work; cloud can catch up on later publish.
+        publishClanHall(this.storage, clan);
+      }
+    } else {
+      publishClanHall(this.storage, clan);
+    }
+
+    const swap = claim.replacedAi
+      ? ` Replaced AI ${claim.replacedAi.name} (${claim.replacedAi.heroClass}, ${claim.replacedAi.cp} CP).`
+      : '';
+    return { kind: 'claimed', clan, swap };
   }
 
   /** Request join (pending officer/leader approval). Does not admit yet. */

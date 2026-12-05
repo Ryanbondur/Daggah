@@ -13,12 +13,16 @@ import {
   SEASON_DAYS,
   TOKEN_LOSS,
   TOKEN_WIN,
+  admitRealMember,
   buildAiMember,
   clanSeasonScore,
   pickQueueRoster,
   pickStrongestForClass,
+  sanitizeClanCode,
+  type ClanData,
   type ClanLeaderboardEntry,
   type ClanMember,
+  type ClanPlayerSnapshot,
 } from './clan';
 import { teamCpSum } from './clanBrackets';
 import { simulatePvp } from './pvp';
@@ -592,10 +596,10 @@ export function findLivingAiClan(
   opts: { code?: string | null; name?: string | null },
 ): LivingAiClan | null {
   if (!world?.clans?.length) return null;
-  const code = (opts.code ?? '').trim().toUpperCase();
+  const code = sanitizeClanCode(opts.code ?? '') || (opts.code ?? '').trim().toUpperCase();
   const name = (opts.name ?? '').trim().toLowerCase();
   if (code) {
-    const byCode = world.clans.find((c) => c.code.toUpperCase() === code);
+    const byCode = world.clans.find((c) => sanitizeClanCode(c.code) === code || c.code.toUpperCase() === code);
     if (byCode) return byCode;
   }
   if (name) {
@@ -603,6 +607,74 @@ export function findLivingAiClan(
     if (byName) return byName;
   }
   return null;
+}
+
+/** Convert a living dens into a joinable ClanData hall (all members marked AI). */
+export function livingAiClanToHall(clan: LivingAiClan): ClanData {
+  const code = sanitizeClanCode(clan.code) || clan.code.trim().toUpperCase().slice(0, 8);
+  return {
+    id: clan.id,
+    name: clan.name.slice(0, 24) || 'Nameless Clan',
+    code,
+    wins: clan.wins,
+    losses: clan.losses,
+    tokens: clan.tokens,
+    members: clan.members.map((m) => ({
+      ...m,
+      isPlayer: false,
+      isAi: true,
+    })),
+  };
+}
+
+export type ClaimLivingAiResult =
+  | { ok: true; world: LivingAiWorld; clan: ClanData; replacedAi: ClanMember | null }
+  | { ok: false; error: string };
+
+/**
+ * Materialize a living AI dens into a player-joinable hall.
+ *
+ * Replacement rule (via {@link admitRealMember}):
+ * 1. Prefer weakest AI of the joiner's class
+ * 2. Else weakest AI of any class with 2+ seats
+ * 3. Else weakest AI overall (lowest CP → level → id)
+ *
+ * The claimant becomes leader (first human). Dens is removed from the living
+ * world so the board binds only to the new hall (no sticky AI rival duplicate).
+ */
+export function claimLivingAiClanByCode(
+  world: LivingAiWorld,
+  code: string,
+  player: ClanPlayerSnapshot,
+): ClaimLivingAiResult {
+  const clean = sanitizeClanCode(code);
+  if (!clean) return { ok: false, error: 'Enter a clan code.' };
+  const dens = findLivingAiClan(world, { code: clean });
+  if (!dens) return { ok: false, error: 'No living AI dens with that code.' };
+
+  const hall = livingAiClanToHall(dens);
+  const result = admitRealMember(hall, player);
+  if (!result.ok) return { ok: false, error: result.error };
+
+  const humanId = player.humanId;
+  const hasHumanLeader = result.clan.members.some((m) => !m.isAi && m.role === 'leader');
+  const clan: ClanData = hasHumanLeader
+    ? result.clan
+    : {
+        ...result.clan,
+        members: result.clan.members.map((m) => {
+          if (m.id === humanId) return { ...m, role: 'leader' as const, isPlayer: true, isAi: false };
+          if (m.role === 'leader' && m.isAi) return { ...m, role: 'member' as const };
+          return m;
+        }),
+      };
+
+  return {
+    ok: true,
+    world: { ...world, clans: world.clans.filter((c) => c.id !== dens.id) },
+    clan,
+    replacedAi: result.replacedAi,
+  };
 }
 
 /**
