@@ -3222,6 +3222,23 @@ button {
   display: flex;
   flex-direction: column;
   gap: 0.6cqw;
+  min-height: 0;
+  flex: 1 1 auto;
+  /* Dedicated rank scroll so portrait + short landscape can browse 1–100. */
+  max-height: min(58cqh, 420px);
+}
+.lb-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6cqw;
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding-bottom: 0.4cqw;
 }
 .lb-head,
 .lb-row {
@@ -3233,6 +3250,7 @@ button {
   font-size: 2.7cqw;
 }
 .lb-head {
+  flex: 0 0 auto;
   padding: 0.6cqw 1.2cqw;
   color: #6b655a;
   font-weight: 700;
@@ -4838,6 +4856,9 @@ button.lb-row.tap:focus-visible {
   }
   #frame.landscape-phone .pane-inner.scroll {
     padding-bottom: max(22px, 5cqh);
+  }
+  #frame.landscape-phone .lb-list {
+    max-height: min(48cqh, 280px);
   }
   #frame.landscape-phone .pane-inner.pane-shop {
     padding-bottom: max(12px, 2.5cqh);

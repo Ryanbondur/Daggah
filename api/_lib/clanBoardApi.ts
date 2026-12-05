@@ -66,8 +66,8 @@ export async function GET(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const seasonId = parseSeasonId(url);
     const playerCode = parsePlayerCode(url);
-    const limitRaw = Number(url.searchParams.get('limit') ?? '50');
-    const limit = Number.isFinite(limitRaw) ? limitRaw : 50;
+    const limitRaw = Number(url.searchParams.get('limit') ?? '100');
+    const limit = Number.isFinite(limitRaw) ? limitRaw : 100;
 
     const rows = await listClanResults(seasonId, limit);
     const entries = rankClanRows(rows, playerCode);

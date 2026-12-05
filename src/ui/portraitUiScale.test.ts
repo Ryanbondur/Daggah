@@ -28,6 +28,15 @@ describe('portrait / landscape pane UI scale', () => {
     expect(css).toMatch(/\.note\s*\{[^}]*overflow-wrap:\s*anywhere/s);
   });
 
+  it('keeps clan leaderboard ranks in a touch-scrollable list (top 100)', () => {
+    expect(css).toMatch(/\.lb-rows\s*\{[^}]*overflow-y:\s*auto/s);
+    expect(css).toMatch(/\.lb-rows\s*\{[^}]*-webkit-overflow-scrolling:\s*touch/s);
+    expect(css).toMatch(/\.lb-list\s*\{[^}]*max-height:\s*min\(58cqh/s);
+    expect(css).toMatch(
+      /#frame\.landscape-phone\s*\.lb-list\s*\{[^}]*max-height:\s*min\(48cqh/s,
+    );
+  });
+
   it('uses fixed px Skills type in landscape-phone (no frame-cqw inflation)', () => {
     expect(css).toMatch(
       /#frame\.landscape-phone\s*\.tabs\s*\.tb\s*\{[^}]*font-size:\s*11px/s,

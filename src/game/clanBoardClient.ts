@@ -6,7 +6,7 @@
  * play without cloud — not a leftover localStorage board registry.
  */
 import type { ClanLeaderboardEntry } from './clan';
-import { buildClanLeaderboard, clanSeasonScore } from './clan';
+import { buildClanLeaderboard, CLAN_BOARD_TOP_N, clanSeasonScore } from './clan';
 
 export const CLAN_BOARD_PATH = '/api/daggah-clan-board';
 
@@ -114,6 +114,7 @@ export async function fetchLiveClanBoard(
   try {
     const url = new URL(CLAN_BOARD_PATH, typeof location !== 'undefined' ? location.origin : 'http://localhost');
     url.searchParams.set('seasonId', String(seasonId));
+    url.searchParams.set('limit', String(CLAN_BOARD_TOP_N));
     if (playerCode) url.searchParams.set('code', playerCode);
     const res = await fetch(`${url.pathname}${url.search}`, {
       method: 'GET',

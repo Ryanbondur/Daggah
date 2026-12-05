@@ -105,6 +105,47 @@ describe('clan cosmetics (Clanforged crest)', () => {
     expect(view.wins).toBe(top.wins);
   });
 
+  it('lists at most 3 top members by fight CP with real names', async () => {
+    const { CLAN_CREATE_COST } = await import('./clan');
+    const { CLAN_INSPECT_TOP_MEMBERS } = await import('./game');
+    const game = new Game(memoryStorage(), mulberry32(19));
+    game.pickClass('Mage');
+    game.save.crystals = CLAN_CREATE_COST;
+    await game.createClan('Inspect Wolves');
+    expect(game.fillAiClanRoster()).toBeNull();
+    expect(game.save.clan!.members.length).toBeGreaterThan(3);
+
+    const board = game.localLivingClanBoard();
+    const mine = board.find((e) => e.isPlayer)!;
+    const playerView = game.inspectClanFromBoard(mine);
+    expect(playerView.topMembers.length).toBe(CLAN_INSPECT_TOP_MEMBERS);
+    expect(playerView.topMembers.every((m) => m.name.trim().length > 0)).toBe(true);
+    const cps = playerView.topMembers.map((m) => m.cp);
+    expect(cps).toEqual([...cps].sort((a, b) => b - a));
+
+    const ai = board.find((e) => !e.isPlayer)!;
+    const aiView = game.inspectClanFromBoard(ai);
+    expect(aiView.source).toBe('living-ai');
+    expect(aiView.topMembers.length).toBe(CLAN_INSPECT_TOP_MEMBERS);
+    expect(aiView.topMembers[0]!.name.trim().length).toBeGreaterThan(0);
+
+    // Live standings without a matching living code: no invented roster / no placeholder payload.
+    const liveOnly = game.inspectClanFromBoard(
+      {
+        rank: 9,
+        name: 'Unknown Hall',
+        score: 10,
+        wins: 1,
+        members: 2,
+        isPlayer: false,
+        code: 'ZZZZ99',
+      },
+      { live: true },
+    );
+    expect(liveOnly.topMembers).toEqual([]);
+    expect(liveOnly.source).toBe('live');
+  });
+
   it('persists Clanforged cosmetics across season reset', () => {
     const game = new Game(memoryStorage(), mulberry32(7));
     game.pickClass('Rogue');
