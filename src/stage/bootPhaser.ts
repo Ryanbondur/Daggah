@@ -8,6 +8,7 @@ let pending: Promise<PhaserHandle> | null = null;
 /**
  * Lazily load Phaser + StageScene and mount the canvas once.
  * Safe to call repeatedly; concurrent callers share one promise.
+ * Callers: cold-start Camp (main), Camp/Adventure tab switches, Battle/PvP flows.
  */
 export function ensurePhaser(game: Game, parent: HTMLElement): Promise<PhaserHandle> {
   if (pending) return pending;

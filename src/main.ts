@@ -48,6 +48,9 @@ async function boot(): Promise<void> {
     }
   });
 
+  // Prefetch the lazy Phaser chunk while fonts warm so Camp cold-start paints sooner.
+  void Promise.all([import('phaser'), import('./stage/StageScene')]).catch(() => undefined);
+
   await Promise.all([
     document.fonts.load('900 20px "Playfair Display"'),
     document.fonts.load('400 20px "Lilita One"'),
@@ -64,6 +67,10 @@ async function boot(): Promise<void> {
   };
 
   ({ phaserParent } = mountUI(game, root, { ensureStage }));
+
+  // Camp is the cold-start home screen — mount the stage so backdrop/fire/tent/hero
+  // paint without requiring a Battle round-trip first (keeps Phaser lazy-chunked).
+  void ensureStage();
 
   (window as unknown as { __daggah: unknown }).__daggah = { game, phaser: null };
 
