@@ -37,7 +37,7 @@ export interface UIContext {
   /** Kick a background refresh of the season board (no-op if already loading). */
   refreshClanBoard(force?: boolean): void;
   setTab(tab: Tab): void;
-  /** Ensure Phaser + stage canvas are loaded (lazy; no-op once ready). */
+  /** Ensure Phaser + stage canvas are loaded (lazy; warmed on Camp cold start). */
   ensureStage(): Promise<void>;
   /** Jump to Camp → Daily Shop (from Town or CTAs). */
   openDailyShop(): void;

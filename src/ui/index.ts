@@ -228,8 +228,8 @@ export function mountUI(
       ctx.tab = tab;
       if (tab !== 'skill') ctx.skillBarFocus = null;
       if (tab === 'skill') game.markSkillsSeen();
-      // Adventure often leads to dungeon/stage combat — warm Phaser early.
-      if (tab === 'adventure') void opts.ensureStage();
+      // Camp is the home stage; Adventure often leads to combat — warm Phaser for both.
+      if (tab === 'camp' || tab === 'adventure') void opts.ensureStage();
       // Battle / Adventure loop lands on gear; Shop stays sticky until left intentionally.
       if (tab !== 'camp') ctx.campPane = 'gear';
       if (
