@@ -42,6 +42,7 @@ import {
   showPvpResult,
   showResult,
   showSeasonBoard,
+  showQuestHub,
   showSetProgress,
   showSettings,
   showTutorialCoach,
@@ -102,6 +103,11 @@ export function mountUI(
       <img src="${navIcon('crystal')}" alt="" draggable="false" />
       <b id="crystal-val">0</b>
     </div>
+    <button type="button" class="quest-fab" id="quest-fab" data-action="quest-hub" aria-label="Quest Hub" title="Quest Hub">
+      <span class="quest-fab-glyph" aria-hidden="true">${ICON.quest}</span>
+      <span class="quest-fab-shine" aria-hidden="true"></span>
+      <span class="quest-fab-bang" id="quest-fab-bang" hidden>!</span>
+    </button>
     <section id="pane"></section>
     <nav id="nav">
       <button class="nav-btn" data-tab="camp"><img src="${navIcon('camp')}" alt="" />Camp</button>
@@ -289,6 +295,7 @@ export function mountUI(
       ctx.setTab('clan');
     },
     showSeasonBoard: () => showSeasonBoard(ctx),
+    showQuestHub: (tab) => showQuestHub(ctx, tab),
     showClanInspect: (entry) => showClanInspect(ctx, entry),
     showClanArmorer: () => showClanArmorer(ctx),
     showBlacksmith: () => showBlacksmith(ctx),
@@ -451,6 +458,14 @@ export function mountUI(
     speedBtn.setAttribute('aria-disabled', game.clanFightSpeedLocked ? 'true' : 'false');
     setText('#crystal-val', fmt(game.save.crystals));
     $('#new-badge').hidden = !game.newSkillsAvailable;
+    const questFab = $('#quest-fab');
+    const hideQuestFab = inBattle || ctx.modalOpen;
+    questFab.hidden = hideQuestFab;
+    questFab.setAttribute('aria-hidden', hideQuestFab ? 'true' : 'false');
+    const questPing = game.questReady() || game.dailyReady();
+    const bang = $('#quest-fab-bang');
+    bang.hidden = !questPing;
+    questFab.classList.toggle('ready', questPing);
 
     const btn = $('#battle-btn');
     btn.classList.toggle('fighting', inBattle);
@@ -645,14 +660,14 @@ export function mountUI(
       case 'settings':
         showSettings(ctx);
         break;
+      case 'quest-hub':
+        showQuestHub(ctx);
+        break;
       case 'quest':
-        if (!game.claimQuest()) game.toast(`${game.quest?.text ?? ''} (${game.questProgress()}/${game.quest?.goal ?? 0})`, 'info');
+        showQuestHub(ctx, 'season');
         break;
       case 'daily-quest':
-        if (!game.claimDaily()) {
-          const dq = game.dailyQuest;
-          game.toast(`${dq.text} (${game.dailyProgress()}/${dq.goal})`, 'info');
-        }
+        showQuestHub(ctx, 'daily');
         break;
       case 'tutorial':
         showTutorialCoach(ctx);

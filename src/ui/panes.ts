@@ -1,6 +1,5 @@
 import { ACTS, getAct, stageRecLevel } from '../data/acts';
 import { RARITIES, SETS, SLOTS } from '../data/gear';
-import { QUESTS } from '../data/quests';
 import {
   BAR_SIZE,
   CLASS_PLAYSTYLES,
@@ -104,25 +103,6 @@ function renderCampGear(ctx: UIContext): string {
       locked: !!it && it.gearLevel > g.save.level,
     });
   }).join('');
-  const q = g.quest;
-  const prog = g.questProgress();
-  const ready = g.questReady();
-  const reward = q?.reward.crystals ?? q?.reward.dust ?? q?.reward.keys ?? 0;
-  const dq = g.dailyQuest;
-  const dprog = g.dailyProgress();
-  const dready = g.dailyReady();
-  const dreward = dq.reward.crystals ?? dq.reward.dust ?? dq.reward.keys ?? 0;
-  const quest = q
-    ? `<button class="quest ${ready ? 'ready' : ''}" data-action="quest">
-        <span class="qi"><img src="${navIcon('crystal')}" alt="" /><b>${fmt(reward)}</b></span>
-        <span class="qt">${escapeHtml(q.text)}<em>(${prog}/${q.goal})</em></span>
-        ${ready ? '<span class="bang">!</span>' : ''}
-      </button>`
-    : `<button class="quest ${dready ? 'ready' : ''}" data-action="daily-quest">
-        <span class="qi"><img src="${navIcon('crystal')}" alt="" /><b>${fmt(dreward)}</b></span>
-        <span class="qt">${escapeHtml(dq.text)}<em>(${dprog}/${dq.goal})</em></span>
-        ${dready ? '<span class="bang">!</span>' : g.save.daily.claimed ? '<span class="bang" style="opacity:.4">✓</span>' : ''}
-      </button>`;
   const bagBadge = g.save.bag.length ? `<span class="badge">${g.save.bag.length}</span>` : '';
   const tut = g.tutorialIsActive
     ? `<button class="chip tut-chip" data-action="tutorial">Tutorial</button>`
@@ -133,12 +113,10 @@ function renderCampGear(ctx: UIContext): string {
   const arsenal = g.simplifiedMenus
     ? `<button class="round-btn" data-action="gear-hub" aria-label="Arsenal — loadouts, craft, sets">${ICON.loadouts}</button>`
     : `<button class="round-btn" data-action="gear-loadouts" aria-label="Gear loadouts">${ICON.loadouts}</button>`;
-  /* Direct pane-inner children (no .camp-gear wrapper / shop CTA) so .gear-grid
-     flex:1 fills the parchment like the pre-Daily-Shop layout. */
+  /* Quests live on the persistent side Quest Hub button (not mixed into Gear). */
   return `<div class="gear-grid">${slots}</div>
     <div class="bottom-row">
-      ${quest}
-      <div class="round-btns">
+      <div class="round-btns gear-utils">
         ${tut}
         ${arsenal}
         ${lastFight}
@@ -819,13 +797,6 @@ function renderClanTownPane(ctx: UIContext): string {
   const remain = fmtSeasonRemain(g.seasonRemainingMs);
   const tokens = g.save.clanTokens;
   const simplified = g.simplifiedMenus;
-  const quests = QUESTS.map((q, i) => {
-    const state = i < g.save.questIndex ? 'on' : i === g.save.questIndex ? '' : 'off';
-    return `<div class="row ${state}"><span>${i < g.save.questIndex ? '[x] ' : '[ ] '}${escapeHtml(q.text)}</span></div>`;
-  }).join('');
-  const dq = g.dailyQuest;
-  const dprog = g.dailyProgress();
-  const dailyRow = `<div class="row ${g.save.daily.claimed ? 'on' : g.dailyReady() ? '' : 'off'}"><span>${g.save.daily.claimed ? '[x] ' : '[ ] '}${escapeHtml(dq.text)} (${dprog}/${dq.goal})</span></div>`;
 
   const shopLeft = DAILY_SHOP_SIZE - g.save.shop.purchased.length;
   const gearCards = simplified
@@ -881,11 +852,13 @@ function renderClanTownPane(ctx: UIContext): string {
         <span>Trade Clan Tokens for Clanforged gear.</span>
         <span class="live">${fmt(tokens)} tokens</span>
       </button>
+      <button type="button" class="town-card clickable" data-action="quest-hub">
+        <img src="${asset('ui/quest-hub.webp')}" alt="" />
+        <b>Quest Hub</b>
+        <span>Daily goals, campaign quests, and season milestones.</span>
+        <span class="live">Day ${day}/30 · open from any menu</span>
+      </button>
     </div>
-    <h3 class="pane-h">Daily</h3>
-    <div class="sheet-lite">${dailyRow}</div>
-    <h3 class="pane-h">Campaign quests</h3>
-    <div class="sheet-lite">${quests}</div>
     <button type="button" class="chip" data-action="settings" style="align-self:flex-start">Settings</button>
     <div class="tagline">Class locked this season: ${g.save.heroClass}. Reset season to re-pick.</div>
   </div>`;

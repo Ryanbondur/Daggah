@@ -55,6 +55,7 @@ export interface UIContext {
   showClassPick(): void;
   showClanHall(): void;
   showSeasonBoard(): void;
+  showQuestHub(tab?: 'daily' | 'season'): void;
   showClanInspect(entry: ClanLeaderboardEntry): void;
   showClanArmorer(): void;
   showBlacksmith(): void;

@@ -191,6 +191,8 @@ export interface SaveData {
     clan: number;
     fullLoadout: number;
     claimed: boolean;
+    /** Paid daily quest rerolls spent today (caps at DAILY_REROLL_LIMIT). */
+    rerolls: number;
   };
   /** Town/Camp daily merchant slate (seed + purchased indices). */
   shop: DailyShopSave;
@@ -285,6 +287,7 @@ export function defaultSave(now = Date.now()): SaveData {
       clan: 0,
       fullLoadout: 0,
       claimed: false,
+      rerolls: 0,
     },
     shop: defaultDailyShop(now),
     savedAt: now,
@@ -603,6 +606,7 @@ function migrateClanFields(parsed: Partial<SaveData>, fresh: SaveData, now: numb
             clan: Number(parsed.daily.clan) || 0,
             fullLoadout: Number(parsed.daily.fullLoadout) || 0,
             claimed: !!parsed.daily.claimed,
+            rerolls: Math.max(0, Math.floor(Number(parsed.daily.rerolls) || 0)),
           }
         : { ...fresh.daily, dayKey: day },
     shop: normalizeDailyShop(parsed.shop, fresh.shop),

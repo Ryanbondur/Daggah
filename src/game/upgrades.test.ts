@@ -140,6 +140,27 @@ describe('mid-act + daily quests', () => {
     expect(game.save.crystals).toBeGreaterThan(before);
     expect(game.save.daily.claimed).toBe(true);
   });
+
+  it('rerolls daily quest for crystals with a daily limit', () => {
+    const game = new Game(memoryStorage(), mulberry32(4));
+    game.pickClass('Ranger');
+    game.save.crystals = 200;
+    game.save.daily.questId = 'daily-stage-3';
+    game.save.daily.claimed = false;
+    game.save.daily.rerolls = 0;
+    const first = game.dailyQuest.id;
+    expect(game.rerollDaily()).toBeNull();
+    expect(game.dailyQuest.id).not.toBe(first);
+    expect(game.save.daily.rerolls).toBe(1);
+    expect(game.save.crystals).toBe(150);
+    expect(game.rerollDaily()).toBeNull();
+    expect(game.save.daily.rerolls).toBe(2);
+    expect(game.rerollDaily()).toMatch(/limit/i);
+    game.save.daily.claimed = true;
+    game.save.daily.rerolls = 0;
+    game.save.crystals = 200;
+    expect(game.rerollDaily()).toMatch(/claimed/i);
+  });
 });
 
 describe('season milestones', () => {
