@@ -77,6 +77,12 @@ import { CLASS_ARMOR_TYPE } from '../data/armor';
 import { CLASS_WEAPON_TYPE } from '../data/weapons';
 import { escapeHtml } from './escape';
 import { copyTextToClipboard } from './clipboard';
+import {
+  DAILY_REROLL_CRYSTAL_COST,
+  DAILY_REROLL_LIMIT,
+  QUESTS,
+  type QuestDef,
+} from '../data/quests';
 import { SEASON_MILESTONES } from '../data/season';
 import { TUTORIAL_STEPS } from '../data/tutorial';
 import { WHATS_NEW } from '../data/whatsNew';
@@ -2076,6 +2082,195 @@ export function showClanHall(ctx: UIContext): void {
         ctx.closeModal();
         showClanHall(ctx);
       });
+    }
+  });
+}
+
+function formatQuestRewardBits(reward: {
+  crystals?: number;
+  dust?: number;
+  keys?: number;
+  seasonMarks?: number;
+}): string {
+  const bits: string[] = [];
+  if (reward.crystals)
+    bits.push(
+      `<span class="qh-reward"><img src="${navIcon('crystal')}" alt="" /><b>${fmt(reward.crystals)}</b></span>`,
+    );
+  if (reward.keys)
+    bits.push(
+      `<span class="qh-reward"><img src="${navIcon('key')}" alt="" /><b>${fmt(reward.keys)}</b></span>`,
+    );
+  if (reward.dust) bits.push(`<span class="qh-reward dust"><i class="dust"></i><b>${fmt(reward.dust)}</b></span>`);
+  if (reward.seasonMarks)
+    bits.push(`<span class="qh-reward marks"><b>${fmt(reward.seasonMarks)}</b><small>marks</small></span>`);
+  return bits.join('') || '<span class="qh-reward"><b>—</b></span>';
+}
+
+function questClaimLabel(opts: { claimed: boolean; ready: boolean }): string {
+  if (opts.claimed) return 'Claimed';
+  if (opts.ready) return 'Claim';
+  return 'In progress';
+}
+
+/** Daily + Season quest hub (persistent side icon). */
+export function showQuestHub(ctx: UIContext, tab: 'daily' | 'season' = 'daily'): void {
+  const g = ctx.game;
+  g.refreshDaily();
+  g.noteSeasonLogin();
+
+  const dq = g.dailyQuest;
+  const dprog = g.dailyProgress();
+  const dready = g.dailyReady();
+  const dclaimed = g.save.daily.claimed;
+  const rerollsLeft = g.dailyRerollsLeft();
+  const rerollCost = g.dailyRerollCost();
+  const canReroll = !dclaimed && rerollsLeft > 0;
+  const campaign = g.quest;
+  const cprog = g.questProgress();
+  const cready = g.questReady();
+  const input = g.seasonProgressInput();
+  const day = g.seasonDay;
+  const remainMs = g.seasonRemainingMs;
+  const remainD = Math.floor(remainMs / 86_400_000);
+  const remainH = Math.floor((remainMs % 86_400_000) / 3_600_000);
+
+  const dailyCard = (() => {
+    const state = dclaimed ? 'on' : dready ? 'ready' : '';
+    return `<article class="qh-card ${state}">
+      <header><span class="qh-kicker">Today</span><span class="qh-prog">${dprog}/${dq.goal}</span></header>
+      <p class="qh-text">${escapeHtml(dq.text)}</p>
+      <div class="qh-rewards">${formatQuestRewardBits(dq.reward)}</div>
+      <div class="qh-actions">
+        <button type="button" class="btn ${dready ? 'gold' : 'stone'}" data-action="claim-daily" ${dready ? '' : 'disabled'}>
+          ${questClaimLabel({ claimed: dclaimed, ready: dready })}
+        </button>
+        <button type="button" class="btn stone qh-reroll" data-action="reroll-daily" ${canReroll ? '' : 'disabled'}
+          title="Reroll costs ${rerollCost} crystals (${DAILY_REROLL_LIMIT}/day)">
+          Reroll · ${rerollCost}<img class="inline-ico" src="${navIcon('crystal')}" alt="" />
+          <small>${rerollsLeft}/${DAILY_REROLL_LIMIT}</small>
+        </button>
+      </div>
+    </article>`;
+  })();
+
+  const campaignCard = campaign
+    ? (() => {
+        const state = cready ? 'ready' : '';
+        return `<article class="qh-card ${state}">
+          <header><span class="qh-kicker">Campaign</span><span class="qh-prog">${cprog}/${campaign.goal}</span></header>
+          <p class="qh-text">${escapeHtml(campaign.text)}</p>
+          <div class="qh-rewards">${formatQuestRewardBits(campaign.reward)}</div>
+          <div class="qh-actions">
+            <button type="button" class="btn ${cready ? 'gold' : 'stone'}" data-action="claim-quest" ${cready ? '' : 'disabled'}>
+              ${questClaimLabel({ claimed: false, ready: cready })}
+            </button>
+          </div>
+        </article>`;
+      })()
+    : `<article class="qh-card on"><p class="qh-text">Campaign chain complete for this season.</p></article>`;
+
+  const chainRows = QUESTS.map((q: QuestDef, i) => {
+    const done = i < g.save.questIndex;
+    const current = i === g.save.questIndex;
+    const state = done ? 'on' : current ? '' : 'off';
+    return `<div class="row ${state}"><span>${done ? '[x] ' : current ? '[>] ' : '[ ] '}${escapeHtml(q.text)}</span></div>`;
+  }).join('');
+
+  const miles = SEASON_MILESTONES.map((m) => {
+    const prog = m.progress(input);
+    const claimed = g.save.seasonClaimed.includes(m.id);
+    const ready = !claimed && prog >= m.goal;
+    const state = claimed ? 'on' : ready ? 'ready' : 'off';
+    return `<button type="button" class="milestone ${state}" data-action="claim-mile" data-id="${m.id}" ${ready ? '' : 'disabled'}>
+      <span>${escapeHtml(m.text)} <em>(${Math.min(prog, m.goal)}/${m.goal})</em>
+        <span class="qh-rewards inline">${formatQuestRewardBits(m.reward)}</span>
+      </span>
+      <b>${claimed ? 'Claimed' : ready ? 'Claim' : `Day ~${m.dayHint}`}</b>
+    </button>`;
+  }).join('');
+
+  const dailyPane = `<div class="qh-pane" data-pane="daily" ${tab === 'daily' ? '' : 'hidden'}>
+    ${dailyCard}
+    <p class="tagline">Reroll swaps to the next daily in the pool for ${DAILY_REROLL_CRYSTAL_COST} crystals (${DAILY_REROLL_LIMIT}/day). Progress on other counters is kept.</p>
+  </div>`;
+
+  const seasonPane = `<div class="qh-pane" data-pane="season" ${tab === 'season' ? '' : 'hidden'}>
+    <div class="qh-season-meta">
+      <b>Season ${g.save.season.seasonId}</b>
+      <span>Day ${day}/30 · ${remainD}d ${remainH}h left</span>
+    </div>
+    ${campaignCard}
+    <h3>Season milestones</h3>
+    <div class="milestone-list">${miles}</div>
+    <h3>Campaign chain</h3>
+    <div class="sheet-lite qh-chain">${chainRows}</div>
+  </div>`;
+
+  const el = ctx.openModal(
+    `<div class="sheet quest-hub">
+      <h2>Quest Hub</h2>
+      <div class="qh-tabs" role="tablist">
+        <button type="button" class="qh-tab ${tab === 'daily' ? 'on' : ''}" data-action="qh-tab" data-tab="daily" role="tab" aria-selected="${tab === 'daily'}">Daily</button>
+        <button type="button" class="qh-tab ${tab === 'season' ? 'on' : ''}" data-action="qh-tab" data-tab="season" role="tab" aria-selected="${tab === 'season'}">Season</button>
+      </div>
+      <div class="body qh-body">
+        ${dailyPane}
+        ${seasonPane}
+      </div>
+      <div class="btns"><button type="button" class="btn gold" data-action="close">Close</button></div>
+    </div>`,
+    { className: 'quest-hub-dim', onDismiss: () => ctx.closeModal() },
+  );
+
+  el.addEventListener('click', (ev) => {
+    const t = (ev.target as HTMLElement).closest('[data-action]') as HTMLElement | null;
+    if (!t) return;
+    const act = t.dataset.action;
+    if (act === 'close') {
+      ctx.closeModal();
+      return;
+    }
+    if (act === 'qh-tab') {
+      const next = t.dataset.tab === 'season' ? 'season' : 'daily';
+      el.querySelectorAll('.qh-tab').forEach((btn) => {
+        const on = (btn as HTMLElement).dataset.tab === next;
+        btn.classList.toggle('on', on);
+        btn.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+      el.querySelectorAll('.qh-pane').forEach((pane) => {
+        const show = (pane as HTMLElement).dataset.pane === next;
+        (pane as HTMLElement).hidden = !show;
+      });
+      return;
+    }
+    if (act === 'claim-daily') {
+      if (!g.claimDaily()) {
+        g.toast(`${dq.text} (${dprog}/${dq.goal})`, 'info');
+        return;
+      }
+      // openModal replaces the existing dim — avoid closeModal (that resumes + re-renders).
+      showQuestHub(ctx, 'daily');
+      return;
+    }
+    if (act === 'reroll-daily') {
+      const err = g.rerollDaily();
+      if (err) g.toast(err, 'bad');
+      else showQuestHub(ctx, 'daily');
+      return;
+    }
+    if (act === 'claim-quest') {
+      if (!g.claimQuest()) {
+        g.toast(`${campaign?.text ?? ''} (${cprog}/${campaign?.goal ?? 0})`, 'info');
+        return;
+      }
+      showQuestHub(ctx, 'season');
+      return;
+    }
+    if (act === 'claim-mile') {
+      const err = g.claimSeasonMilestone(t.dataset.id!);
+      if (err) g.toast(err, 'info');
+      else showQuestHub(ctx, 'season');
     }
   });
 }

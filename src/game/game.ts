@@ -63,7 +63,15 @@ import {
   starterGear,
   unequipWrongClassGear,
 } from '../data/gear';
-import { QUESTS, dailyCounterKey, dailyQuestForDay } from '../data/quests';
+import {
+  DAILY_REROLL_CRYSTAL_COST,
+  DAILY_REROLL_LIMIT,
+  QUESTS,
+  dailyCounterKey,
+  dailyQuestById,
+  dailyQuestForDay,
+  nextDailyQuest,
+} from '../data/quests';
 import type { QuestDef } from '../data/quests';
 import { SEASON_MILESTONES } from '../data/season';
 import {
@@ -2279,6 +2287,7 @@ export class Game {
       clan: 0,
       fullLoadout: this.save.loadout.length >= BAR_SIZE ? 1 : 0,
       claimed: false,
+      rerolls: 0,
     };
   }
 
@@ -2538,6 +2547,8 @@ export class Game {
 
   get dailyQuest(): QuestDef {
     this.refreshDaily();
+    const byId = dailyQuestById(this.save.daily.questId);
+    if (byId) return byId;
     return dailyQuestForDay(Math.max(0, this.seasonDay - 1));
   }
 
@@ -2551,6 +2562,35 @@ export class Game {
 
   dailyReady(): boolean {
     return !this.save.daily.claimed && this.dailyProgress() >= this.dailyQuest.goal;
+  }
+
+  /** Remaining paid daily rerolls today. */
+  dailyRerollsLeft(): number {
+    this.refreshDaily();
+    return Math.max(0, DAILY_REROLL_LIMIT - (this.save.daily.rerolls || 0));
+  }
+
+  dailyRerollCost(): number {
+    return DAILY_REROLL_CRYSTAL_COST;
+  }
+
+  /**
+   * Swap today's daily for the next pool entry. Cost: DAILY_REROLL_CRYSTAL_COST crystals,
+   * up to DAILY_REROLL_LIMIT times per calendar day. Blocked after claim.
+   */
+  rerollDaily(): string | null {
+    this.refreshDaily();
+    if (this.save.daily.claimed) return 'Daily already claimed.';
+    if (this.dailyRerollsLeft() <= 0) return `Reroll limit (${DAILY_REROLL_LIMIT}/day) reached.`;
+    const cost = this.dailyRerollCost();
+    if (this.save.crystals < cost) return `Need ${cost} crystals to reroll.`;
+    const next = nextDailyQuest(this.save.daily.questId);
+    this.save.crystals -= cost;
+    this.save.daily.questId = next.id;
+    this.save.daily.rerolls = (this.save.daily.rerolls || 0) + 1;
+    this.toast(`Daily rerolled (−${cost} crystals)`, 'info');
+    this.changed();
+    return null;
   }
 
   claimDaily(): boolean {

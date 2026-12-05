@@ -182,8 +182,24 @@ export const DAILY_QUESTS: QuestDef[] = [
 
 export type DailyCounterKey = 'stages' | 'dungeons' | 'salvage' | 'clan' | 'fullLoadout';
 
+/** Crystal cost per paid daily reroll (keeps sinks near half a typical daily payout). */
+export const DAILY_REROLL_CRYSTAL_COST = 50;
+/** Max daily quest rerolls per calendar day (first + second both cost crystals). */
+export const DAILY_REROLL_LIMIT = 2;
+
 export function dailyQuestForDay(dayIndex: number): QuestDef {
   return DAILY_QUESTS[((dayIndex % DAILY_QUESTS.length) + DAILY_QUESTS.length) % DAILY_QUESTS.length];
+}
+
+export function dailyQuestById(id: string): QuestDef | undefined {
+  return DAILY_QUESTS.find((q) => q.id === id);
+}
+
+/** Next daily in the pool after `currentId` (wraps). Used by paid rerolls. */
+export function nextDailyQuest(currentId: string): QuestDef {
+  const i = DAILY_QUESTS.findIndex((q) => q.id === currentId);
+  const from = i >= 0 ? i : 0;
+  return DAILY_QUESTS[(from + 1) % DAILY_QUESTS.length]!;
 }
 
 export function dailyCounterKey(questId: string): DailyCounterKey {
