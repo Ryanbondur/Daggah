@@ -840,7 +840,7 @@ button {
   position: relative;
   display: grid;
   grid-template-columns: repeat(12, 1fr);
-  grid-template-rows: repeat(4, 1fr);
+  grid-template-rows: repeat(4, minmax(0, 1fr));
   /* Single Boots slot (DG-68 / DG-75) + Cape (DG-97): footwear beside Cape;
      top row keeps jewelry. */
   grid-template-areas:
@@ -848,9 +848,13 @@ button {
     'weapon weapon chest chest helmet helmet shoulders shoulders amulet amulet medal ring'
     'weapon weapon chest chest gloves gloves bracers bracers boots boots cape cape'
     'weapon weapon belt belt gloves gloves bracers bracers boots boots cape cape';
-  gap: 0.7cqw;
+  gap: 0.55cqw;
   flex: 1 1 auto;
   min-height: 0;
+}
+/* Gear footer is a short baseline — give the doll the leftover parchment. */
+.pane-inner:has(.gear-grid) {
+  gap: 0.9cqw;
 }
 .slot.empty-slot {
   /* Empty gear cells (esp. Boots after legs collapse) must stay readable on parchment. */
@@ -1028,107 +1032,125 @@ button {
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  gap: max(8px, 1.6cqw);
-  min-height: max(44px, 11cqw);
+  gap: 8px;
+  min-height: 0;
   height: auto;
   flex: none;
   /* Combat readout + Camp utilities clear of the centered battle orb overhang */
-  padding-inline: max(4px, 1cqw) max(8px, 2cqw);
-  margin-bottom: max(2px, 0.4cqw);
+  padding-inline: 2px 0;
+  margin-bottom: 0;
   position: relative;
   z-index: 4;
 }
-/* Compact CP + ATK/DEF/HP/EN — parchment ink, left of round utility buttons */
+/* Compact CP + ATK/DEF/HP/EN — ink on parchment, height hugs the two lines */
 .gear-combat-readout {
   flex: 1 1 auto;
+  align-self: center;
   min-width: 0;
-  max-width: calc(100% - max(148px, 36cqw));
-  align-self: stretch;
+  width: auto;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 0.45cqw;
-  padding: 0.6cqw 1.6cqw 0.7cqw 1.2cqw;
+  gap: 1px;
+  padding: 4px 10px 5px;
   color: var(--ink);
-  background: linear-gradient(100deg, rgba(55, 46, 32, 0.22), rgba(55, 46, 32, 0.08) 70%, transparent);
-  border: 0.28cqw solid rgba(55, 46, 32, 0.28);
-  border-right-color: transparent;
-  clip-path: polygon(0 8%, 4% 0, 92% 3%, 100% 12%, 98% 88%, 90% 100%, 6% 97%, 0 88%);
+  background: rgba(40, 34, 24, 0.08);
+  border: 1px solid rgba(60, 54, 44, 0.32);
+  border-radius: 2px;
+  box-shadow: inset 0 1px 0 rgba(255, 248, 230, 0.4);
   pointer-events: none;
 }
 .gear-combat-readout .gcr-power {
   display: flex;
   align-items: baseline;
-  gap: 1cqw;
+  gap: 6px;
   line-height: 1;
 }
 .gear-combat-readout .gcr-power .gcr-k {
   font-family: var(--font-title);
   font-weight: 800;
-  font-size: clamp(10px, 2.6cqw, 13px);
+  font-size: clamp(11px, 2.5cqw, 13px);
   letter-spacing: 0.04em;
   color: #4a3c2c;
 }
 .gear-combat-readout .gcr-power .gcr-v {
   font-family: var(--font-num);
   font-weight: 400;
-  font-size: clamp(16px, 4.4cqw, 22px);
+  font-size: clamp(16px, 4.2cqw, 20px);
   color: #2a2218;
   letter-spacing: 0.01em;
 }
 .gear-combat-readout .gcr-stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.3cqw 1cqw;
+  gap: 0 8px;
   min-width: 0;
 }
 .gear-combat-readout .gcr-stat {
   display: flex;
   flex-direction: column;
-  gap: 0.1cqw;
+  gap: 0;
   min-width: 0;
   line-height: 1.05;
 }
 .gear-combat-readout .gcr-stat .gcr-k {
   font-family: var(--font-title);
   font-weight: 700;
-  font-size: clamp(8px, 2cqw, 10px);
-  letter-spacing: 0.05em;
+  font-size: clamp(9px, 2cqw, 11px);
+  letter-spacing: 0.04em;
   color: #5a4c3a;
-  opacity: 0.92;
 }
 .gear-combat-readout .gcr-stat .gcr-v {
   font-family: var(--font-num);
   font-weight: 400;
-  font-size: clamp(11px, 2.9cqw, 14px);
+  font-size: clamp(12px, 2.8cqw, 14px);
   color: #2e261c;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* Tutorial sits on the button cluster; buttons pack with no empty cells. */
+.gear-actions {
+  --gear-btn: max(44px, 9.2cqw);
+  --gear-gap: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-end;
+  gap: 6px;
+  flex: none;
+  margin-left: auto;
+  width: max-content;
+}
+.gear-actions .tut-chip {
+  width: 100%;
+  margin: 0;
+  text-align: center;
+  line-height: 1.15;
+  padding: 4px 8px !important;
+  font-size: clamp(11px, 2.4cqw, 13px) !important;
+}
 .round-btns {
-  /* 3-across grid so Arsenal / Last fight / Bag / Hero / Settings share weight */
-  display: grid;
-  grid-template-columns: repeat(3, max(44px, 10cqw));
-  gap: max(8px, 2cqw);
-  justify-content: end;
-  justify-items: center;
-  align-items: center;
+  display: flex;
   flex: none;
 }
-.round-btns.gear-utils {
-  margin-left: auto;
-  flex-shrink: 0;
+.gear-actions .round-btns {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-content: center;
+  align-items: center;
+  gap: var(--gear-gap);
+  width: calc(2 * var(--gear-btn) + var(--gear-gap));
+  margin: 0;
 }
-.round-btns .tut-chip {
-  grid-column: 1 / -1;
-  width: 100%;
-  text-align: center;
+.gear-actions[data-cols='3'] .round-btns {
+  width: calc(3 * var(--gear-btn) + 2 * var(--gear-gap));
 }
 .round-btn {
   position: relative;
-  width: max(44px, 10cqw);
-  height: max(44px, 10cqw);
+  width: var(--gear-btn, max(44px, 10cqw));
+  height: var(--gear-btn, max(44px, 10cqw));
   flex: none;
   border-radius: 50%;
   background: radial-gradient(circle at 40% 30%, #4a4552, #232029);
@@ -5193,31 +5215,34 @@ button.lb-row.tap:focus-visible {
     font-size: max(12px, min(2.6cqw, 14px));
     padding: max(7px, 1cqh) 0.4cqw;
   }
+  #frame.landscape-phone .gear-actions {
+    --gear-btn: max(40px, min(8.5cqw, 46px));
+    --gear-gap: 6px;
+  }
   #frame.landscape-phone .round-btn {
-    width: max(40px, min(8.5cqw, 46px));
-    height: max(40px, min(8.5cqw, 46px));
+    width: var(--gear-btn, max(40px, min(8.5cqw, 46px)));
+    height: var(--gear-btn, max(40px, min(8.5cqw, 46px)));
   }
   #frame.landscape-phone .gear-grid {
-    gap: 0.55cqw;
-    min-height: max(110px, 32cqh);
+    gap: 0.4cqw;
+    min-height: max(120px, 36cqh);
     flex: 1 1 auto;
   }
   #frame.landscape-phone .gear-combat-readout {
-    max-width: calc(100% - max(132px, 30cqw));
-    padding: 0.4cqh 1.2cqw 0.5cqh 0.9cqw;
-    gap: 0.25cqh;
+    padding: 3px 8px 4px;
+    gap: 0;
   }
   #frame.landscape-phone .gear-combat-readout .gcr-power .gcr-k {
-    font-size: max(9px, min(2.2cqw, 12px));
+    font-size: max(10px, min(2.2cqw, 12px));
   }
   #frame.landscape-phone .gear-combat-readout .gcr-power .gcr-v {
-    font-size: max(14px, min(3.6cqw, 18px));
+    font-size: max(14px, min(3.4cqw, 18px));
   }
   #frame.landscape-phone .gear-combat-readout .gcr-stat .gcr-k {
     font-size: max(8px, min(1.7cqw, 10px));
   }
   #frame.landscape-phone .gear-combat-readout .gcr-stat .gcr-v {
-    font-size: max(10px, min(2.4cqw, 13px));
+    font-size: max(11px, min(2.4cqw, 13px));
   }
   #frame.landscape-phone .slot .lv {
     font-size: max(9px, min(1.8cqw, 11px));
