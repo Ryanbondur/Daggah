@@ -43,6 +43,7 @@ import { asset, itemIcon, navIcon, skillIcon } from './assets';
 import type { AdventureDiff, CampPane, ClanPane, UIContext } from './context';
 import { fmt } from './context';
 import { escapeHtml } from './escape';
+import { gearCombatReadoutHtml } from './gearCombatReadout';
 import { slotHtml } from './items';
 import { ICON } from './svg';
 
@@ -113,9 +114,11 @@ function renderCampGear(ctx: UIContext): string {
   const arsenal = g.simplifiedMenus
     ? `<button class="round-btn" data-action="gear-hub" aria-label="Arsenal — loadouts, craft, sets">${ICON.loadouts}</button>`
     : `<button class="round-btn" data-action="gear-loadouts" aria-label="Gear loadouts">${ICON.loadouts}</button>`;
-  /* Quests live on the persistent side Quest Hub button (not mixed into Gear). */
+  /* Quests live on the persistent side Quest Hub button (not mixed into Gear).
+     Bottom-left: compact CP + key combat stats (fills the hole left by the quest strip). */
   return `<div class="gear-grid">${slots}</div>
     <div class="bottom-row">
+      ${gearCombatReadoutHtml(g.totals)}
       <div class="round-btns gear-utils">
         ${tut}
         ${arsenal}
