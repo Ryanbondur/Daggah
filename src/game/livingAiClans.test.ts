@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { Game } from './game';
-import { CLAN_CREATE_COST, CLAN_MAX_SIZE } from './clan';
+import { CLAN_CREATE_COST, CLAN_MAX_SIZE, findAiToReplace } from './clan';
 import {
   LIVING_AI_CLAN_COUNT,
   LIVING_AI_CLAN_NAMES,
   applySeasonSimStats,
+  claimLivingAiClanByCode,
   computeSeasonSimRecord,
   expectedSimMatchesByDay,
+  findLivingAiClan,
   formatLivingAiActivity,
+  livingAiClanToHall,
   livingAiPowerBias,
   livingAiStrengthBand,
   livingClanCanQueue,
@@ -314,5 +317,73 @@ describe('living AI clans', () => {
     expect(hybrid[hybrid.length - 1]!.rank).toBe(hybrid.length);
     // Footer range should not read 1–3 when rivals exist.
     expect(hybrid[hybrid.length - 1]!.rank).toBeGreaterThan(3);
+  });
+
+  it('finds dens by code case-insensitively and materializes a joinable hall', () => {
+    const world = seedLivingAiClans(mulberry32(12), 1, 12, Date.now(), 5);
+    const dens = world.clans.find((c) => c.name === 'Mire Fang') ?? world.clans[1]!;
+    dens.code = 'AAF9F9';
+    dens.wins = 11;
+    dens.losses = 4;
+    dens.tokens = 90;
+
+    expect(findLivingAiClan(world, { code: 'aaf9f9' })?.id).toBe(dens.id);
+    expect(findLivingAiClan(world, { code: 'AaF9f9' })?.name).toBe(dens.name);
+
+    const hall = livingAiClanToHall(dens);
+    expect(hall.code).toBe('AAF9F9');
+    expect(hall.members).toHaveLength(CLAN_MAX_SIZE);
+    expect(hall.members.every((m) => m.isAi)).toBe(true);
+    expect(hall.wins).toBe(11);
+
+    const expectedVictim = findAiToReplace(hall.members, 'Mage');
+    const claim = claimLivingAiClanByCode(world, 'aaf9f9', {
+      heroClass: 'Mage',
+      level: 12,
+      cp: 2200,
+      loadout: [],
+      primary: null,
+      humanId: 'human_claim_test',
+      name: 'Ryan',
+    });
+    expect(claim.ok).toBe(true);
+    if (!claim.ok) return;
+    expect(claim.clan.code).toBe('AAF9F9');
+    expect(claim.clan.name).toBe(dens.name);
+    expect(claim.clan.members).toHaveLength(CLAN_MAX_SIZE);
+    expect(claim.clan.members.filter((m) => m.isAi).length).toBe(CLAN_MAX_SIZE - 1);
+    expect(claim.clan.members.some((m) => m.id === 'human_claim_test' && m.role === 'leader')).toBe(
+      true,
+    );
+    expect(claim.replacedAi?.id).toBe(expectedVictim?.id);
+    expect(claim.world.clans.some((c) => c.id === dens.id)).toBe(false);
+    expect(claim.world.clans.length).toBe(LIVING_AI_CLAN_COUNT - 1);
+    expect(claim.clan.wins).toBe(11);
+  });
+
+  it('lets Game.joinClan succeed with a living dens code and bind standings', async () => {
+    const game = new Game(memoryStorage(), mulberry32(77));
+    game.pickClass('Warrior');
+    const world = game.ensureLivingAiWorld();
+    const dens = world.clans[0]!;
+    dens.code = 'AAF9F9';
+    // Re-sanitize so season-sim wins stick after the code mutation (join also ensure()s).
+    game.ensureLivingAiWorld();
+    const live = game.save.livingAiWorld!.clans.find((c) => c.code === 'AAF9F9')!;
+    const beforeCount = game.save.livingAiWorld!.clans.length;
+    const beforeAi = live.members.filter((m) => m.isAi).length;
+    const standing = { wins: live.wins, losses: live.losses, tokens: live.tokens, name: live.name };
+
+    expect(await game.joinClan('aaf9f9')).toBeNull();
+    expect(game.clan?.code).toBe('AAF9F9');
+    expect(game.clan?.name).toBe(standing.name);
+    expect(game.clan?.members.length).toBe(CLAN_MAX_SIZE);
+    expect(game.clan?.members.filter((m) => m.isAi).length).toBe(beforeAi - 1);
+    expect(game.clan?.members.some((m) => m.isPlayer && !m.isAi)).toBe(true);
+    expect(game.clan?.wins).toBe(standing.wins);
+    expect(game.clan?.losses).toBe(standing.losses);
+    expect(game.clan?.tokens).toBe(standing.tokens);
+    expect(game.save.livingAiWorld!.clans.length).toBe(beforeCount - 1);
+    expect(game.save.livingAiWorld!.clans.some((c) => c.code === 'AAF9F9')).toBe(false);
   });
 });

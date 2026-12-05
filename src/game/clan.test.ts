@@ -164,8 +164,45 @@ describe('clan shell', () => {
   it('rejects unknown join codes until a hall is published', async () => {
     const game = new Game(memoryStorage(), mulberry32(7));
     game.pickClass('Mage');
-    expect(await game.joinClan('AB12CD')).toMatch(/No clan/i);
+    // Seed living world then use a code that cannot collide with dens codes.
+    game.ensureLivingAiWorld();
+    expect(await game.joinClan('ZZZZZZ')).toMatch(/No clan/i);
     expect(game.clan).toBeNull();
+  });
+
+  it('still joins human halls by permanent code after living dens support', async () => {
+    const shared = memoryStorage();
+    const leader = new Game(shared, mulberry32(7));
+    leader.pickClass('Warrior');
+    leader.save.crystals = CLAN_CREATE_COST;
+    expect(await leader.createClan('Human Hall')).toBeNull();
+    expect(leader.fillAiClanRoster()).toBeNull();
+    const code = leader.clan!.code;
+
+    const joinerStore: Storage = {
+      getItem: (k) => (k === 'daggah.save' || k === 'daggah.save.bak' ? null : shared.getItem(k)),
+      setItem: (k, v) => {
+        if (k === 'daggah.save' || k === 'daggah.save.bak') {
+          shared.setItem(`humanjoin.${k}`, v);
+          return;
+        }
+        shared.setItem(k, v);
+      },
+      removeItem: (k) => {
+        if (k === 'daggah.save' || k === 'daggah.save.bak') {
+          shared.removeItem(`humanjoin.${k}`);
+          return;
+        }
+        shared.removeItem(k);
+      },
+    };
+    const joiner = new Game(joinerStore, mulberry32(9));
+    joiner.pickClass('Ranger');
+    joiner.save.clanHumanId = 'human_human_hall';
+    joiner.ensureLivingAiWorld();
+    expect(await joiner.joinClan(code.toLowerCase())).toBeNull();
+    expect(joiner.clan?.code).toBe(code);
+    expect(joiner.clan?.name).toBe('Human Hall');
   });
 
   it('lets a real player join by code and replaces redundant-class AI first', async () => {
