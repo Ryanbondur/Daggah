@@ -1027,16 +1027,84 @@ button {
 .bottom-row {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: max(8px, 1.6cqw);
   min-height: max(44px, 11cqw);
   height: auto;
   flex: none;
-  /* Camp utilities clear of the centered battle orb overhang */
+  /* Combat readout + Camp utilities clear of the centered battle orb overhang */
   padding-inline: max(4px, 1cqw) max(8px, 2cqw);
   margin-bottom: max(2px, 0.4cqw);
   position: relative;
   z-index: 4;
+}
+/* Compact CP + ATK/DEF/HP/EN — parchment ink, left of round utility buttons */
+.gear-combat-readout {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: calc(100% - max(148px, 36cqw));
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.45cqw;
+  padding: 0.6cqw 1.6cqw 0.7cqw 1.2cqw;
+  color: var(--ink);
+  background: linear-gradient(100deg, rgba(55, 46, 32, 0.22), rgba(55, 46, 32, 0.08) 70%, transparent);
+  border: 0.28cqw solid rgba(55, 46, 32, 0.28);
+  border-right-color: transparent;
+  clip-path: polygon(0 8%, 4% 0, 92% 3%, 100% 12%, 98% 88%, 90% 100%, 6% 97%, 0 88%);
+  pointer-events: none;
+}
+.gear-combat-readout .gcr-power {
+  display: flex;
+  align-items: baseline;
+  gap: 1cqw;
+  line-height: 1;
+}
+.gear-combat-readout .gcr-power .gcr-k {
+  font-family: var(--font-title);
+  font-weight: 800;
+  font-size: clamp(10px, 2.6cqw, 13px);
+  letter-spacing: 0.04em;
+  color: #4a3c2c;
+}
+.gear-combat-readout .gcr-power .gcr-v {
+  font-family: var(--font-num);
+  font-weight: 400;
+  font-size: clamp(16px, 4.4cqw, 22px);
+  color: #2a2218;
+  letter-spacing: 0.01em;
+}
+.gear-combat-readout .gcr-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.3cqw 1cqw;
+  min-width: 0;
+}
+.gear-combat-readout .gcr-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1cqw;
+  min-width: 0;
+  line-height: 1.05;
+}
+.gear-combat-readout .gcr-stat .gcr-k {
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: clamp(8px, 2cqw, 10px);
+  letter-spacing: 0.05em;
+  color: #5a4c3a;
+  opacity: 0.92;
+}
+.gear-combat-readout .gcr-stat .gcr-v {
+  font-family: var(--font-num);
+  font-weight: 400;
+  font-size: clamp(11px, 2.9cqw, 14px);
+  color: #2e261c;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .round-btns {
   /* 3-across grid so Arsenal / Last fight / Bag / Hero / Settings share weight */
@@ -1050,6 +1118,7 @@ button {
 }
 .round-btns.gear-utils {
   margin-left: auto;
+  flex-shrink: 0;
 }
 .round-btns .tut-chip {
   grid-column: 1 / -1;
@@ -5132,6 +5201,23 @@ button.lb-row.tap:focus-visible {
     gap: 0.55cqw;
     min-height: max(110px, 32cqh);
     flex: 1 1 auto;
+  }
+  #frame.landscape-phone .gear-combat-readout {
+    max-width: calc(100% - max(132px, 30cqw));
+    padding: 0.4cqh 1.2cqw 0.5cqh 0.9cqw;
+    gap: 0.25cqh;
+  }
+  #frame.landscape-phone .gear-combat-readout .gcr-power .gcr-k {
+    font-size: max(9px, min(2.2cqw, 12px));
+  }
+  #frame.landscape-phone .gear-combat-readout .gcr-power .gcr-v {
+    font-size: max(14px, min(3.6cqw, 18px));
+  }
+  #frame.landscape-phone .gear-combat-readout .gcr-stat .gcr-k {
+    font-size: max(8px, min(1.7cqw, 10px));
+  }
+  #frame.landscape-phone .gear-combat-readout .gcr-stat .gcr-v {
+    font-size: max(10px, min(2.4cqw, 13px));
   }
   #frame.landscape-phone .slot .lv {
     font-size: max(9px, min(1.8cqw, 11px));
