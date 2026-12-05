@@ -28,6 +28,8 @@ export const TOKEN_LOSS = 5;
 export const TOKEN_DAY_CAP = 200;
 export const SEASON_DAYS = 30;
 export const SEASON_MS = SEASON_DAYS * 86_400_000;
+/** Season board / leaderboard view — top N clans (no fake empty rows below). */
+export const CLAN_BOARD_TOP_N = 100;
 
 export type { ClanRole, ClanPlayerSnapshot, AdmitRealResult };
 export {

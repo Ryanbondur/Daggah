@@ -19,6 +19,7 @@ import {
 } from '../game/ascended';
 import {
   CLAN_CREATE_COST,
+  CLAN_BOARD_TOP_N,
   CLAN_MAX_SIZE,
   TOKEN_DAY_CAP,
   canApproveJoins,
@@ -741,8 +742,8 @@ function renderClanBoardPane(ctx: UIContext, opts: { embed?: boolean } = {}): st
     : '';
 
   const you = board.find((e) => e.isPlayer);
-  const rows = board
-    .slice(0, 10)
+  const shown = board.slice(0, CLAN_BOARD_TOP_N);
+  const rows = shown
     .map((e) => {
       const mine = e.isPlayer ? ' mine' : '';
       const losses = typeof e.losses === 'number' ? e.losses : 0;
@@ -754,10 +755,11 @@ function renderClanBoardPane(ctx: UIContext, opts: { embed?: boolean } = {}): st
         ? ' clanforged'
         : '';
       const codeAttr = e.code ? ` data-code="${escapeHtml(e.code)}"` : '';
+      // Record = W–L only (member count used to leak into this cell and break alignment).
       return `<button type="button" class="lb-row tap${mine}${forged}" data-action="clan-inspect" data-rank="${e.rank}" data-name="${escapeHtml(e.name)}"${codeAttr} aria-label="Inspect ${escapeHtml(e.name)}">
         <span class="lb-rank">#${e.rank}</span>
         <span class="lb-name">${escapeHtml(e.name)}${e.isPlayer ? ' <em>you</em>' : ''}${forged ? ' <em class="crest">crest</em>' : ''}</span>
-        <span class="lb-meta">${e.wins}W–${losses}L · ${e.members}</span>
+        <span class="lb-meta">${e.wins}W–${losses}L</span>
         <b class="lb-score">${fmt(e.score)}</b>
       </button>`;
     })
@@ -781,6 +783,10 @@ function renderClanBoardPane(ctx: UIContext, opts: { embed?: boolean } = {}): st
     : '';
 
   const wrapClass = embed ? 'clan-board-embed' : 'clan-panel';
+  const rangeNote =
+    shown.length > 0
+      ? `Showing ranks 1–${shown[shown.length - 1]!.rank}${board.length > CLAN_BOARD_TOP_N ? ` of ${board.length}` : ''}.`
+      : 'No clans on the board yet.';
   return `<div class="${wrapClass}">
     <div class="lb-hero">
       <img src="${asset('ui/season-board.webp')}" alt="" />
@@ -792,11 +798,11 @@ function renderClanBoardPane(ctx: UIContext, opts: { embed?: boolean } = {}): st
     ${boardErr}
     ${standings}
     <div class="lb-list">
-      <div class="lb-head"><span>#</span><span>Clan</span><span>Record</span><span>Score</span></div>
-      ${rows}
+      <div class="lb-head" aria-hidden="true"><span class="lb-rank">#</span><span class="lb-name">Clan</span><span class="lb-meta">Record</span><span class="lb-score">Score</span></div>
+      <div class="lb-rows" role="list">${rows}</div>
     </div>
     ${activityBlock}
-    <p class="menu-note">Tap a clan to inspect. Season top 3 wear the Clanforged crest. ${
+    <p class="menu-note">${escapeHtml(rangeNote)} Tap a clan to inspect. Season top 3 wear the Clanforged crest. ${
       liveReady
         ? 'Sign in to post your clan on this board.'
         : "Local rivals for this season. Chips mark sim vs fights you've played."

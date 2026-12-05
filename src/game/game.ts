@@ -368,6 +368,35 @@ export const CLAN_VENDOR: {
   },
 ];
 
+/** How many strongest members the clan inspect sheet lists. */
+export const CLAN_INSPECT_TOP_MEMBERS = 3;
+
+/** Strongest hall members by fight CP / GS (same CP used for 4v4 picks). */
+export function topMembersByFightCp(
+  members: ClanMember[],
+  limit = CLAN_INSPECT_TOP_MEMBERS,
+): Array<{
+  name: string;
+  heroClass: string;
+  cp: number;
+  role: string;
+  isPlayer: boolean;
+  isAi: boolean;
+}> {
+  const cap = Math.max(0, Math.floor(limit));
+  return [...members]
+    .sort((a, b) => b.cp - a.cp || a.name.localeCompare(b.name))
+    .slice(0, cap)
+    .map((m) => ({
+      name: m.name,
+      heroClass: m.heroClass,
+      cp: m.cp,
+      role: m.role,
+      isPlayer: !!m.isPlayer,
+      isAi: !!m.isAi,
+    }));
+}
+
 /** Payload for the clan leaderboard inspect sheet. */
 export interface ClanInspectView {
   name: string;
@@ -563,7 +592,8 @@ export class Game {
 
   /**
    * Resolve a clan inspect sheet from the local living board (rich roster)
-   * or a live board row (aggregates only).
+   * or a live board row (aggregates only). Top members = strongest by fight CP
+   * when a roster exists (player hall or living AI); never invent names.
    */
   inspectClanFromBoard(
     entry: ClanLeaderboardEntry,
@@ -581,7 +611,6 @@ export class Game {
 
     if (entry.isPlayer && this.save.clan) {
       const clan = this.save.clan;
-      const top = [...clan.members].sort((a, b) => b.cp - a.cp).slice(0, 5);
       return {
         name: clan.name,
         code: clan.code,
@@ -598,28 +627,23 @@ export class Game {
         blurb: hasClanforged
           ? `${CLANFORGED_BANNER_LABEL} · ${CLANFORGED_BANNER_BLURB}`
           : 'Your clan hall — roster, record, and season standing.',
-        topMembers: top.map((m) => ({
-          name: m.name,
-          heroClass: m.heroClass,
-          cp: m.cp,
-          role: m.role,
-          isPlayer: !!m.isPlayer,
-          isAi: !!m.isAi,
-        })),
+        topMembers: topMembersByFightCp(clan.members),
         fightCp: undefined,
         source: 'player',
       };
     }
 
-    const living = findLivingAiClan(this.save.livingAiWorld, {
-      code: entry.code,
-      name: entry.name,
-    });
-    if (living && !opts?.live) {
+    // Prefer living-AI roster whenever we can match — even if the season board
+    // row came from live standings (code match only when live, to avoid name collisions).
+    const world = this.ensureLivingAiWorld();
+    const living = opts?.live
+      ? findLivingAiClan(world, { code: entry.code })
+      : findLivingAiClan(world, { code: entry.code, name: entry.name });
+    if (living) {
       return this.inspectFromLivingAi(living, entry, hasClanforged);
     }
 
-    // Live Postgres rivals (or missing living roster): aggregates only.
+    // Live Postgres rivals / stub aggregates: standings only (no invented roster).
     return {
       name: entry.name,
       code: entry.code ?? '',
@@ -634,7 +658,7 @@ export class Game {
       hasClanforged,
       bannerPath: clanBannerAssetPath(hasClanforged),
       blurb: opts?.live
-        ? 'Live season standings — roster details stay in that clan’s hall.'
+        ? 'Live season standings for this clan.'
         : 'Rival clan on the season board.',
       topMembers: [],
       fightCp: undefined,
@@ -647,7 +671,6 @@ export class Game {
     entry: ClanLeaderboardEntry,
     hasClanforged: boolean,
   ): ClanInspectView {
-    const top = [...living.members].sort((a, b) => b.cp - a.cp).slice(0, 5);
     const losses = typeof entry.losses === 'number' ? entry.losses : living.losses;
     const tokens = typeof entry.tokens === 'number' ? entry.tokens : living.tokens;
     return {
@@ -666,14 +689,7 @@ export class Game {
       blurb: hasClanforged
         ? `${CLANFORGED_BANNER_LABEL} · ${CLANFORGED_BANNER_BLURB}`
         : 'Living AI rival — season sim + played 4v4s.',
-      topMembers: top.map((m) => ({
-        name: m.name,
-        heroClass: m.heroClass,
-        cp: m.cp,
-        role: m.role,
-        isPlayer: false,
-        isAi: true,
-      })),
+      topMembers: topMembersByFightCp(living.members),
       fightCp: livingClanFightCp(living),
       source: 'living-ai',
     };

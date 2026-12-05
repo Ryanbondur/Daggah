@@ -3222,38 +3222,65 @@ button {
   display: flex;
   flex-direction: column;
   gap: 0.6cqw;
+  min-height: 0;
+  flex: 1 1 auto;
+  /* Dedicated rank scroll so portrait + short landscape can browse 1–100. */
+  max-height: min(58cqh, 420px);
+}
+.lb-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6cqw;
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding-bottom: 0.4cqw;
 }
 .lb-head,
 .lb-row {
   display: grid;
-  grid-template-columns: 8cqw 1fr 16cqw 12cqw;
-  gap: 1cqw;
+  /* Shared tracks so headers and cells stay locked under # / Clan / Record / Score. */
+  grid-template-columns: 8cqw minmax(0, 1fr) 12cqw 12cqw;
+  column-gap: 1.2cqw;
   align-items: center;
+  justify-items: stretch;
   text-align: left;
   font-size: 2.7cqw;
+  line-height: 1.15;
+  box-sizing: border-box;
+  padding: 0 1.2cqw;
 }
 .lb-head {
-  padding: 0.6cqw 1.2cqw;
+  flex: 0 0 auto;
+  min-height: max(28px, 5.5cqw);
   color: #6b655a;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
 .lb-row {
-  padding: 1.4cqw 1.2cqw;
+  /* Fixed slot height + shared horizontal padding with header — center via grid. */
+  height: max(44px, 9.2cqw);
+  min-height: max(44px, 9.2cqw);
+  margin: 0;
   background: rgba(255, 255, 255, 0.22);
   border: 0.25cqw solid rgba(60, 54, 44, 0.28);
   border-radius: 1cqw;
   color: #2a2420;
 }
 button.lb-row.tap {
+  display: grid;
   width: 100%;
   cursor: pointer;
   font: inherit;
+  line-height: 1.15;
   text-align: left;
   appearance: none;
   -webkit-appearance: none;
-  min-height: 8cqw;
 }
 button.lb-row.tap:focus-visible {
   outline: 0.35cqw solid #a87828;
@@ -3317,6 +3344,17 @@ button.lb-row.tap:focus-visible {
   background: rgba(40, 120, 60, 0.18);
   color: #1a5c24;
 }
+.lb-rank,
+.lb-name,
+.lb-meta,
+.lb-score {
+  display: block;
+  align-self: center;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  line-height: 1.15;
+}
 .lb-rank {
   font-family: var(--font-num);
   font-weight: 700;
@@ -3325,6 +3363,9 @@ button.lb-row.tap:focus-visible {
 .lb-name {
   color: #2a2420;
   font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .lb-name em {
   font-style: normal;
@@ -3334,11 +3375,33 @@ button.lb-row.tap:focus-visible {
 }
 .lb-meta {
   color: #5d574d;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 2.5cqw;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
 }
 .lb-score {
   text-align: right;
   font-family: var(--font-num);
   color: #2a2420;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lb-head .lb-name,
+.lb-head .lb-rank {
+  color: inherit;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.lb-head .lb-meta,
+.lb-head .lb-score {
+  color: inherit;
+  font-family: inherit;
+  font-weight: 700;
+  text-transform: uppercase;
 }
 .town-grid {
   display: grid;
@@ -4838,6 +4901,21 @@ button.lb-row.tap:focus-visible {
   }
   #frame.landscape-phone .pane-inner.scroll {
     padding-bottom: max(22px, 5cqh);
+  }
+  #frame.landscape-phone .lb-list {
+    max-height: min(48cqh, 280px);
+  }
+  #frame.landscape-phone .lb-head,
+  #frame.landscape-phone .lb-row {
+    grid-template-columns: max(28px, 7cqw) minmax(0, 1fr) max(52px, 11cqw) max(52px, 11cqw);
+    font-size: max(11px, 2.4cqw);
+  }
+  #frame.landscape-phone .lb-row {
+    height: max(40px, 8.5cqh);
+    min-height: max(40px, 8.5cqh);
+  }
+  #frame.landscape-phone .lb-meta {
+    font-size: max(10px, 2.2cqw);
   }
   #frame.landscape-phone .pane-inner.pane-shop {
     padding-bottom: max(12px, 2.5cqh);

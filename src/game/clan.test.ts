@@ -757,6 +757,15 @@ describe('clan leaderboard', () => {
     const board = buildClanLeaderboard(2, null);
     expect(board.every((e) => !e.isPlayer)).toBe(true);
   });
+
+  it('caps the season board view at top 100 (no padded empty ranks)', async () => {
+    const { CLAN_BOARD_TOP_N } = await import('./clan');
+    expect(CLAN_BOARD_TOP_N).toBe(100);
+    const board = buildClanLeaderboard(3, null);
+    // Stub rivals are fewer than the display cap — show all, never invent blanks.
+    expect(board.length).toBeLessThan(CLAN_BOARD_TOP_N);
+    expect(board.slice(0, CLAN_BOARD_TOP_N)).toHaveLength(board.length);
+  });
 });
 
 describe('clan armorer + season', () => {

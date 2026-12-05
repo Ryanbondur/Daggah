@@ -2182,22 +2182,20 @@ export function showClanInspect(
     { live: live && !entry.isPlayer },
   );
 
-  const memberRows = view.topMembers.length
-    ? view.topMembers
-        .map((m, i) => {
-          const badge = m.isPlayer
-            ? '<span class="ai-pill you">YOU</span>'
-            : m.isAi
-              ? '<span class="ai-pill">AI</span>'
-              : '<span class="ai-pill real">REAL</span>';
-          return `<div class="row clan-member-row"><span>${badge} ${escapeHtml(m.name)} <small>${escapeHtml(m.role)}</small></span><b>#${i + 1} · ${escapeHtml(m.heroClass)} · ${fmt(m.cp)} CP</b></div>`;
-        })
-        .join('')
-    : `<p class="tagline">${
-        view.source === 'live'
-          ? 'Live board shows standings only — open their hall for the roster.'
-          : 'No roster snapshot for this clan.'
-      }</p>`;
+  const memberRows = view.topMembers
+    .map((m) => {
+      const badge = m.isPlayer
+        ? '<span class="ai-pill you">YOU</span>'
+        : m.isAi
+          ? '<span class="ai-pill">AI</span>'
+          : '<span class="ai-pill real">REAL</span>';
+      return `<div class="row clan-member-row"><span>${badge} ${escapeHtml(m.name)}</span><b>${escapeHtml(m.heroClass)} · ${fmt(m.cp)} CP</b></div>`;
+    })
+    .join('');
+  // Only render the block when a roster snapshot exists — never the old live placeholder.
+  const topMembersBlock = view.topMembers.length
+    ? `<h3>Top members</h3><div class="body-scroll clan-inspect-roster">${memberRows}</div>`
+    : '';
 
   const crestChip = view.hasClanforged
     ? `<span class="clan-crest-chip">Clanforged crest</span>`
@@ -2227,8 +2225,7 @@ export function showClanInspect(
         <div class="row"><span>Tokens</span><b>${fmt(view.tokens)}</b></div>
         <div class="row"><span>Members</span><b>${view.memberCount}</b></div>
         ${fightLine}
-        <h3>Top members</h3>
-        <div class="body-scroll clan-inspect-roster">${memberRows}</div>
+        ${topMembersBlock}
       </div>
       <div class="btns"><button class="btn gold" data-action="close">Close</button></div>
     </div>`,

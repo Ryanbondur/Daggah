@@ -227,7 +227,7 @@ function asInt(n, fallback = 0) {
   const v = typeof n === "number" ? n : Number(n);
   return Number.isFinite(v) ? Math.max(0, Math.floor(v)) : fallback;
 }
-async function listClanResults(seasonId, limit = 50) {
+async function listClanResults(seasonId, limit = 100) {
   const cap = Math.min(100, Math.max(1, Math.floor(limit)));
   return sql(
     `select season_id, clan_code, clan_name, wins, losses, tokens, members, updated_at
@@ -343,8 +343,8 @@ async function GET(request) {
     const url = new URL(request.url);
     const seasonId = parseSeasonId(url);
     const playerCode = parsePlayerCode(url);
-    const limitRaw = Number(url.searchParams.get("limit") ?? "50");
-    const limit = Number.isFinite(limitRaw) ? limitRaw : 50;
+    const limitRaw = Number(url.searchParams.get("limit") ?? "100");
+    const limit = Number.isFinite(limitRaw) ? limitRaw : 100;
     const rows = await listClanResults(seasonId, limit);
     const entries = rankClanRows(rows, playerCode);
     return json({

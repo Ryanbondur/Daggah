@@ -28,6 +28,25 @@ describe('portrait / landscape pane UI scale', () => {
     expect(css).toMatch(/\.note\s*\{[^}]*overflow-wrap:\s*anywhere/s);
   });
 
+  it('keeps clan leaderboard ranks in a touch-scrollable list (top 100)', () => {
+    expect(css).toMatch(/\.lb-rows\s*\{[^}]*overflow-y:\s*auto/s);
+    expect(css).toMatch(/\.lb-rows\s*\{[^}]*-webkit-overflow-scrolling:\s*touch/s);
+    expect(css).toMatch(/\.lb-list\s*\{[^}]*max-height:\s*min\(58cqh/s);
+    expect(css).toMatch(
+      /#frame\.landscape-phone\s*\.lb-list\s*\{[^}]*max-height:\s*min\(48cqh/s,
+    );
+    expect(css).toMatch(/\.lb-meta\s*\{[^}]*white-space:\s*nowrap/s);
+    expect(css).toMatch(
+      /\.lb-head,\s*\.lb-row\s*\{[^}]*grid-template-columns:\s*8cqw\s+minmax\(0,\s*1fr\)\s+12cqw\s+12cqw/s,
+    );
+    expect(css).toMatch(/\.lb-meta\s*\{[^}]*text-align:\s*right/s);
+    expect(css).toMatch(
+      /\.lb-head,\s*\.lb-row\s*\{[^}]*align-items:\s*center/s,
+    );
+    expect(css).toMatch(/\.lb-row\s*\{[^}]*height:\s*max\(44px,\s*9\.2cqw\)/s);
+    expect(css).toMatch(/\.lb-name\s*\{[^}]*text-overflow:\s*ellipsis/s);
+  });
+
   it('uses fixed px Skills type in landscape-phone (no frame-cqw inflation)', () => {
     expect(css).toMatch(
       /#frame\.landscape-phone\s*\.tabs\s*\.tb\s*\{[^}]*font-size:\s*11px/s,

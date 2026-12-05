@@ -248,7 +248,7 @@ export async function clearOwnerSeasonClanBinding(ownerKey: string): Promise<voi
   );
 }
 
-export async function listClanResults(seasonId: number, limit = 50): Promise<ClanBoardRow[]> {
+export async function listClanResults(seasonId: number, limit = 100): Promise<ClanBoardRow[]> {
   const cap = Math.min(100, Math.max(1, Math.floor(limit)));
   return sql<ClanBoardRow>(
     `select season_id, clan_code, clan_name, wins, losses, tokens, members, updated_at
