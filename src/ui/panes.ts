@@ -43,6 +43,7 @@ import { asset, itemIcon, navIcon, skillIcon } from './assets';
 import type { AdventureDiff, CampPane, ClanPane, UIContext } from './context';
 import { fmt } from './context';
 import { escapeHtml } from './escape';
+import { gearCombatReadoutHtml } from './gearCombatReadout';
 import { slotHtml } from './items';
 import { ICON } from './svg';
 
@@ -113,16 +114,25 @@ function renderCampGear(ctx: UIContext): string {
   const arsenal = g.simplifiedMenus
     ? `<button class="round-btn" data-action="gear-hub" aria-label="Arsenal — loadouts, craft, sets">${ICON.loadouts}</button>`
     : `<button class="round-btn" data-action="gear-loadouts" aria-label="Gear loadouts">${ICON.loadouts}</button>`;
-  /* Quests live on the persistent side Quest Hub button (not mixed into Gear). */
+  const utilButtons = [
+    arsenal,
+    lastFight,
+    `<button class="round-btn bag" data-action="bag" aria-label="Bag">${ICON.bag}${bagBadge}</button>`,
+    `<button class="round-btn" data-action="hero" aria-label="Hero">${ICON.crown}</button>`,
+    `<button class="round-btn" data-action="settings" aria-label="Settings">${ICON.shield}</button>`,
+  ].filter(Boolean);
+  /* 4 buttons pack as 2×2; 5 (with Last fight) pack as 3 + a centered pair. */
+  const utilCols = utilButtons.length > 4 ? 3 : 2;
+  /* Quests live on the persistent side Quest Hub button (not mixed into Gear).
+     Bottom-left: compact CP + key combat stats (fills the hole left by the quest strip). */
   return `<div class="gear-grid">${slots}</div>
     <div class="bottom-row">
-      <div class="round-btns gear-utils">
+      <div class="gear-readout-stack">
         ${tut}
-        ${arsenal}
-        ${lastFight}
-        <button class="round-btn bag" data-action="bag" aria-label="Bag">${ICON.bag}${bagBadge}</button>
-        <button class="round-btn" data-action="hero" aria-label="Hero">${ICON.crown}</button>
-        <button class="round-btn" data-action="settings" aria-label="Settings">${ICON.shield}</button>
+        ${gearCombatReadoutHtml(g.totals)}
+      </div>
+      <div class="gear-actions" data-utils="${utilButtons.length}" data-cols="${utilCols}">
+        <div class="round-btns gear-utils">${utilButtons.join('')}</div>
       </div>
     </div>`;
 }
