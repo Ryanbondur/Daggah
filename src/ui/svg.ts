@@ -23,9 +23,10 @@ export const ICON = {
   /** Gear loadout presets — three kit racks. */
   loadouts: `<svg viewBox="0 0 32 32"><path d="M6 6h6v20H6zM13 10h6v16h-6zM20 7h6v19h-6z" fill="#c9c5b8" ${stroke}/><path d="M7 8h4M14 12h4M21 9h4" stroke="#8a6a3c" stroke-width="2" stroke-linecap="round"/></svg>`,
   /**
-   * Quest Hub — clipboard centered in the viewBox (clip, page, wax seal).
-   * Opaque bounds sit on the 64² center so the FAB glyph does not drift.
-   * Shadow is a flat offset shape, not a CSS filter, so the strokes stay vector-sharp.
+   * Quest Hub clipboard. Optical nudge, not a bbox center: translate(3.2, -2.6)
+   * moves the whole silhouette (clip, page, lines, seal) up and right so the
+   * lower-right seal and top clip don’t sit the mass in the bottom-left of the disc.
+   * Shadow is a flat shape, not a CSS filter, so the strokes stay sharp.
    */
-  quest: `<svg viewBox="0 0 64 64"><g fill="#000" opacity="0.2" transform="translate(0 1.1)"><rect x="10" y="16.5" width="44" height="40" rx="3.5"/><rect x="22" y="7.5" width="20" height="12" rx="2.2"/></g><rect x="10" y="16.5" width="44" height="40" rx="3.5" fill="#f4e6c8" stroke="#1a1612" stroke-width="3.2" stroke-linejoin="round"/><rect x="22" y="7.5" width="20" height="12" rx="2.2" fill="#d9c49a" stroke="#1a1612" stroke-width="3.2" stroke-linejoin="round"/><rect x="27.2" y="9.7" width="9.6" height="5.6" rx="1.4" fill="#6d5b3e" stroke="#1a1612" stroke-width="2"/><path d="M18 28.5h16M18 35.5h12M18 42.5h9" fill="none" stroke="#5c4e38" stroke-width="2.8" stroke-linecap="round"/><circle cx="43" cy="45" r="7" fill="#c4281c" stroke="#1a1612" stroke-width="2.4"/><circle cx="43" cy="45" r="2.7" fill="#f6d48a"/></svg>`,
+  quest: `<svg viewBox="0 0 64 64"><g transform="translate(3.2 -2.6)"><g fill="#000" opacity="0.2" transform="translate(0 1.1)"><rect x="10" y="16.5" width="44" height="40" rx="3.5"/><rect x="22" y="7.5" width="20" height="12" rx="2.2"/></g><rect x="10" y="16.5" width="44" height="40" rx="3.5" fill="#f4e6c8" stroke="#1a1612" stroke-width="3.2" stroke-linejoin="round"/><rect x="22" y="7.5" width="20" height="12" rx="2.2" fill="#d9c49a" stroke="#1a1612" stroke-width="3.2" stroke-linejoin="round"/><rect x="27.2" y="9.7" width="9.6" height="5.6" rx="1.4" fill="#6d5b3e" stroke="#1a1612" stroke-width="2"/><path d="M18 28.5h16M18 35.5h12M18 42.5h9" fill="none" stroke="#5c4e38" stroke-width="2.8" stroke-linecap="round"/><circle cx="43" cy="45" r="7" fill="#c4281c" stroke="#1a1612" stroke-width="2.4"/><circle cx="43" cy="45" r="2.7" fill="#f6d48a"/></g></svg>`,
 };
