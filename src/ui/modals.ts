@@ -15,7 +15,6 @@ import {
 import type { CapeId, HeroClass, Item, RarityId, SetId, StatKey } from '../data/types';
 import { HERO_CLASSES, STAT_LABEL } from '../data/types';
 import {
-  DUST_SOFT_CAP,
   missingSlotsForSet,
   type CraftCategory,
 } from '../game/craft';
@@ -86,8 +85,6 @@ import { CLASS_WEAPON_TYPE } from '../data/weapons';
 import { escapeHtml } from './escape';
 import { copyTextToClipboard } from './clipboard';
 import {
-  DAILY_QUEST_COUNT,
-  DAILY_REROLL_CRYSTAL_COST,
   DAILY_REROLL_LIMIT,
   QUESTS,
   type QuestDef,
@@ -560,7 +557,6 @@ export function showBag(ctx: UIContext): void {
     `<div class="sheet">
       <h2>Bag <small style="font-size:3.2cqw;font-family:var(--font-ui)">${bag.length}/${BAG_CAP}</small></h2>
       <div class="body">
-        <p>Tap a piece to compare — Replace or Salvage in one tap, then you're back here.</p>
         <div class="bag-grid">${cells.join('')}</div>
         <h3>Quick clear</h3>
         <p class="bag-yield">${escapeHtml(junkPreview)}</p>
@@ -570,7 +566,6 @@ export function showBag(ctx: UIContext): void {
         <h3>Clear by rarity</h3>
         <div class="chip-row bag-ceil-row">${ceilChips}</div>
         <p class="bag-yield">${escapeHtml(salvagePreview)} · ${escapeHtml(sellPreview)}</p>
-        <p class="tagline">Salvage → dust/crystals. Sell → gold. Confirms only if you'd wipe upgrades.</p>
       </div>
       <div class="btns">
         <button class="btn stone ${below.count ? '' : 'disabled'}" data-action="bag-salvage-below"${below.count ? '' : ' disabled'}>Salvage all below</button>
@@ -636,7 +631,7 @@ export function showHero(ctx: UIContext): void {
       <div class="body">
         <div class="row"><span>Combat Power</span><b>${fmt(t.cp)}</b></div>
         ${rows}
-        ${sets || '<p style="margin-top:2cqw">Equip 2, 4 or 6 pieces of one set for bonuses.</p>'}
+        ${sets}
         <button type="button" class="chip" data-action="set-tracker" style="margin-top:2cqw">${
           g.simplifiedMenus ? 'Arsenal · sets &amp; fortune' : 'Set progress &amp; fortune'
         }</button>
@@ -723,9 +718,9 @@ export function showSetProgress(ctx: UIContext, opts: { hub?: boolean } = {}): v
   const showAscendedFortune = Boolean(snap.pity.ascendedLabel);
   let fortuneBody: string;
   if (g.inBattle) {
-    fortuneBody = `<p class="tagline">Fortune stays hidden in combat — no mid-fight drop spoilers.</p>`;
+    fortuneBody = `<p class="tagline">Hidden in combat.</p>`;
   } else if (!showApexFortune && !showAscendedFortune) {
-    fortuneBody = `<p class="tagline">Fortune tracks dry Apex &amp; Ascended clears once those modes unlock. Dust craft still fills set gaps.</p>`;
+    fortuneBody = `<p class="tagline">Unlocks with Apex and Ascended.</p>`;
   } else {
     const cards = [
       showApexFortune
@@ -737,12 +732,12 @@ export function showSetProgress(ctx: UIContext, opts: { hub?: boolean } = {}): v
     ].join('');
     const solo = showApexFortune !== showAscendedFortune ? ' solo' : '';
     fortuneBody = `<div class="fortune-grid${solo}">${cards}</div>
-      <p class="tagline">Dry clears nudge Epic (+2) and Legendary (+1) odds per stack (cap ${snap.pity.max}). Dust craft fills gaps — Fortune never guarantees BiS.</p>`;
+      <p class="tagline">Dry clears raise drop odds.</p>`;
   }
 
   const nightscarHtml = snap.nightscar
     ? setProgressRowHtml(snap.nightscar)
-    : `<p class="tagline">Clear toward Act 10 to track Nightscar Regalia.</p>`;
+    : `<p class="tagline">Unlocks at Act 10.</p>`;
 
   const others = snap.sets
     .filter((s) => !s.featured)
@@ -761,7 +756,7 @@ export function showSetProgress(ctx: UIContext, opts: { hub?: boolean } = {}): v
         <h3>Fortune</h3>
         ${fortuneBody}
         <h3>Other sets</h3>
-        ${others || '<p class="tagline">No other class sets unlocked yet. Clear early acts or craft at the Blacksmith.</p>'}
+        ${others || '<p class="tagline">No other sets yet.</p>'}
       </div>
       <div class="btns">
         ${
@@ -837,7 +832,6 @@ export function showSettings(ctx: UIContext): void {
           <button class="chip" data-action="dev-fill-ai">Fill AI roster (25)</button>
           <button class="chip" data-action="dev-practice-4v4">Queue vs AI</button>
         </div>
-        <p class="menu-note">Queue vs AI opens a free Practice Hall and fills with bots.</p>
         <h3>Season</h3>
         <p>One 30-day season for every player. When it ends, level, gear, currencies, acts, and clan record reset together. Clan membership stays. This button only wipes your progress for playtesting — it does not start a private next season.</p>
         <button class="chip" data-action="season-reset">Wipe season progress (playtest)</button>
@@ -1520,13 +1514,6 @@ export function showClanQueueWait(
     return `<div class="sheet clan-sheet queue-wait-sheet">
       <h2>${practiceOnly && opts.practice ? 'Queuing vs AI' : 'Finding match'}</h2>
       <div class="body">
-        <p class="ai-banner">${
-          practiceOnly
-            ? opts.practice
-              ? 'Filling with bots — no waiting on players.'
-              : 'AI practice — meter opens so timing feels familiar.'
-            : `Live matchmaking (~${QUEUE_BAND_METER_S}s). Fight AI now, or wait for peers.`
-        }</p>
         <div class="queue-band-card">
           <div class="queue-band-head">
             <span class="clan-bracket-pill ${band.id}">${escapeHtml(matchBandTitle(band))}</span>
@@ -2237,10 +2224,8 @@ export function showQuestHub(ctx: UIContext, tab: 'daily' | 'season' = 'daily'):
     </article>`;
 
   const dailyPane = `<div class="qh-pane" data-pane="daily" ${tab === 'daily' ? '' : 'hidden'}>
-    <p class="tagline qh-daily-lead">${DAILY_QUEST_COUNT} daily quests today. Claim each one on its own.</p>
     <div class="qh-daily-list">${dailyCards}</div>
     ${weeklyCard}
-    <p class="tagline">Reroll one daily for ${DAILY_REROLL_CRYSTAL_COST} crystals (${DAILY_REROLL_LIMIT}/day, shared). Progress on other counters is kept.</p>
   </div>`;
 
   const seasonPane = `<div class="qh-pane" data-pane="season" ${tab === 'season' ? '' : 'hidden'}>
@@ -2622,7 +2607,7 @@ export function showBlacksmith(
 
     const setTabs =
       sets.length === 0
-        ? '<p class="tagline">No craftable sets unlocked yet. Clear Act 1 stages to unlock your first set.</p>'
+        ? '<p class="tagline">No sets unlocked yet.</p>'
         : `<div class="craft-set-tabs" role="tablist" aria-label="Gear sets">${sets
             .map((id) => {
               const def = SETS[id];
@@ -2682,10 +2667,7 @@ export function showBlacksmith(
       }
     }
 
-    bodyInner = `<p>Spend dust on <b>${escapeHtml(heroClass)}</b> set pieces.${
-      legAvail ? ' Legendary crafts are a late-game dust sink (Act 8+).' : ''
-    }</p>
-      ${modeRow}
+    bodyInner = `${modeRow}
       ${setTabs}
       ${slotList}`;
   } else if (category === 'capes') {
@@ -2708,13 +2690,12 @@ export function showBlacksmith(
               </div>`;
             })
             .join('')}</div>`;
-    bodyInner = `<p>Three class-locked capes for ${escapeHtml(heroClass)}, each with a real combat effect — a late-act dust sink.</p>${rows}`;
+    bodyInner = rows;
   } else {
     const preview = g.dustRefinePreview();
     const over = preview.excess > 0;
     const canRefine = preview.maxCrystals > 0;
-    bodyInner = `<p>Soft cap <b>${fmt(DUST_SOFT_CAP)}</b> dust. Excess refines to crystals at a poor rate so salvage doesn't pile forever.</p>
-      <div class="craft-refine">
+    bodyInner = `<div class="craft-refine">
         <div class="row"><span>Soft cap</span><b>${fmt(preview.softCap)}</b></div>
         <div class="row"><span>Excess</span><b><i class="dust"></i> ${fmt(preview.excess)}</b></div>
         <div class="row"><span>Rate</span><b>${preview.dustPerCrystal} dust → 1 crystal</b></div>
@@ -3269,7 +3250,6 @@ export function showGearLoadouts(ctx: UIContext, opts: { hub?: boolean } = {}): 
       ${hub ? gearHubTabRow('loadouts') : ''}
       <div class="body">
         ${hub ? '<p class="hub-pane-label">Gear loadouts</p>' : ''}
-        <p>Save up to <b>3</b> kits and one-tap swap before Acts or clan 4v4. Class and level rules still apply — missing pieces stay as-is.</p>
         ${quick ? `<div class="craft-modes loadout-quick" role="group" aria-label="Quick equip">${quick}</div>` : ''}
         <div class="vendor-list craft-slots">${rows}</div>
       </div>
