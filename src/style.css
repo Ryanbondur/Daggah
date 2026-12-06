@@ -684,7 +684,9 @@ button {
   padding: 0;
   border-radius: 50%;
   border: 0.45cqw solid #0d0c12;
-  background: radial-gradient(circle at 35% 28%, #6a6458, #2a261f 68%, #15120e);
+  /* Highlight stays on the vertical axis. A left-biased highlight made the
+     right side of the disc read as a larger empty gap around a centered glyph. */
+  background: radial-gradient(circle at 50% 42%, #5a564c, #2e2a24 64%, #1c1916);
   box-shadow:
     0 0 0 0.22cqw #9a917f,
     0 0.2cqw 0.42cqw rgba(0, 0, 0, 0.32),
