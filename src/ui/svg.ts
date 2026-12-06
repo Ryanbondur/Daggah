@@ -22,6 +22,10 @@ export const ICON = {
   seal: `<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="12" fill="#3a1a28" stroke="#14110f" stroke-width="2.2"/><circle cx="16" cy="16" r="8.5" fill="#8b1e3d" stroke="#f0c27a" stroke-width="1.6"/><path d="M16 9.5l1.6 4.2 4.4.2-3.4 2.9 1.1 4.3L16 18.8l-3.7 2.3 1.1-4.3-3.4-2.9 4.4-.2z" fill="#f0c27a"/></svg>`,
   /** Gear loadout presets — three kit racks. */
   loadouts: `<svg viewBox="0 0 32 32"><path d="M6 6h6v20H6zM13 10h6v16h-6zM20 7h6v19h-6z" fill="#c9c5b8" ${stroke}/><path d="M7 8h4M14 12h4M21 9h4" stroke="#8a6a3c" stroke-width="2" stroke-linecap="round"/></svg>`,
-  /** Quest Hub — parchment scroll with seal (stone/parchment HUD). */
-  quest: `<svg viewBox="0 0 32 32"><path d="M8 6h14c1.2 0 2 .8 2 2v16c0 1.2-.8 2-2 2H8c-1.2 0-2-.8-2-2V8c0-1.2.8-2 2-2z" fill="#e4d4ae" ${stroke}/><path d="M10 5.5h10v3H10z" fill="#cbb88a" ${stroke}/><path d="M10 23.5h10v3H10z" fill="#cbb88a" ${stroke}/><path d="M11 12h10M11 16h8M11 20h6" stroke="#6a5c45" stroke-width="1.8" stroke-linecap="round"/><circle cx="22" cy="20" r="3.2" fill="#8a281f" stroke="#14110f" stroke-width="1.6"/><circle cx="22" cy="20" r="1.2" fill="#f0c27a"/></svg>`,
+  /**
+   * Quest Hub — clipboard centered in the viewBox (clip, page, wax seal).
+   * Opaque bounds sit on the 64² center so the FAB glyph does not drift.
+   * Shadow is a flat offset shape, not a CSS filter, so the strokes stay vector-sharp.
+   */
+  quest: `<svg viewBox="0 0 64 64"><g fill="#000" opacity="0.2" transform="translate(0 1.1)"><rect x="10" y="16.5" width="44" height="40" rx="3.5"/><rect x="22" y="7.5" width="20" height="12" rx="2.2"/></g><rect x="10" y="16.5" width="44" height="40" rx="3.5" fill="#f4e6c8" stroke="#1a1612" stroke-width="3.2" stroke-linejoin="round"/><rect x="22" y="7.5" width="20" height="12" rx="2.2" fill="#d9c49a" stroke="#1a1612" stroke-width="3.2" stroke-linejoin="round"/><rect x="27.2" y="9.7" width="9.6" height="5.6" rx="1.4" fill="#6d5b3e" stroke="#1a1612" stroke-width="2"/><path d="M18 28.5h16M18 35.5h12M18 42.5h9" fill="none" stroke="#5c4e38" stroke-width="2.8" stroke-linecap="round"/><circle cx="43" cy="45" r="7" fill="#c4281c" stroke="#1a1612" stroke-width="2.4"/><circle cx="43" cy="45" r="2.7" fill="#f6d48a"/></svg>`,
 };

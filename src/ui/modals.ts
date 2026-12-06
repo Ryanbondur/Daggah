@@ -78,6 +78,7 @@ import { CLASS_WEAPON_TYPE } from '../data/weapons';
 import { escapeHtml } from './escape';
 import { copyTextToClipboard } from './clipboard';
 import {
+  DAILY_QUEST_COUNT,
   DAILY_REROLL_CRYSTAL_COST,
   DAILY_REROLL_LIMIT,
   QUESTS,
@@ -2120,13 +2121,9 @@ export function showQuestHub(ctx: UIContext, tab: 'daily' | 'season' = 'daily'):
   g.refreshDaily();
   g.noteSeasonLogin();
 
-  const dq = g.dailyQuest;
-  const dprog = g.dailyProgress();
-  const dready = g.dailyReady();
-  const dclaimed = g.save.daily.claimed;
+  const dailySlots = g.dailySlots();
   const rerollsLeft = g.dailyRerollsLeft();
   const rerollCost = g.dailyRerollCost();
-  const canReroll = !dclaimed && rerollsLeft > 0;
   const campaign = g.quest;
   const cprog = g.questProgress();
   const cready = g.questReady();
@@ -2136,24 +2133,27 @@ export function showQuestHub(ctx: UIContext, tab: 'daily' | 'season' = 'daily'):
   const remainD = Math.floor(remainMs / 86_400_000);
   const remainH = Math.floor((remainMs % 86_400_000) / 3_600_000);
 
-  const dailyCard = (() => {
-    const state = dclaimed ? 'on' : dready ? 'ready' : '';
-    return `<article class="qh-card ${state}">
-      <header><span class="qh-kicker">Today</span><span class="qh-prog">${dprog}/${dq.goal}</span></header>
-      <p class="qh-text">${escapeHtml(dq.text)}</p>
-      <div class="qh-rewards">${formatQuestRewardBits(dq.reward)}</div>
+  const dailyCards = dailySlots
+    .map((slot) => {
+      const state = slot.claimed ? 'on' : slot.ready ? 'ready' : '';
+      const canReroll = !slot.claimed && rerollsLeft > 0;
+      return `<article class="qh-card daily ${state}">
+      <header><span class="qh-kicker">Daily ${slot.index + 1}</span><span class="qh-prog">${slot.progress}/${slot.quest.goal}</span></header>
+      <p class="qh-text">${escapeHtml(slot.quest.text)}</p>
+      <div class="qh-rewards">${formatQuestRewardBits(slot.quest.reward)}</div>
       <div class="qh-actions">
-        <button type="button" class="btn ${dready ? 'gold' : 'stone'}" data-action="claim-daily" ${dready ? '' : 'disabled'}>
-          ${questClaimLabel({ claimed: dclaimed, ready: dready })}
+        <button type="button" class="btn ${slot.ready ? 'gold' : 'stone'}" data-action="claim-daily" data-id="${slot.quest.id}" ${slot.ready ? '' : 'disabled'}>
+          ${questClaimLabel({ claimed: slot.claimed, ready: slot.ready })}
         </button>
-        <button type="button" class="btn stone qh-reroll" data-action="reroll-daily" ${canReroll ? '' : 'disabled'}
-          title="Reroll costs ${rerollCost} crystals (${DAILY_REROLL_LIMIT}/day)">
+        <button type="button" class="btn stone qh-reroll" data-action="reroll-daily" data-index="${slot.index}" ${canReroll ? '' : 'disabled'}
+          title="Reroll this daily for ${rerollCost} crystals (${DAILY_REROLL_LIMIT}/day, shared)">
           Reroll · ${rerollCost}<img class="inline-ico" src="${navIcon('crystal')}" alt="" />
           <small>${rerollsLeft}/${DAILY_REROLL_LIMIT}</small>
         </button>
       </div>
     </article>`;
-  })();
+    })
+    .join('');
 
   const campaignCard = campaign
     ? (() => {
@@ -2192,8 +2192,9 @@ export function showQuestHub(ctx: UIContext, tab: 'daily' | 'season' = 'daily'):
   }).join('');
 
   const dailyPane = `<div class="qh-pane" data-pane="daily" ${tab === 'daily' ? '' : 'hidden'}>
-    ${dailyCard}
-    <p class="tagline">Reroll swaps to the next daily in the pool for ${DAILY_REROLL_CRYSTAL_COST} crystals (${DAILY_REROLL_LIMIT}/day). Progress on other counters is kept.</p>
+    <p class="tagline qh-daily-lead">${DAILY_QUEST_COUNT} daily quests today. Claim each one on its own.</p>
+    <div class="qh-daily-list">${dailyCards}</div>
+    <p class="tagline">Reroll one daily for ${DAILY_REROLL_CRYSTAL_COST} crystals (${DAILY_REROLL_LIMIT}/day, shared). Progress on other counters is kept.</p>
   </div>`;
 
   const seasonPane = `<div class="qh-pane" data-pane="season" ${tab === 'season' ? '' : 'hidden'}>
@@ -2246,8 +2247,10 @@ export function showQuestHub(ctx: UIContext, tab: 'daily' | 'season' = 'daily'):
       return;
     }
     if (act === 'claim-daily') {
-      if (!g.claimDaily()) {
-        g.toast(`${dq.text} (${dprog}/${dq.goal})`, 'info');
+      const id = t.dataset.id;
+      if (!g.claimDaily(id)) {
+        const slot = g.dailySlots().find((s) => s.quest.id === id);
+        g.toast(slot ? `${slot.quest.text} (${slot.progress}/${slot.quest.goal})` : 'Daily not ready.', 'info');
         return;
       }
       // openModal replaces the existing dim — avoid closeModal (that resumes + re-renders).
@@ -2255,7 +2258,8 @@ export function showQuestHub(ctx: UIContext, tab: 'daily' | 'season' = 'daily'):
       return;
     }
     if (act === 'reroll-daily') {
-      const err = g.rerollDaily();
+      const index = Number(t.dataset.index);
+      const err = g.rerollDaily(Number.isInteger(index) ? index : 0);
       if (err) g.toast(err, 'bad');
       else showQuestHub(ctx, 'daily');
       return;

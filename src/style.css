@@ -686,26 +686,37 @@ button {
   border: 0.45cqw solid #0d0c12;
   background: radial-gradient(circle at 35% 28%, #6a6458, #2a261f 68%, #15120e);
   box-shadow:
-    0 0 0 0.28cqw #8a8272,
-    0 0.45cqw 0.9cqw rgba(0, 0, 0, 0.55),
-    inset 0 0.25cqw 0 rgba(255, 255, 255, 0.12);
+    0 0 0 0.22cqw #9a917f,
+    0 0.2cqw 0.42cqw rgba(0, 0, 0, 0.32),
+    inset 0 0.16cqw 0 rgba(255, 255, 255, 0.16);
   display: grid;
   place-items: center;
-  overflow: hidden;
+  /* Face clips the shine; the ! badge paints outside the circle so it stays whole. */
+  overflow: visible;
   cursor: pointer;
 }
-.quest-fab-glyph {
-  width: 62%;
-  height: 62%;
+.quest-fab-face {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  overflow: hidden;
   display: grid;
   place-items: center;
   pointer-events: none;
-  filter: drop-shadow(0 0.25cqw 0.35cqw rgba(0, 0, 0, 0.65));
+}
+.quest-fab-glyph {
+  width: 66%;
+  height: 66%;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
 }
 .quest-fab-glyph svg {
   width: 100%;
   height: 100%;
   display: block;
+  overflow: visible;
+  shape-rendering: geometricPrecision;
 }
 .quest-fab-shine {
   position: absolute;
@@ -734,29 +745,36 @@ button {
 }
 .quest-fab.ready {
   box-shadow:
-    0 0 0 0.28cqw #c9a24a,
-    0 0 1.4cqw rgba(220, 170, 60, 0.35),
-    inset 0 0.25cqw 0 rgba(255, 255, 255, 0.1);
+    0 0 0 0.22cqw #e2b656,
+    0 0.18cqw 0.55cqw rgba(220, 170, 60, 0.28),
+    inset 0 0.16cqw 0 rgba(255, 255, 255, 0.16);
 }
 .quest-fab-bang {
   position: absolute;
-  right: -0.4cqw;
-  top: -0.4cqw;
+  right: -0.15cqw;
+  top: -0.15cqw;
+  z-index: 2;
   width: 3.8cqw;
   height: 3.8cqw;
-  min-width: 14px;
-  min-height: 14px;
+  min-width: 16px;
+  min-height: 16px;
   border-radius: 50%;
   background: #f3c13a;
   color: #4a2a00;
   font-weight: 900;
   font-size: 2.8cqw;
+  line-height: 1;
   display: grid;
   place-items: center;
-  border: 0.25cqw solid #5a3a00;
+  border: 0.22cqw solid #5a3a00;
+  box-shadow: 0 0.12cqw 0.22cqw rgba(0, 0, 0, 0.28);
   pointer-events: none;
 }
 .quest-fab[hidden] {
+  display: none !important;
+}
+/* Author display:grid would otherwise override the hidden attribute. */
+.quest-fab-bang[hidden] {
   display: none !important;
 }
 
@@ -4669,6 +4687,15 @@ button.lb-row.tap:focus-visible {
   flex-direction: column;
   gap: 1.5cqw;
 }
+.qh-daily-lead {
+  margin-bottom: 1.2cqw;
+}
+.qh-daily-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1.4cqw;
+  margin-bottom: 1.4cqw;
+}
 .qh-card {
   display: flex;
   flex-direction: column;
@@ -4677,6 +4704,13 @@ button.lb-row.tap:focus-visible {
   border: 0.35cqw solid #6a5c45;
   border-radius: 1.4cqw;
   background: linear-gradient(180deg, rgba(255, 248, 230, 0.72), rgba(228, 212, 174, 0.55));
+}
+.qh-card.daily {
+  gap: 0.7cqw;
+  padding: 1.5cqw 1.8cqw;
+}
+.qh-card.daily .qh-actions .btn {
+  min-height: max(36px, 8cqw);
 }
 .qh-card.ready {
   border-color: #1f6b2a;

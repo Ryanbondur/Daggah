@@ -27,6 +27,8 @@ import { clanRaidWeekKey } from './clanRaid';
 import { normalizeNightscarPity } from './nightscarPity';
 import type { GearPreset } from './gearPresets';
 import { sanitizeGearPresets } from './gearPresets';
+import type { DailyQuestSave } from '../data/quests';
+import { dailyQuestsForDay, normalizeDailyQuestSave } from '../data/quests';
 import type { DailyShopSave } from './shop';
 import { defaultDailyShop, normalizeDailyShop } from './shop';
 
@@ -181,19 +183,8 @@ export interface SaveData {
   seasonClaimed: string[];
   /** Distinct calendar days played this season (for Recruit tier). */
   seasonLoginDays: string[];
-  /** Daily quest progress counters (reset each calendar day). */
-  daily: {
-    dayKey: string;
-    questId: string;
-    stages: number;
-    dungeons: number;
-    salvage: number;
-    clan: number;
-    fullLoadout: number;
-    claimed: boolean;
-    /** Paid daily quest rerolls spent today (caps at DAILY_REROLL_LIMIT). */
-    rerolls: number;
-  };
+  /** Daily quest board (three quests) and progress counters. Resets each calendar day. */
+  daily: DailyQuestSave;
   /** Town/Camp daily merchant slate (seed + purchased indices). */
   shop: DailyShopSave;
   /** Last successful persist timestamp (local or import). */
@@ -280,13 +271,13 @@ export function defaultSave(now = Date.now()): SaveData {
     seasonLoginDays: [new Date(now).toISOString().slice(0, 10)],
     daily: {
       dayKey: new Date(now).toISOString().slice(0, 10),
-      questId: 'daily-stage-3',
+      questIds: dailyQuestsForDay(0).map((q) => q.id),
       stages: 0,
       dungeons: 0,
       salvage: 0,
       clan: 0,
       fullLoadout: 0,
-      claimed: false,
+      claimedIds: [],
       rerolls: 0,
     },
     shop: defaultDailyShop(now),
@@ -595,20 +586,7 @@ function migrateClanFields(parsed: Partial<SaveData>, fresh: SaveData, now: numb
     seasonLoginDays: Array.isArray(parsed.seasonLoginDays)
       ? parsed.seasonLoginDays.filter((x) => typeof x === 'string')
       : [day],
-    daily:
-      parsed.daily && typeof parsed.daily.dayKey === 'string'
-        ? {
-            dayKey: parsed.daily.dayKey,
-            questId: typeof parsed.daily.questId === 'string' ? parsed.daily.questId : fresh.daily.questId,
-            stages: Number(parsed.daily.stages) || 0,
-            dungeons: Number(parsed.daily.dungeons) || 0,
-            salvage: Number(parsed.daily.salvage) || 0,
-            clan: Number(parsed.daily.clan) || 0,
-            fullLoadout: Number(parsed.daily.fullLoadout) || 0,
-            claimed: !!parsed.daily.claimed,
-            rerolls: Math.max(0, Math.floor(Number(parsed.daily.rerolls) || 0)),
-          }
-        : { ...fresh.daily, dayKey: day },
+    daily: normalizeDailyQuestSave(parsed.daily, { ...fresh.daily, dayKey: day }),
     shop: normalizeDailyShop(parsed.shop, fresh.shop),
     ascendedPity: normalizeNightscarPity(parsed.ascendedPity),
     ascendedSeals: normalizeNonNegInt(parsed.ascendedSeals),
