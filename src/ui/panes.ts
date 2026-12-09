@@ -20,6 +20,7 @@ import {
   CLAN_CREATE_COST,
   CLAN_BOARD_TOP_N,
   CLAN_MAX_SIZE,
+  SEASON_WIN_DAY_CAP,
   TOKEN_DAY_CAP,
   canApproveJoins,
   canKickAi,
@@ -655,7 +656,7 @@ function renderClanHallPane(ctx: UIContext): string {
       <div>
         <b>Team CP ${fmt(bracket.teamCp)}</b>
         <span>${escapeHtml(bracketRangeLabel(bracket.bracket))} · Challenge-up ${bracket.challengeUpLeft}/1 today${mmrNote}</span>
-        <span class="clan-token-line">+${win} win / +${loss} loss · ${TOKEN_DAY_CAP}/day</span>
+        <span class="clan-token-line">+${win} win / +${loss} loss · ${TOKEN_DAY_CAP}/day · ${g.save.clanScoreWinsToday}/${SEASON_WIN_DAY_CAP} score</span>
       </div>
     </div>
     <div class="clan-raid-card">
@@ -893,7 +894,7 @@ export function renderClan(ctx: UIContext): string {
   return `<div class="pane-inner scroll clan-tab">
     <div class="tab-title">Clan <small>Season ${g.seasonNumber} · Day ${day}/30 · ${remain}</small></div>
     <div class="res-bar">
-      <span class="res"><img src="${asset('ui/clan-token.webp')}" alt="" />${fmt(tokens)} <small>${earned}/${TOKEN_DAY_CAP} today</small></span>
+      <span class="res"><img src="${asset('ui/clan-token.webp')}" alt="" />${fmt(tokens)} <small>${earned}/${TOKEN_DAY_CAP} today · ${g.save.clanScoreWinsToday}/${SEASON_WIN_DAY_CAP} score</small></span>
       <span class="res"><img src="${navIcon('crystal')}" alt="" />${fmt(g.save.crystals)}</span>
       <span class="res">${standing?.wins ?? 0}W / ${standing?.losses ?? 0}L</span>
     </div>

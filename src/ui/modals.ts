@@ -21,7 +21,7 @@ import {
 } from '../game/craft';
 import { CAPES } from '../data/capes';
 import { CLASS_BLURB, availableSpeeds, xpToNext } from '../data/xp';
-import { CLAN_CREATE_COST, CLAN_MAX_SIZE, TOKEN_DAY_CAP } from '../game/clan';
+import { CLAN_CREATE_COST, CLAN_MAX_SIZE, SEASON_WIN_DAY_CAP, TOKEN_DAY_CAP, dayKey } from '../game/clan';
 import type { ClanMember } from '../game/clan';
 import {
   changePassword,
@@ -62,6 +62,7 @@ import type { LiveMatchPayload } from '../game/matchmakingClient';
 import { buildOpponentRoster, type PvpDpsEntry, type PvpResult } from '../game/pvp';
 import {
   BAG_CAP,
+  CRYSTAL_KEY_DAY_CAP,
   DUNGEON_CRYSTAL_COST_PER_KEY,
   KEY_CAP,
   dungeonCrystalCost,
@@ -1285,24 +1286,27 @@ export function showDungeonKeyBuy(
 
   const paint = (qty: number): void => {
     g.refreshKeys();
+    g.refreshCrystalKeyDay();
     const s = g.save;
     const room = g.dungeonKeyRoom();
+    const boughtToday = s.crystalKeysBoughtToday;
+    const left = Math.max(0, CRYSTAL_KEY_DAY_CAP - boughtToday);
     const shortfall = Math.max(0, keysNeeded - s.keys);
-    const qtyMax = Math.max(0, room);
+    const qtyMax = Math.max(0, Math.min(room, left));
     const q = qtyMax === 0 ? 0 : Math.max(1, Math.min(qtyMax, Math.floor(qty)));
     const cost = g.crystalCostForDungeonKeys(q);
-    const canAfford = q >= 1 && q <= room && s.crystals >= cost;
+    const canAfford = q >= 1 && q <= qtyMax && s.crystals >= cost;
     const afterPreview = s.keys + q;
     const runsAfter = keysNeeded > 0 ? Math.floor(afterPreview / keysNeeded) : 0;
 
     const presetNums: number[] = [];
     const addPreset = (n: number) => {
-      if (n >= 1 && n <= room && !presetNums.includes(n)) presetNums.push(n);
+      if (n >= 1 && n <= qtyMax && !presetNums.includes(n)) presetNums.push(n);
     };
     addPreset(1);
     addPreset(shortfall);
     for (const runs of [1, 2, 3, 5]) addPreset(runs * keysNeeded);
-    addPreset(room);
+    addPreset(qtyMax);
     const presetChips = presetNums
       .slice(0, 6)
       .map((n) => {
@@ -1321,9 +1325,11 @@ export function showDungeonKeyBuy(
     const warn =
       room === 0
         ? `<p class="key-buy-warn">Key pouch is full (${s.keys}/${KEY_CAP}).</p>`
-        : !canAfford
-          ? `<p class="key-buy-warn">Need ${fmt(cost)} Crystals (you have ${fmt(s.crystals)}).</p>`
-          : '';
+        : left === 0
+          ? `<p class="key-buy-warn">Daily cap (${CRYSTAL_KEY_DAY_CAP}).</p>`
+          : !canAfford
+            ? `<p class="key-buy-warn">Need ${fmt(cost)} Crystals (you have ${fmt(s.crystals)}).</p>`
+            : '';
 
     const confirmLabel = canAfford
       ? `Confirm — spend ${fmt(cost)} Crystals`
@@ -1335,6 +1341,7 @@ export function showDungeonKeyBuy(
         <p class="key-buy-lead"><b>This spends Crystals.</b> ${escapeHtml(actionLabel)} is not free — you are buying Keys for <b>${escapeHtml(d.name)}</b>.</p>
         <div class="row"><span>${escapeHtml(actionLabel)} cost</span><b>${escapeHtml(formatDungeonKeyCost(keysNeeded))} <small>(${fmt(runCrystalCost)} Crystals / run)</small></b></div>
         <div class="row"><span>Your Keys</span><b><img class="inline-ico" src="${navIcon('key')}" alt="" /> ${s.keys}/${KEY_CAP}</b></div>
+        <div class="row"><span>Bought today</span><b>${boughtToday}/${CRYSTAL_KEY_DAY_CAP}</b></div>
         <div class="row"><span>Your Crystals</span><b><img class="inline-ico" src="${navIcon('crystal')}" alt="" /> ${fmt(s.crystals)}</b></div>
         <h3>How many Keys?</h3>
         <div class="key-buy-stepper">
@@ -1945,7 +1952,7 @@ export function showClanHall(ctx: UIContext): void {
     });
     const hallBanner = asset(g.clanBannerPath({ code: clan.code, rank: hallRank, isPlayer: true }));
     body = `<div class="clan-banner${hallForged ? ' clanforged' : ''}"><img src="${hallBanner}" alt="" /><div><b>${escapeHtml(clan.name)}</b><span>Code ${escapeHtml(clan.code)} · ${clan.members.length}/${CLAN_MAX_SIZE} · you: ${escapeHtml(role)}${hallForged ? ' · Clanforged crest' : ''}</span><div class="class-pips">${classCheck}</div></div></div>
-      <div class="clan-bracket-card"><span class="clan-bracket-pill ${bracket.bracket}">${escapeHtml(bracket.label)}</span><div><b>Team CP ${fmt(bracket.teamCp)}</b><span>${escapeHtml(bracketRangeLabel(bracket.bracket))} · Challenge-up ${bracket.challengeUpLeft}/1 today${mmrNote}</span><span class="clan-token-line">+${win} win / +${loss} loss · ${TOKEN_DAY_CAP}/day</span></div></div>
+      <div class="clan-bracket-card"><span class="clan-bracket-pill ${bracket.bracket}">${escapeHtml(bracket.label)}</span><div><b>Team CP ${fmt(bracket.teamCp)}</b><span>${escapeHtml(bracketRangeLabel(bracket.bracket))} · Challenge-up ${bracket.challengeUpLeft}/1 today${mmrNote}</span><span class="clan-token-line">+${win} win / +${loss} loss · ${TOKEN_DAY_CAP}/day · ${g.save.clanScoreWinsToday}/${SEASON_WIN_DAY_CAP} score</span></div></div>
       <p class="ai-banner">Permanent code ${escapeHtml(clan.code)} or one-time officer invites. Real joins replace spare AI of the same class first.</p>
       <div class="body-scroll">${rows}</div>
       ${pendingBlock}
@@ -2194,9 +2201,33 @@ export function showQuestHub(ctx: UIContext, tab: 'daily' | 'season' = 'daily'):
     </button>`;
   }).join('');
 
+  const weekly = g.clanWeeklyStatus();
+  const weeklyState = weekly.claimed ? 'on' : weekly.ready ? 'ready' : '';
+  const weeklyLabel = weekly.claimed
+    ? 'Claimed'
+    : !weekly.unlocked
+      ? 'Act 3'
+      : weekly.ready
+        ? 'Claim'
+        : 'In progress';
+  const weeklyCard = `<article class="qh-card ${weeklyState}">
+      <header><span class="qh-kicker">Week</span><span class="qh-prog">${weekly.wins}/${weekly.goal}</span></header>
+      <p class="qh-text">${escapeHtml(weekly.text)}</p>
+      <div class="qh-rewards">
+        <span class="qh-reward dust"><i class="dust"></i><b>${fmt(weekly.dust)}</b></span>
+        <span class="qh-reward"><img src="${asset('ui/clan-token.webp')}" alt="" /><b>${fmt(weekly.tokens)}</b></span>
+      </div>
+      <div class="qh-actions">
+        <button type="button" class="btn ${weekly.ready ? 'gold' : 'stone'}" data-action="claim-weekly" ${weekly.ready ? '' : 'disabled'}>
+          ${weeklyLabel}
+        </button>
+      </div>
+    </article>`;
+
   const dailyPane = `<div class="qh-pane" data-pane="daily" ${tab === 'daily' ? '' : 'hidden'}>
     <p class="tagline qh-daily-lead">${DAILY_QUEST_COUNT} daily quests today. Claim each one on its own.</p>
     <div class="qh-daily-list">${dailyCards}</div>
+    ${weeklyCard}
     <p class="tagline">Reroll one daily for ${DAILY_REROLL_CRYSTAL_COST} crystals (${DAILY_REROLL_LIMIT}/day, shared). Progress on other counters is kept.</p>
   </div>`;
 
@@ -2251,6 +2282,12 @@ export function showQuestHub(ctx: UIContext, tab: 'daily' | 'season' = 'daily'):
       });
       return;
     }
+    if (act === 'claim-weekly') {
+      const err = g.claimClanWeekly();
+      if (err) g.toast(err, 'info');
+      else showQuestHub(ctx, 'daily');
+      return;
+    }
     if (act === 'claim-daily') {
       const id = t.dataset.id;
       if (!g.claimDaily(id)) {
@@ -2288,6 +2325,7 @@ export function showQuestHub(ctx: UIContext, tab: 'daily' | 'season' = 'daily'):
 export function showSeasonBoard(ctx: UIContext): void {
   const g = ctx.game;
   g.refreshDaily();
+  g.refreshClanTokenDay();
   g.noteSeasonLogin();
   const day = g.seasonDay;
   const remainMs = g.seasonRemainingMs;
@@ -2316,6 +2354,7 @@ export function showSeasonBoard(ctx: UIContext): void {
         <div class="row"><span>Clan record</span><b>${g.playerClanBoardStanding()?.wins ?? 0}W / ${g.playerClanBoardStanding()?.losses ?? 0}L</b></div>
         <div class="row"><span>Your clan tokens</span><b>${fmt(g.save.clanTokens)}</b></div>
         <div class="row"><span>Tokens today</span><b>${g.save.clanTokensEarnedToday} / ${TOKEN_DAY_CAP}</b></div>
+        <div class="row"><span>Score wins</span><b>${g.save.clanScoreWinsToday} / ${SEASON_WIN_DAY_CAP} today</b></div>
         <div class="row"><span>Login days</span><b>${g.save.seasonLoginDays.length}</b></div>
         <div class="row"><span>Marks</span><b>${fmt(g.seasonLegacy.marks)}</b></div>
         <div class="row"><span>Titles</span><b>${escapeHtml(seasonTitleLabel(g.seasonLegacy.titles))}</b></div>
@@ -2449,17 +2488,18 @@ export function showClanInspect(
 export function showClanArmorer(ctx: UIContext): void {
   const g = ctx.game;
   const nightscarOk = g.save.clanNightscarUnlocked;
+  const stock = new Set(g.armorerStock());
+  const bought = g.save.clanArmorerBoughtDayKey === dayKey();
   const offers = CLAN_VENDOR.map((o, i) => {
+    if (!stock.has(i)) return '';
     const locked = !!o.nightscarOnly && !nightscarOk;
-    const afford = !locked && g.save.clanTokens >= o.cost;
-    const note = locked
-      ? 'Needs a Nightscar-bracket match'
-      : 'Clanforged set · Gear Lv.18–20';
+    const afford = !locked && !bought && g.save.clanTokens >= o.cost;
+    const note = locked ? 'Nightscar' : bought ? 'Bought' : '';
     // Avoid class "dim" (modal overlay). Use is-dim for unaffordable rows.
-    return `<div class="vendor-row${afford ? '' : ' is-dim'}${locked ? ' locked' : ''}" role="button" tabindex="${locked ? '-1' : '0'}"
-      data-action="buy" data-i="${i}" ${locked ? 'aria-disabled="true"' : ''}>
+    return `<div class="vendor-row${afford ? '' : ' is-dim'}${locked ? ' locked' : ''}" role="button" tabindex="${locked || bought ? '-1' : '0'}"
+      data-action="buy" data-i="${i}" ${locked || bought ? 'aria-disabled="true"' : ''}>
       <img src="${itemIcon({ slot: o.slot, icon: 'k', weaponType: CLASS_WEAPON_TYPE[g.save.heroClass], armorType: CLASS_ARMOR_TYPE[g.save.heroClass] })}" alt="" />
-      <span><b>${escapeHtml(o.label)}</b><small>${escapeHtml(note)}${o.nightscarOnly ? ' · Nightscar exclusive' : ''}</small></span>
+      <span><b>${escapeHtml(o.label)}</b>${note ? `<small>${escapeHtml(note)}</small>` : ''}</span>
       <b class="price"><img src="${asset('ui/clan-token.webp')}" alt="" />${o.cost}</b>
     </div>`;
   }).join('');
@@ -2467,8 +2507,8 @@ export function showClanArmorer(ctx: UIContext): void {
     `<div class="sheet">
       <h2>Clan Armorer</h2>
       <div class="body">
-        <p>Trade Clan Tokens for <b>Clanforged</b> war-gear. Wear 2 for +8% PvP CP; wear 4 for +10% token gains. Legendaries open after a Nightscar-bracket match.</p>
         <div class="row"><span>Your tokens</span><b>${fmt(g.save.clanTokens)}</b></div>
+        <div class="row"><span>Today</span><b>${bought ? '1/1' : '0/1'}</b></div>
         <div class="row"><span>Nightscar shop</span><b>${nightscarOk ? 'Unlocked' : 'Locked'}</b></div>
         <div class="vendor-list">${offers}</div>
       </div>
