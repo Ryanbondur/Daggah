@@ -602,7 +602,7 @@ function hallSection(ctx: UIContext): ClanHallSection {
 function clanSectionBar(active: ClanHallSection): string {
   return `<div class="clan-secs" role="tablist" aria-label="Hall sections">${CLAN_HALL_SECTIONS.map(
     (t) =>
-      `<button type="button" class="clan-sec ${t.id === active ? 'on' : ''}" data-action="clan-section" data-section="${t.id}" role="tab" aria-selected="${t.id === active ? 'true' : 'false'}">${t.label}</button>`,
+      `<button type="button" class="btn ${t.id === active ? 'gold' : 'stone'} clan-sec" data-action="clan-section" data-section="${t.id}" role="tab" aria-selected="${t.id === active ? 'true' : 'false'}">${t.label}</button>`,
   ).join('')}</div>`;
 }
 

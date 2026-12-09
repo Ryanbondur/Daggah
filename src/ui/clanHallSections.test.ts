@@ -47,6 +47,8 @@ describe('clan hall sections', () => {
     expect(overview).toContain('data-section="roster"');
     expect(overview).toContain('data-section="season"');
     expect(overview).toContain('aria-selected="true"');
+    expect(overview).toContain('class="btn gold clan-sec"');
+    expect(overview).toContain('class="btn stone clan-sec"');
     expect(overview).toContain('Invite');
     expect(overview).toContain('Copy code');
     expect(overview).toContain('Leave clan');
