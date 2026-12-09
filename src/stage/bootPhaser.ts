@@ -26,7 +26,11 @@ export function ensurePhaser(game: Game, parent: HTMLElement): Promise<PhaserHan
       scene,
       banner: false,
       audio: { noAudio: true },
-      render: { antialias: true, roundPixels: false },
+      // Illustrated art, not pixel art. pixelArt / roundPixels would crunch it.
+      // HTMLImageElement shares the browser image cache with the UI preloader
+      // and avoids the XHR blob path that drops decodes under a full queue.
+      loader: { imageLoadType: 'HTMLImageElement', maxParallelDownloads: 6 },
+      render: { antialias: true, roundPixels: false, pixelArt: false },
     });
   })();
   return pending;

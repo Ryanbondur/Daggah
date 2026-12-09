@@ -9,7 +9,8 @@ import { ENEMY_SPRITES, SKILL_IDS, asset, heroSprite, skillIcon } from '../ui/as
 import type { HeroClass } from '../data/types';
 import { footOriginY, groundLineY, spriteTopY } from './ground';
 import { heroSpriteAspect } from '../ui/portrait';
-import { paintFallbackMedallion } from './textureFallback';
+import { isBackdropSource, paintFallbackMedallion } from './textureFallback';
+import { retryImageUrl } from '../ui/safeImage';
 import { campHeroVisual, enemyFaceTowardX, enemyFlipX } from './visual';
 
 /** Where the backdrop's floor edge (BG_GROUND_LINE of the art) sits; independent of the actor ground line. */
@@ -59,6 +60,10 @@ export class StageScene extends Phaser.Scene {
   private unsub: (() => void) | null = null;
   private clock = 0;
   private heroKey = 'hero-warrior';
+  private textureUrls = new Map<string, string>();
+  private textureTries = new Map<string, number>();
+  /** Offsets damage numbers that land in the same frame so they don't stack. */
+  private floatStack = 0;
 
   constructor(game: Game) {
     super('stage');
@@ -66,49 +71,66 @@ export class StageScene extends Phaser.Scene {
   }
 
   preload(): void {
-    this.load.on('loaderror', (file: { key?: string; type?: string }) => {
-      const key = file.key;
-      if (!key || (file.type && file.type !== 'image') || this.textures.exists(key)) return;
-      const canvas = document.createElement('canvas');
-      canvas.width = 96;
-      canvas.height = 96;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-      paintFallbackMedallion(ctx, 96);
-      this.textures.addCanvas(key, canvas);
+    // Decode through <img>, same as the UI, so a cancelled DOM fetch cannot
+    // poison the XHR cache Phaser used to load from.
+    this.load.imageLoadType = 'HTMLImageElement';
+    this.load.on('loaderror', (file: { key?: string; type?: string; src?: string; url?: string }) => {
+      this.onTextureError(file);
     });
-    this.load.image('bg-cavern', asset('bg/bg-deep-cavern.jpg'));
-    this.load.image('bg-ember', asset('bg/bg-ember-hollow.jpg'));
-    this.load.image('bg-bone', asset('bg/bg-bone-gallery.jpg'));
-    this.load.image('bg-frost', asset('bg/bg-frostvein.jpg'));
-    this.load.image('bg-mire', asset('bg/bg-witchmire.jpg'));
-    this.load.image('bg-cinder', asset('bg/bg-cinderreach.jpg'));
-    this.load.image('bg-spire', asset('bg/bg-ashen-spire.jpg'));
-    this.load.image('bg-echo', asset('bg/bg-echoing-dark.jpg'));
-    this.load.image('bg-void', asset('bg/bg-voidgate.jpg'));
-    this.load.image('bg-nightscar', asset('bg/bg-nightscar-depths.jpg'));
-    this.load.image('bg-clan', asset('bg/bg-clan-arena.jpg'));
+    this.queueTexture('bg-cavern', asset('bg/bg-deep-cavern.jpg'));
+    this.queueTexture('bg-ember', asset('bg/bg-ember-hollow.jpg'));
+    this.queueTexture('bg-bone', asset('bg/bg-bone-gallery.jpg'));
+    this.queueTexture('bg-frost', asset('bg/bg-frostvein.jpg'));
+    this.queueTexture('bg-mire', asset('bg/bg-witchmire.jpg'));
+    this.queueTexture('bg-cinder', asset('bg/bg-cinderreach.jpg'));
+    this.queueTexture('bg-spire', asset('bg/bg-ashen-spire.jpg'));
+    this.queueTexture('bg-echo', asset('bg/bg-echoing-dark.jpg'));
+    this.queueTexture('bg-void', asset('bg/bg-voidgate.jpg'));
+    this.queueTexture('bg-nightscar', asset('bg/bg-nightscar-depths.jpg'));
+    this.queueTexture('bg-clan', asset('bg/bg-clan-arena.jpg'));
     for (const c of ['Warrior', 'Mage', 'Ranger', 'Rogue'] as HeroClass[]) {
-      this.load.image(`hero-${c.toLowerCase()}`, heroSprite(c));
+      this.queueTexture(`hero-${c.toLowerCase()}`, heroSprite(c));
     }
-    this.load.image('camp', asset('sprites/camp-tent-fire.webp'));
-    for (const key of ENEMY_SPRITES) this.load.image(key, asset(`sprites/${key}.webp`));
-    for (const id of SKILL_IDS) this.load.image(`skill-${id}`, skillIcon(id));
+    this.queueTexture('camp', asset('sprites/camp-tent-fire.webp'));
+    for (const key of ENEMY_SPRITES) this.queueTexture(key, asset(`sprites/${key}.webp`));
+    for (const id of SKILL_IDS) this.queueTexture(`skill-${id}`, skillIcon(id));
+  }
+
+  private queueTexture(key: string, url: string): void {
+    this.textureUrls.set(key, url);
+    this.load.image(key, url);
+  }
+
+  /**
+   * One retry, then a small medallion for sprites only.
+   * Backdrops stay on the camera color — stretching the medallion to 1280×720
+   * is the giant hooded face behind Clan 4v4.
+   */
+  private onTextureError(file: { key?: string; type?: string; src?: string; url?: string }): void {
+    const key = file.key;
+    if (!key || (file.type && file.type !== 'image')) return;
+    const raw = String(file.src || file.url || this.textureUrls.get(key) || '');
+    const tries = this.textureTries.get(key) ?? 0;
+    if (raw && tries < 1) {
+      this.textureTries.set(key, tries + 1);
+      if (this.textures.exists(key)) this.textures.remove(key);
+      const next = retryImageUrl(raw);
+      this.textureUrls.set(key, next);
+      this.load.image(key, next);
+      return;
+    }
+    if (key.startsWith('bg-') || this.textures.exists(key)) return;
+    const canvas = document.createElement('canvas');
+    canvas.width = 96;
+    canvas.height = 96;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    paintFallbackMedallion(ctx, 96);
+    this.textures.addCanvas(key, canvas);
   }
 
   create(): void {
     this.cameras.main.setBackgroundColor('#0b0b12');
-    this.makeWideBg('bg-cavern', 'cavern');
-    this.makeWideBg('bg-ember', 'ember');
-    this.makeWideBg('bg-bone', 'bone');
-    this.makeWideBg('bg-frost', 'frost');
-    this.makeWideBg('bg-mire', 'mire');
-    this.makeWideBg('bg-cinder', 'cinder');
-    this.makeWideBg('bg-spire', 'spire');
-    this.makeWideBg('bg-echo', 'echo');
-    this.makeWideBg('bg-void', 'void');
-    this.makeWideBg('bg-nightscar', 'nightscar');
-    this.makeWideBg('bg-clan', 'clan');
     this.heroKey = `hero-${this.game_.save.heroClass.toLowerCase()}`;
 
     const g = this.make.graphics({ x: 0, y: 0 }, false);
@@ -171,21 +193,75 @@ export class StageScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.unsub?.());
   }
 
-  private makeWideBg(texKey: string, id: BackgroundId): void {
-    const src = this.textures.get(texKey).getSourceImage() as HTMLImageElement;
+  private bgTextureKey(id: BackgroundId): string {
+    const keys: Record<BackgroundId, string> = {
+      cavern: 'bg-cavern',
+      ember: 'bg-ember',
+      bone: 'bg-bone',
+      frost: 'bg-frost',
+      mire: 'bg-mire',
+      cinder: 'bg-cinder',
+      spire: 'bg-spire',
+      echo: 'bg-echo',
+      void: 'bg-void',
+      nightscar: 'bg-nightscar',
+      clan: 'bg-clan',
+    };
+    return keys[id];
+  }
+
+  /** One mirrored backdrop at a time. Eleven 2560×720 canvases blow the phone GPU and drop later decodes. */
+  private ensureWideBg(id: BackgroundId): void {
+    if (this.bgSprites[id]) return;
+    const texKey = this.bgTextureKey(id);
+    if (!this.textures.exists(texKey)) return;
+    const src = this.textures.get(texKey).getSourceImage() as { width?: number; height?: number };
+    const w = src?.width ?? 0;
+    const h = src?.height ?? 0;
+    if (!isBackdropSource(w, h)) return;
     const canvas = this.textures.createCanvas(`${texKey}-wide`, BG_SRC_W * 2, BG_SRC_H);
     if (!canvas) return;
     const ctx = canvas.getContext();
-    ctx.drawImage(src, 0, 0, BG_SRC_W, BG_SRC_H);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(src as CanvasImageSource, 0, 0, BG_SRC_W, BG_SRC_H);
     ctx.save();
     ctx.translate(BG_SRC_W * 2, 0);
     ctx.scale(-1, 1);
-    ctx.drawImage(src, 0, 0, BG_SRC_W, BG_SRC_H);
+    ctx.drawImage(src as CanvasImageSource, 0, 0, BG_SRC_W, BG_SRC_H);
     ctx.restore();
     canvas.refresh();
     const sprite = this.add.tileSprite(0, 0, 100, 100, `${texKey}-wide`).setOrigin(0, 0).setDepth(0);
     sprite.setVisible(false);
     this.bgSprites[id] = sprite;
+  }
+
+  private releaseWideBg(id: BackgroundId): void {
+    const sprite = this.bgSprites[id];
+    if (!sprite) return;
+    sprite.destroy();
+    delete this.bgSprites[id];
+    const wide = `${this.bgTextureKey(id)}-wide`;
+    if (this.textures.exists(wide)) this.textures.remove(wide);
+  }
+
+  /** Pick up a texture that finished after the sprite was created (retry after a failed decode). */
+  private bindTexture(sprite: Phaser.GameObjects.Image, key: string): void {
+    if (!key || sprite.texture.key === key) return;
+    if (!this.textures.exists(key)) return;
+    const src = this.textures.get(key).getSourceImage() as { width?: number };
+    if ((src?.width ?? 0) < 8) return;
+    sprite.setTexture(key);
+    sprite.setOrigin(0.5, footOriginY(key));
+  }
+
+  /**
+   * Living hit cue. setTintFill replaces every texel with white; combined with
+   * the enemy preFX glow it can leave the WebGL pipeline stuck on that white shader.
+   */
+  private restTint(sprite: Phaser.GameObjects.Image, tint?: number): void {
+    if (sprite.tintFill) sprite.resetPipeline();
+    if (tint != null) sprite.setTint(tint);
+    else sprite.clearTint();
   }
 
   // ---- frame --------------------------------------------------------------
@@ -221,10 +297,12 @@ export class StageScene extends Phaser.Scene {
     else if (inBattle && battle) this.renderBattle(battle, W, H, dt);
     else this.renderCamp(W, H);
 
+    this.floatStack = 0;
     const q = this.queue;
     this.queue = [];
     for (const ev of q) this.handleEvent(ev, W, H);
 
+    this.floatStack = 0;
     const pq = this.pvpQueue;
     this.pvpQueue = [];
     for (const ev of pq) this.handlePvpEvent(ev, W, H);
@@ -249,9 +327,10 @@ export class StageScene extends Phaser.Scene {
 
   private layoutBg(W: number, H: number, bg: BackgroundId): void {
     if (this.currentBg !== bg) {
-      for (const s of Object.values(this.bgSprites)) s?.setVisible(false);
+      if (this.currentBg) this.releaseWideBg(this.currentBg);
       this.currentBg = bg;
     }
+    this.ensureWideBg(bg);
     const sprite = this.bgSprites[bg];
     if (!sprite) return;
     const scale = (BG_FLOOR_ANCHOR * H) / (BG_GROUND_LINE * BG_SRC_H);
@@ -284,9 +363,7 @@ export class StageScene extends Phaser.Scene {
 
     const sh = H * 0.34;
     const campHero = campHeroVisual(this.game_.save.heroClass);
-    if (this.textures.exists(campHero.key) && this.heroSleep.texture.key !== campHero.key) {
-      this.heroSleep.setTexture(campHero.key);
-    }
+    this.bindTexture(this.heroSleep, campHero.key);
     this.heroSleep.setOrigin(0.5, footOriginY(this.heroSleep.texture.key));
     this.heroSleep.setVisible(true);
     this.heroSleep.setDisplaySize(sh * campHero.aspect, sh);
@@ -354,10 +431,8 @@ export class StageScene extends Phaser.Scene {
     this.clearRaidAllyViews();
     this.hero.setVisible(true);
     const want = `hero-${this.game_.save.heroClass.toLowerCase()}`;
-    if (want !== this.heroKey && this.textures.exists(want)) {
-      this.heroKey = want;
-      this.hero.setTexture(want);
-    }
+    if (want !== this.heroKey && this.textures.exists(want)) this.heroKey = want;
+    this.bindTexture(this.hero, this.heroKey);
 
     const hH = H * 0.34;
     const hW = hH * heroSpriteAspect(this.game_.save.heroClass);
@@ -479,6 +554,7 @@ export class StageScene extends Phaser.Scene {
       }
     }
     const s = view.sprite;
+    this.bindTexture(s, `hero-${a.heroClass.toLowerCase()}`);
     s.setDisplaySize(hW, hH);
     s.setPosition(x, y);
     s.setRotation(rot);
@@ -488,14 +564,14 @@ export class StageScene extends Phaser.Scene {
       s.setRotation(p * 0.7);
       s.x += p * W * 0.03;
       s.y -= Math.sin(p * Math.PI) * H * 0.025;
-      s.setTintFill(0xffffff);
+      this.restTint(s);
       view.bar.clear();
       view.tag?.setVisible(false);
       return;
     }
     s.setAlpha(1);
-    if (a.hitFlash > 0) s.setTintFill(0xffffff);
-    else s.clearTint();
+    if (a.hitFlash > 0) s.setTint(0xfff0dc);
+    else this.restTint(s);
 
     const bar = view.bar;
     bar.clear();
@@ -704,6 +780,7 @@ export class StageScene extends Phaser.Scene {
       if (e.attackAnim > 0) x -= Math.sin(Math.PI * (1 - e.attackAnim / 0.25)) * W * 0.035;
     }
     const s = view.sprite;
+    this.bindTexture(s, e.def.sprite);
     s.setDisplaySize(w, h);
     s.setPosition(x, y);
     this.applyEnemyFacing(s, e.x, faceTowardX);
@@ -713,15 +790,15 @@ export class StageScene extends Phaser.Scene {
       s.setRotation(p * 0.7);
       s.x += p * W * 0.04;
       s.y -= Math.sin(p * Math.PI) * H * 0.03;
-      s.setTintFill(0xffffff);
+      this.restTint(s);
       view.bar.clear();
       return;
     }
     s.setRotation(e.stunT > 0 ? Math.sin(this.clock * 30) * 0.05 : 0);
-    if (e.hitFlash > 0) s.setTintFill(0xffffff);
-    else if (e.shredT > 0) s.setTint(0xffb0b0);
-    else if (e.hunt > 0) s.setTint(0xffc56a);
-    else s.clearTint();
+    if (e.hitFlash > 0) s.setTint(0xfff0dc);
+    else if (e.shredT > 0) this.restTint(s, 0xffb0b0);
+    else if (e.hunt > 0) this.restTint(s, 0xffc56a);
+    else this.restTint(s);
 
     const bar = view.bar;
     bar.clear();
@@ -831,6 +908,7 @@ export class StageScene extends Phaser.Scene {
       }
     }
     const s = view.sprite;
+    this.bindTexture(s, `hero-${f.heroClass.toLowerCase()}`);
     s.setDisplaySize(hW, hH);
     s.setPosition(x, y);
     s.setRotation(rot);
@@ -840,15 +918,15 @@ export class StageScene extends Phaser.Scene {
       s.setRotation(p * 0.7 * (f.team === 'ally' ? -1 : 1));
       s.x += p * W * 0.03 * (f.team === 'ally' ? -1 : 1);
       s.y -= Math.sin(p * Math.PI) * H * 0.025;
-      s.setTintFill(0xffffff);
+      this.restTint(s, f.team === 'enemy' ? 0xffc0c0 : undefined);
       view.bar.clear();
       view.tag?.setVisible(false);
       return;
     }
     s.setAlpha(1);
-    if (f.hitFlash > 0) s.setTintFill(0xffffff);
-    else if (f.team === 'enemy') s.setTint(0xffc0c0);
-    else s.clearTint();
+    if (f.hitFlash > 0) s.setTint(0xfff0dc);
+    else if (f.team === 'enemy') this.restTint(s, 0xffc0c0);
+    else this.restTint(s);
 
     const bar = view.bar;
     bar.clear();
@@ -1096,8 +1174,15 @@ export class StageScene extends Phaser.Scene {
       pop?: boolean;
     },
   ): Phaser.GameObjects.Text {
+    const slot = this.floatStack++;
+    // Same-frame 4v4 casts share a point. Step a full line so the words don't occupy the same pixels.
+    const line = Math.max(16, Math.round(o.size));
+    const row = slot === 0 ? 0 : 1 + ((slot - 1) % 4);
+    const col = slot === 0 ? 0 : ((slot - 1) % 3) - 1;
+    const x0 = x + col * Math.round(line * 0.55);
+    const y0 = y - row * line;
     const t = this.add
-      .text(x, y, text, {
+      .text(x0, y0, text, {
         fontFamily: o.family ?? '"Lilita One", Impact, sans-serif',
         fontStyle: o.weight ?? 'normal',
         fontSize: `${Math.round(o.size)}px`,
@@ -1113,7 +1198,7 @@ export class StageScene extends Phaser.Scene {
     }
     this.tweens.add({
       targets: t,
-      y: y - o.rise,
+      y: y0 - o.rise,
       alpha: { from: 1, to: 0 },
       duration: o.life,
       delay: o.pop ? 250 : 0,
