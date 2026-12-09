@@ -143,8 +143,6 @@ import {
   sanitizeClanCode,
   sanitizeClanName,
   sanitizeMemberName,
-  seasonDay,
-  seasonRemainingMs,
   setMemberRole,
   viewClanForHuman,
   type ClanLeaderboardEntry,
@@ -164,6 +162,9 @@ import {
   type LivingAiWorld,
 } from './livingAiClans';
 import { mergeLiveWithLivingAi, mergePlayerOntoBoard } from './clanBoardClient';
+import { currentGlobalSeason, seasonNow } from './seasonAuthority';
+import { seasonDayNumber, seasonRemainingMsAt } from './seasonClock';
+import { alignSaveToGlobalSeason, rollSeasonProgress } from './seasonReset';
 import {
   CLANFORGED_BANNER_BLURB,
   CLANFORGED_BANNER_LABEL,
@@ -342,7 +343,8 @@ export type GameEvent =
   | { t: 'result'; result: RunResult }
   | { t: 'pvpFx'; ev: PvpEvent }
   | { t: 'pvp'; result: PvpResult; tokens: number }
-  | { t: 'chat'; text: string };
+  | { t: 'chat'; text: string }
+  | { t: 'season-reset' };
 
 /** Clan Armorer catalog (GDD Clanforged). Legendaries are Nightscar-exclusive. */
 export const CLAN_VENDOR: {
@@ -492,11 +494,14 @@ export class Game {
   private fightDeaths = 0;
   /** Suppress per-event toasts/chat while applying AFK catch-up. */
   private quiet = false;
+  /** Guards season sync against re-entry from publish/render. */
+  private seasonSyncing = false;
 
   constructor(storage?: Storage, rng: Rng = defaultRng) {
     this.storage = storage;
     this.rng = rng;
     this.save = loadSave(storage);
+    this.syncGlobalSeason();
     this.stripWrongClassEquipped();
     this.refreshKeys();
     this.refreshDaily();
@@ -508,8 +513,9 @@ export class Game {
     // Living AI world is seeded lazily on clan board / queue (avoid boot cost).
   }
 
-  /** Seed / migrate living AI clans for the current season. */
+  /** Seed / migrate living AI clans for the current global season. */
   ensureLivingAiWorld(now = Date.now()): LivingAiWorld {
+    if (!this.seasonSyncing) this.syncGlobalSeason();
     const world = sanitizeLivingAiWorld(
       this.save.livingAiWorld,
       this.save.season.seasonId,
@@ -793,7 +799,13 @@ export class Game {
   importSaveCode(code: string): string | null {
     const result = importSaveCode(code);
     if (!result.ok) return result.error;
-    this.save = result.save;
+    const aligned = alignSaveToGlobalSeason(result.save, seasonNow());
+    if (aligned.rolled) {
+      this.applySeasonResetRuntime(aligned.save, 'rollover', aligned.grantedNames);
+      this.toast('Save imported', 'good');
+      return null;
+    }
+    this.save = aligned.save;
     this.stripWrongClassEquipped();
     this.battle = null;
     this.pvpPlayback = null;
@@ -2288,7 +2300,7 @@ export class Game {
       }
       return;
     }
-    const day = seasonDay(this.save.season, now);
+    const day = seasonDayNumber(now);
     this.save.daily = {
       dayKey: key,
       questIds: dailyQuestsForDay(day - 1).map((q) => q.id),
@@ -2756,12 +2768,58 @@ export class Game {
     return this.save.clan;
   }
 
+  /** Global season number (shared by every player at this instant). */
+  get seasonNumber(): number {
+    return currentGlobalSeason().seasonId;
+  }
+
   get seasonDay(): number {
-    return seasonDay(this.save.season);
+    return seasonDayNumber(seasonNow());
   }
 
   get seasonRemainingMs(): number {
-    return seasonRemainingMs(this.save.season);
+    return seasonRemainingMsAt(seasonNow());
+  }
+
+  /**
+   * Snap the save onto the global season. Wipes progression once when the
+   * stored season id is behind. Same id with a personal start only rewrites
+   * the window. Returns true when a rollover wipe ran.
+   */
+  syncGlobalSeason(now = seasonNow()): boolean {
+    if (this.seasonSyncing) return false;
+    this.seasonSyncing = true;
+    try {
+      const result = alignSaveToGlobalSeason(this.save, now);
+      if (result.rolled) {
+        this.applySeasonResetRuntime(result.save, 'rollover', result.grantedNames);
+        return true;
+      }
+      if (result.patched) {
+        this.save = result.save;
+        this.persist();
+      }
+      return false;
+    } finally {
+      this.seasonSyncing = false;
+    }
+  }
+
+  /** Replace the in-memory save (cloud pull). A season wipe re-opens class pick. */
+  replaceSave(save: SaveData): void {
+    const rolled = this.save.classPicked && !save.classPicked;
+    this.save = save;
+    if (rolled) {
+      this.battle = null;
+      this.pvpPlayback = null;
+      this.mode = 'camp';
+      this.dungeonCtx = null;
+      this.lives = MAX_LIVES;
+      this.say(`Season ${save.season.seasonId} begins. Re-pick your class.`);
+      this.emit({ t: 'season-reset' });
+    }
+    this.persist();
+    this.emit({ t: 'change' });
   }
 
   /** Stable human id for shared clan halls (auth userId when signed in). */
@@ -2880,7 +2938,12 @@ export class Game {
   }
 
   private publishHall(): void {
+    if (!this.seasonSyncing) this.syncGlobalSeason();
     if (!this.save.clan) return;
+    const seasonId = currentGlobalSeason().seasonId;
+    if (this.save.clan.seasonId !== seasonId) {
+      this.save.clan = { ...this.save.clan, seasonId };
+    }
     publishClanHall(this.storage, this.save.clan);
     if (canUseClanHallCloud(this.storage)) {
       void cloudPublishHall(this.storage, this.save.clan).then((result) => {
@@ -3909,63 +3972,54 @@ export class Game {
     return null;
   }
 
-  /** Local season reset hook — wipes progression, keeps clan membership + cosmetics. */
+  /**
+   * Playtest wipe onto the current global season.
+   * Does not open a private next season. A save already behind the clock
+   * takes the normal one-time rollover instead of wiping twice.
+   */
   resetSeasonLocal(): void {
-    const clan = this.save.clan;
-    const seasonId = this.save.season.seasonId + 1;
-    const keepTokens = 0; // GDD: clan tokens reset
-    const everTut = this.save.tutorial.everCompleted;
-    const lastSeen = this.save.lastSeenContentVersion;
-    // Award Clanforged crest to this season's top 3 before wiping the board.
-    const granted = this.grantSeasonTop3Clanforged();
-    const keepCosmetics = sanitizeClanCosmetics(this.save.clanCosmetics);
-    this.save = defaultSave();
-    this.wipeActProgress();
-    this.save.tutorial.everCompleted = everTut;
-    this.save.tutorial.step = everTut ? TUTORIAL_STEPS.length : 0;
-    this.save.tutorial.skipped = false;
-    this.save.lastSeenContentVersion = lastSeen;
-    this.save.clanCosmetics = keepCosmetics;
-    this.save.clan = clan
-      ? {
-          ...clan,
-          members: clan.members.map((m) =>
-            normalizeClanMember(
-              m.isPlayer
-                ? {
-                    ...m,
-                    level: 1,
-                    cp: 0,
-                    loadout: [...DEFAULT_LOADOUT[m.heroClass]],
-                    primary: null,
-                    heroClass: m.heroClass,
-                    isAi: false,
-                  }
-                : m,
-            ),
-          ),
-        }
-      : null;
-    this.save.season = { seasonId, startedAt: Date.now() };
-    this.save.clanTokens = keepTokens;
-    this.save.clanChallengeUpDayKey = '';
-    this.save.clanNightscarUnlocked = false;
-    this.save.clanNightscarMmr = 0;
-    this.save.livingAiWorld = null;
+    const now = seasonNow();
+    const stored = this.save.season?.seasonId ?? 0;
+    if (stored >= 1 && stored < currentGlobalSeason(now).seasonId) {
+      this.syncGlobalSeason(now);
+      return;
+    }
     this.ensureLivingAiWorld();
-    this.save.classPicked = false;
+    const rolled = rollSeasonProgress(this.save, now);
+    this.seasonSyncing = true;
+    try {
+      this.applySeasonResetRuntime(rolled.save, 'playtest', rolled.grantedNames);
+    } finally {
+      this.seasonSyncing = false;
+    }
+  }
+
+  /** Shared runtime half of a season wipe (battle cleared, class pick, cloud push). */
+  private applySeasonResetRuntime(
+    next: SaveData,
+    kind: 'rollover' | 'playtest',
+    grantedNames: string[],
+  ): void {
+    this.save = next;
     this.battle = null;
     this.pvpPlayback = null;
     this.mode = 'camp';
     this.dungeonCtx = null;
     this.lives = MAX_LIVES;
     const crestNote =
-      granted.length > 0
-        ? ` Clanforged crest awarded to ${granted.slice(0, 3).join(', ')}.`
+      grantedNames.length > 0
+        ? ` Clanforged crest awarded to ${grantedNames.slice(0, 3).join(', ')}.`
         : '';
-    this.say(`Season ${seasonId} begins. Re-pick your class.${crestNote}`);
+    const seasonId = next.season.seasonId;
+    this.say(
+      kind === 'rollover'
+        ? `Season ${seasonId} begins. Re-pick your class.${crestNote}`
+        : `Season ${seasonId} progress reset. Re-pick your class.${crestNote}`,
+    );
     this.emit({ t: 'run' });
+    this.emit({ t: 'season-reset' });
     this.changed();
+    if (this.save.clan) this.publishHall();
     flushCloudPush(this.storage, this.save);
   }
 

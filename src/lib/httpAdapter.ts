@@ -12,6 +12,7 @@ import {
 } from '../../api/_lib/clanApi';
 import { OPTIONS as matchOptions, POST as matchPost } from '../../api/_lib/matchApi';
 import { GET, OPTIONS, PUT } from '../../api/_lib/saveApi';
+import { GET as seasonGet, OPTIONS as seasonOptions } from '../../api/_lib/seasonApi';
 import { GET as pingGet } from '../../api/ping';
 
 /** Convert a Node IncomingMessage into a web Request for local Vite / start adapters. */
@@ -95,6 +96,32 @@ export async function handleDaggahSaveApi(
             headers: { allow: 'GET, POST, OPTIONS', 'cache-control': 'private, no-store' },
           },
         );
+    }
+    await writeWebResponse(res, response);
+    return true;
+  }
+
+  if (path === '/api/daggah-season') {
+    let response: Response;
+    switch (req.method) {
+      case 'GET':
+      case 'HEAD':
+        response = await seasonGet();
+        break;
+      case 'OPTIONS':
+        response = await seasonOptions();
+        break;
+      default:
+        response = Response.json(
+          { error: 'method_not_allowed' },
+          {
+            status: 405,
+            headers: { allow: 'GET, OPTIONS', 'cache-control': 'private, no-store' },
+          },
+        );
+    }
+    if (req.method === 'HEAD') {
+      response = new Response(null, { status: response.status, headers: response.headers });
     }
     await writeWebResponse(res, response);
     return true;

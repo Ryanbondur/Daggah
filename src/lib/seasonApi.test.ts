@@ -1,0 +1,38 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { GET as seasonGet } from '../../api/_lib/seasonApi';
+import { globalSeasonAt, seasonDayNumber, seasonWholeDaysLeft } from '../game/seasonClock';
+import { sql } from './db';
+import { resetPgliteForTests } from './dbPglite';
+
+describe('GET /api/daggah-season', () => {
+  beforeEach(() => {
+    resetPgliteForTests();
+  });
+
+  it('matches the client clock and records the window', async () => {
+    const res = await seasonGet();
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      seasonId: number;
+      startedAt: number;
+      endsAt: number;
+      serverNow: number;
+      day: number;
+      daysLeft: number;
+      source: string;
+    };
+    const window = globalSeasonAt(body.serverNow);
+    expect(body.source).toBe('server');
+    expect(body.seasonId).toBe(window.seasonId);
+    expect(body.startedAt).toBe(window.startedAt);
+    expect(body.endsAt).toBe(window.endsAt);
+    expect(body.day).toBe(seasonDayNumber(body.serverNow));
+    expect(body.daysLeft).toBe(seasonWholeDaysLeft(body.serverNow));
+
+    const rows = await sql<{ season_id: number | string; started_at: number | string }>(
+      `select season_id, started_at from season_clock where id = 1`,
+    );
+    expect(Number(rows[0]?.season_id)).toBe(window.seasonId);
+    expect(Number(rows[0]?.started_at)).toBe(window.startedAt);
+  });
+});

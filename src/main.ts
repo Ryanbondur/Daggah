@@ -10,6 +10,7 @@ import './style.css';
 import { fetchMe, readAuthSession } from './game/authSession';
 import { getCloudLinkStatus, syncCloudSave } from './game/cloudSave';
 import { Game } from './game/game';
+import { refreshSeasonClock } from './game/seasonAuthority';
 import { ensurePhaser } from './stage/bootPhaser';
 import { mountUI } from './ui';
 
@@ -32,8 +33,7 @@ async function boot(): Promise<void> {
   const linked = getCloudLinkStatus(storage).linked;
   void syncCloudSave(storage, game.save, Date.now(), { askOnConflict: linked }).then(({ save, result }) => {
     if (result.status === 'pulled') {
-      game.save = save;
-      game.emit({ t: 'change' });
+      game.replaceSave(save);
       game.toast('Restored newer cloud save', 'good');
       return;
     }
@@ -41,11 +41,16 @@ async function boot(): Promise<void> {
       const cloudNewer = (result.cloud.savedAt ?? 0) > (result.local.savedAt ?? 0);
       // Newer wins automatically on boot; Settings → Sync now can ask.
       if (cloudNewer) {
-        game.save = result.cloud;
-        game.emit({ t: 'change' });
+        game.replaceSave(result.cloud);
         game.toast('Loaded newer cloud save', 'good');
       }
     }
+  });
+
+  void refreshSeasonClock().then((ok) => {
+    if (!ok) return;
+    game.syncGlobalSeason();
+    game.emit({ t: 'change' });
   });
 
   // Prefetch the lazy Phaser chunk while fonts warm so Camp cold-start paints sooner.
@@ -74,7 +79,10 @@ async function boot(): Promise<void> {
 
   (window as unknown as { __daggah: unknown }).__daggah = { game, phaser: null };
 
-  window.setInterval(() => game.persist(), 5000);
+  window.setInterval(() => {
+    game.syncGlobalSeason();
+    game.persist();
+  }, 5000);
 
   // iPhone Safari freezes rAF/Phaser while backgrounded — catch up on resume via sim ticks.
   let backgroundedAt: number | null = null;

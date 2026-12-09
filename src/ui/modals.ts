@@ -353,7 +353,7 @@ export function showClassPick(ctx: UIContext): void {
   const el = ctx.openModal(
     `<div class="sheet class-pick">
       <h2>Choose Your Class</h2>
-      <p>Locked for this season. Reset save to pick again.</p>
+      <p>Locked until this global season ends. Everyone re-picks together.</p>
       <div class="class-grid">${cards}</div>
     </div>`,
     { className: 'class-pick-dim' },
@@ -830,8 +830,8 @@ export function showSettings(ctx: UIContext): void {
         </div>
         <p class="menu-note">Queue vs AI opens a free Practice Hall and fills with bots.</p>
         <h3>Season</h3>
-        <p>Local 30-day season. Reset wipes level, gear, currencies, acts, and dungeon progress; keeps clan membership and opens class pick.</p>
-        <button class="chip" data-action="season-reset">Reset season (local)</button>
+        <p>One 30-day season for every player. When it ends, level, gear, currencies, acts, and clan record reset together. Clan membership stays. This button only wipes your progress for playtesting — it does not start a private next season.</p>
+        <button class="chip" data-action="season-reset">Wipe season progress (playtest)</button>
         <h3>Account</h3>
         ${
           (() => {
@@ -1176,7 +1176,7 @@ export function showSettings(ctx: UIContext): void {
       case 'season-reset':
         if (!seasonArmed) {
           seasonArmed = true;
-          t.textContent = 'Tap again to start next season';
+          t.textContent = 'Tap again to wipe season progress';
         } else {
           g.resetSeasonLocal();
           ctx.closeModal();
@@ -2199,7 +2199,7 @@ export function showQuestHub(ctx: UIContext, tab: 'daily' | 'season' = 'daily'):
 
   const seasonPane = `<div class="qh-pane" data-pane="season" ${tab === 'season' ? '' : 'hidden'}>
     <div class="qh-season-meta">
-      <b>Season ${g.save.season.seasonId}</b>
+      <b>Season ${g.seasonNumber}</b>
       <span>Day ${day}/30 · ${remainD}d ${remainH}h left</span>
     </div>
     ${campaignCard}
@@ -2302,7 +2302,7 @@ export function showSeasonBoard(ctx: UIContext): void {
   let armed = false;
   const el = ctx.openModal(
     `<div class="sheet">
-      <h2>Season ${g.save.season.seasonId}</h2>
+      <h2>Season ${g.seasonNumber}</h2>
       <div class="body">
         <div class="season-hero"><img src="${asset('ui/season-board.webp')}" alt="" />
           <div><b>Day ${day} / 30</b><span>${remainD}d ${remainH}h remaining</span>
@@ -2314,8 +2314,8 @@ export function showSeasonBoard(ctx: UIContext): void {
         <div class="row"><span>Login days</span><b>${g.save.seasonLoginDays.length}</b></div>
         <h3>Local milestones</h3>
         <div class="milestone-list">${miles}</div>
-        <p>Local reset wipes level, gear, currencies, acts, and dungeon progress; keeps your clan, Clanforged crest cosmetics, and re-opens class pick. Season top 3 earn the Clanforged crest.</p>
-        <button class="chip" data-action="season-reset" style="color:#8a281f">Reset season (local)</button>
+        <p>The season clock is global. A wipe clears level, gear, currencies, acts, and your clan record; it keeps your clan, Clanforged crest, and re-opens class pick. It stays on the current season. Season top 3 earn the Clanforged crest when the season actually ends.</p>
+        <button class="chip" data-action="season-reset" style="color:#8a281f">Wipe season progress (playtest)</button>
       </div>
       <div class="btns"><button class="btn gold" data-action="close">Close</button></div>
     </div>`,
@@ -2336,7 +2336,7 @@ export function showSeasonBoard(ctx: UIContext): void {
     if (t.dataset.action === 'season-reset') {
       if (!armed) {
         armed = true;
-        t.textContent = 'Tap again to confirm season reset';
+        t.textContent = 'Tap again to wipe season progress';
       } else {
         g.resetSeasonLocal();
         ctx.closeModal();
@@ -2366,7 +2366,7 @@ export function showClanInspect(
   const live =
     ctx.clanBoardSource === 'live' &&
     !!ctx.clanBoardLive?.length &&
-    ctx.clanBoardSeasonId === g.save.season.seasonId;
+    ctx.clanBoardSeasonId === g.seasonNumber;
   const view = g.inspectClanFromBoard(
     {
       rank: entry.rank,

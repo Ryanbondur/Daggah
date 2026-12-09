@@ -170,7 +170,7 @@ export function mountUI(
       return clanBoardError;
     },
     refreshClanBoard(force = false) {
-      const seasonId = game.save.season.seasonId;
+      const seasonId = game.seasonNumber;
       if (clanBoardSeasonId !== null && clanBoardSeasonId !== seasonId) {
         clanBoardLive = null;
         clanBoardSource = 'local';
@@ -329,6 +329,7 @@ export function mountUI(
   }
 
   function renderNow(): void {
+    game.syncGlobalSeason();
     syncLandscapePhoneClass();
     const wide = ctx.tab !== 'camp';
     pane.classList.toggle('wide', wide);
@@ -524,6 +525,9 @@ export function mountUI(
       case 'change':
       case 'run':
         ctx.render();
+        break;
+      case 'season-reset':
+        if (!game.save.classPicked) showClassPick(ctx);
         break;
       case 'chat':
         renderChat();
@@ -914,7 +918,7 @@ export function mountUI(
         const code = String(d.code ?? '').trim();
         const rank = Number(d.rank);
         if (!name || !Number.isFinite(rank)) break;
-        const seasonId = game.save.season.seasonId;
+        const seasonId = game.seasonNumber;
         const liveReady =
           ctx.clanBoardSource === 'live' &&
           ctx.clanBoardLive &&

@@ -2,9 +2,10 @@
  * Postgres-backed clan hall persistence (invite code → shared roster JSON).
  */
 import {
+  alignClanHallSeason,
   hallSnapshot,
   humanIdForUser,
-  mergeClanSeasonRecords,
+  mergeHallForSeason,
   removeHumanFromClan,
   sanitizeClanCode,
   sanitizeClanName,
@@ -45,7 +46,7 @@ export async function getHallByCode(code: string): Promise<{ clan: ClanData; upd
   if (!row) return null;
   const clan = parseHallPayload(row.payload);
   if (!clan) return null;
-  return { clan, updatedAt: row.updated_at };
+  return { clan: alignClanHallSeason(clan), updatedAt: row.updated_at };
 }
 
 export async function getSeat(userId: string): Promise<{ clanCode: string; memberId: string } | null> {
@@ -62,12 +63,11 @@ export async function upsertHall(clan: ClanData): Promise<ClanData> {
   const code = sanitizeClanCode(clan.code);
   const name = sanitizeClanName(clan.name);
   if (!code || !clan.id) throw new Error('invalid_hall');
-  // Merge season record with the stored hall so a lagging client cannot wipe W/L.
+  // Same-season writes still take the stronger W/L. A new global season
+  // starts the hall record at the client's post-rollover numbers (usually 0).
   const existing = await getHallByCode(code);
-  const record = existing
-    ? mergeClanSeasonRecords(existing.clan, clan)
-    : mergeClanSeasonRecords({ wins: 0, losses: 0, tokens: 0 }, clan);
-  const snap = hallSnapshot({ ...clan, ...record, code, name });
+  const merged = mergeHallForSeason(existing?.clan ?? null, { ...clan, code, name });
+  const snap = hallSnapshot(merged);
   const payload = JSON.stringify(snap);
   await sql(
     `insert into clan_halls (code, clan_id, name, payload, updated_at)

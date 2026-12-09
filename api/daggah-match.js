@@ -85,6 +85,12 @@ function sanitizePlainText(value, maxLen) {
   return stripTags(value).replace(/[\u0000-\u001F\u007F]/g, "").trim().slice(0, Math.max(0, maxLen));
 }
 
+// src/game/seasonClock.ts
+var GLOBAL_SEASON_EPOCH_MS = Date.UTC(2026, 11, 1, 0, 0, 0);
+var SEASON_LENGTH_DAYS = 30;
+var SEASON_DAY_MS = 864e5;
+var GLOBAL_SEASON_LENGTH_MS = SEASON_LENGTH_DAYS * SEASON_DAY_MS;
+
 // src/game/clanAdmit.ts
 function sanitizeMemberName(name) {
   return sanitizePlainText(name, 32) || "Unknown";
@@ -297,7 +303,16 @@ var INLINE_SCHEMA_STATEMENTS = [
     created_at timestamptz not null default now(),
     primary key (match_id, user_id)
   )`,
-  `create index if not exists match_reports_season_idx on match_reports (season_id, created_at desc)`
+  `create index if not exists match_reports_season_idx on match_reports (season_id, created_at desc)`,
+  `create table if not exists season_clock (
+    id integer primary key,
+    epoch_ms bigint not null,
+    length_ms bigint not null,
+    season_id integer not null,
+    started_at bigint not null,
+    ends_at bigint not null,
+    updated_at timestamptz not null default now()
+  )`
 ];
 
 // api/_lib/clanBoard.ts
