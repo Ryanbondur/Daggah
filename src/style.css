@@ -4902,6 +4902,128 @@ img.safe-img:not([data-ok]) {
   padding: 1cqw 1.4cqw !important;
   align-self: center;
 }
+
+/* First-run coach: stone plaque mounted in #pane.
+   The pane sits under the HUD (and under the chat/fight clearance when wide)
+   and above the nav, so the plaque cannot cover either. */
+.tut-coach {
+  position: absolute;
+  z-index: 5;
+  left: 1.4cqw;
+  right: 1.4cqw;
+  top: 0.8cqw;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5cqw;
+  padding: 1cqw 1.2cqw 0.8cqw;
+  pointer-events: auto;
+  color: #f3e6c4;
+  background:
+    linear-gradient(180deg, rgba(62, 54, 42, 0.96), rgba(22, 18, 16, 0.97)),
+    var(--tex-stone);
+  background-size: cover;
+  border: 0.4cqw solid #6a5c45;
+  border-radius: 1.2cqw;
+  box-shadow:
+    0 0 0 0.28cqw #1a140e,
+    inset 0 0 0 0.2cqw rgba(233, 180, 76, 0.4),
+    0 0.6cqw 1.4cqw rgba(0, 0, 0, 0.55);
+}
+#frame.tut-on .pane-inner {
+  padding-top: max(68px, 18cqw);
+}
+.tut-row {
+  display: flex;
+  align-items: center;
+  gap: 1cqw;
+  min-height: 44px;
+}
+.tut-line {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1cqw;
+  padding: 0.2cqw 0.4cqw;
+  text-align: left;
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: clamp(13px, 3.5cqw, 18px);
+  line-height: 1.2;
+  color: #f3e6c4;
+}
+.tut-line span {
+  min-width: 0;
+}
+.tut-next {
+  flex: none;
+  width: 0.7em;
+  height: 0.7em;
+  border-right: 0.28cqw solid var(--gold);
+  border-top: 0.28cqw solid var(--gold);
+  transform: rotate(45deg);
+}
+.tut-skip {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 1.2cqw;
+  font-family: var(--font-title);
+  font-weight: 800;
+  font-size: clamp(12px, 3cqw, 15px);
+  letter-spacing: 0.04em;
+  color: var(--gold);
+}
+.tut-dots {
+  display: flex;
+  justify-content: center;
+  gap: 1.4cqw;
+  pointer-events: none;
+}
+.tut-dot {
+  width: 1.5cqw;
+  height: 1.5cqw;
+  min-width: 6px;
+  min-height: 6px;
+  border-radius: 50%;
+  background: #5a5348;
+  box-shadow: inset 0 0 0 0.15cqw #1a140e;
+}
+.tut-dot.done {
+  background: #8a6a2a;
+}
+.tut-dot.on {
+  background: var(--gold);
+  box-shadow: 0 0 0.8cqw rgba(233, 180, 76, 0.85);
+}
+.nav-btn.tut-spot {
+  color: #ffe9a8;
+  box-shadow: inset 0 0 0 0.45cqw var(--gold);
+}
+/* Landscape parks the quest button over the Camp tab. A full-cell box
+   reads as a ring on that button, so the ring follows the icon instead. */
+#tut-ring {
+  position: absolute;
+  z-index: 11;
+  pointer-events: none;
+  border: 3px solid var(--gold);
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px #1a140e, 0 0 12px rgba(233, 180, 76, 0.95);
+}
+#tut-ring.round {
+  border-radius: 50%;
+}
+#battle-btn.tut-spot {
+  filter: drop-shadow(0 0 8px #e9b44c) drop-shadow(0 0 16px rgba(233, 180, 76, 0.85));
+}
+.round-btn.tut-spot {
+  box-shadow:
+    0 0 0 0.45cqw #7a7266,
+    0 0 0 0.95cqw var(--gold),
+    0 0 1.6cqw rgba(233, 180, 76, 0.9);
+}
 .tutorial-sheet h3 {
   margin: 0 0 1cqw;
   font-family: var(--font-title);
@@ -5895,5 +6017,30 @@ img.safe-img:not([data-ok]) {
   .skill-card .sd,
   .skill-card .sm {
     font-size: 10px;
+  }
+}
+
+/* Landscape cinema: plaque stays in the menu column, clear of the stage HUD and the nav. */
+@media (orientation: landscape) and (max-height: 520px) {
+  #frame.landscape-phone .tut-coach {
+    top: 0.8cqh;
+    left: 1.2cqw;
+    right: 1.2cqw;
+    max-height: 32cqh;
+  }
+  #frame.landscape-phone.tut-on .pane-inner {
+    padding-top: max(56px, 16cqh);
+  }
+  #frame.landscape-phone .tut-line {
+    font-size: clamp(12px, 3.2cqh, 16px);
+  }
+  #frame.landscape-phone .tut-skip {
+    font-size: clamp(12px, 3cqh, 14px);
+  }
+  #frame.landscape-phone .nav-btn.tut-spot {
+    box-shadow: none;
+  }
+  #frame.landscape-phone .round-btn.tut-spot {
+    box-shadow: 0 0 0 0.45cqw #7a7266, inset 0 0 1cqw rgba(0, 0, 0, 0.6);
   }
 }

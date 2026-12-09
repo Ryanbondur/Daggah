@@ -1,67 +1,36 @@
-export type TutorialStepId =
-  | 'auto-attack'
-  | 'first-drop'
-  | 'equip-skills'
-  | 'dungeon-key'
-  | 'clan'
-  | 'season';
+export type TutorialStepId = 'camp' | 'battle' | 'skills' | 'gear' | 'adventure' | 'clan';
+
+/** What the gold ring sits on. The line does not name the control. */
+export type TutorialTarget = 'camp' | 'battle' | 'skill' | 'arsenal' | 'adventure' | 'clan';
+
+export type TutorialHomeTab = 'camp' | 'skill' | 'adventure' | 'clan';
 
 export interface TutorialStep {
   id: TutorialStepId;
-  title: string;
-  body: string;
-  /** Nav tab hint for the coach mark. */
-  tab?: 'camp' | 'skill' | 'adventure' | 'clan' | 'battle';
+  /** One line. The ring does the pointing. */
+  line: string;
+  target: TutorialTarget;
 }
 
 /**
- * Guided first-run chain. The season loop is the first card, then fight, gear, skills, dungeon, clan.
- * Skip is only offered after the player has completed it once.
+ * First-run coach. Camp, Battle, Skills, Gear, Adventure, Clan.
+ * Skip is always available. Doing the step's action also advances.
  */
 export const TUTORIAL_STEPS: TutorialStep[] = [
-  {
-    id: 'season',
-    title: 'Season',
-    body: '30 days. Clear acts, collect gear, win clan fights. Reset keeps the clan and the crest.',
-  },
-  {
-    id: 'auto-attack',
-    title: 'Fight',
-    body: 'Tap Battle. Your hero auto-attacks — no mashing.',
-    tab: 'battle',
-  },
-  {
-    id: 'first-drop',
-    title: 'Gear',
-    body: 'Compare Combat Power and arrows. Replace upgrades; Salvage junk.',
-    tab: 'camp',
-  },
-  {
-    id: 'equip-skills',
-    title: 'Skills',
-    body: 'Open Skill and fill all 4 bar slots. Stick to one playstyle.',
-    tab: 'skill',
-  },
-  {
-    id: 'dungeon-key',
-    title: 'Dungeon',
-    body: 'Adventure → clear Act 1 → Enter a dungeon with a key for set gear.',
-    tab: 'adventure',
-  },
-  {
-    id: 'clan',
-    title: 'Clan',
-    body: 'Create or join. Recruit. Queue 4v4.',
-    tab: 'clan',
-  },
+  { id: 'camp', line: 'Your steel is at camp.', target: 'camp' },
+  { id: 'battle', line: 'Send them into the Hollow.', target: 'battle' },
+  { id: 'skills', line: 'Four marks on the bar.', target: 'skill' },
+  { id: 'gear', line: 'The anvil keeps your kits.', target: 'arsenal' },
+  { id: 'adventure', line: 'Ember Hollow. Act 1.', target: 'adventure' },
+  { id: 'clan', line: 'Banners outlast thirty days.', target: 'clan' },
 ];
 
 export interface TutorialState {
   /** Current step index (0..length). Equals length when finished this run. */
   step: number;
-  /** True after the player finishes all steps at least once (survives season reset). */
+  /** True after the player finishes or skips (survives season reset). */
   everCompleted: boolean;
-  /** Player skipped this season after having completed once. */
+  /** Player skipped. */
   skipped: boolean;
 }
 
@@ -78,4 +47,29 @@ export function tutorialActive(t: TutorialState): boolean {
 export function currentTutorialStep(t: TutorialState): TutorialStep | null {
   if (!tutorialActive(t)) return null;
   return TUTORIAL_STEPS[t.step] ?? null;
+}
+
+/** Screen the step shows once, when it starts. Later tab changes are the player's. */
+export function tutorialHomeTab(step: TutorialStep): TutorialHomeTab {
+  if (step.target === 'skill') return 'skill';
+  if (step.target === 'adventure') return 'adventure';
+  if (step.target === 'clan') return 'clan';
+  return 'camp';
+}
+
+export function tutorialTargetSelector(target: TutorialTarget): string {
+  switch (target) {
+    case 'camp':
+      return '.nav-btn[data-tab="camp"]';
+    case 'battle':
+      return '#battle-btn';
+    case 'skill':
+      return '.nav-btn[data-tab="skill"]';
+    case 'arsenal':
+      return '[data-action="gear-hub"], [data-action="gear-loadouts"]';
+    case 'adventure':
+      return '.nav-btn[data-tab="adventure"]';
+    case 'clan':
+      return '.nav-btn[data-tab="clan"]';
+  }
 }

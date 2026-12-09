@@ -45,7 +45,6 @@ import {
   showQuestHub,
   showSetProgress,
   showSettings,
-  showTutorialCoach,
   maybeShowLoginGate,
   maybeShowWhatsNew,
 } from './modals';
@@ -56,6 +55,8 @@ import { activateModalFocus, type ModalFocusHandle } from './modalFocus';
 import { renderAdventure, renderCamp, renderClan, renderSkill } from './panes';
 import { ICON } from './svg';
 import { portraitImgStyle } from './portrait';
+import { tutorialHomeTab, tutorialTargetSelector } from '../data/tutorial';
+import { tutorialCoachHtml } from './tutorialCoach';
 import { HERO_CLASSES } from '../data/types';
 import {
   assignSafeSrc,
@@ -292,6 +293,7 @@ export function mountUI(
       modalEl = dim;
       modalOpts = opts;
       game.paused = true;
+      clearTutorialCoach();
       // Focus first control, trap Tab, Escape dismisses when onDismiss is set.
       modalFocus = activateModalFocus(dim, { onEscape: opts.onDismiss });
       return dim;
@@ -343,9 +345,66 @@ export function mountUI(
     frame.classList.toggle('landscape-phone', game.landscapePhoneUi);
   }
 
+  /** Step id we already snapped a tab for. Later navigation stays with the player. */
+  let coachStepId: string | null = null;
+
+  function clearTutorialCoach(): void {
+    frame.classList.remove('tut-on');
+    frame.querySelector('#tut-coach')?.remove();
+    frame.querySelector('#tut-ring')?.remove();
+    frame.querySelectorAll('.tut-spot').forEach((el) => el.classList.remove('tut-spot'));
+  }
+
+  /** Gold ring that is not clipped by the parchment. Landscape nav uses the icon so it misses the quest button. */
+  function placeTutorialRing(target: Element | null): void {
+    if (!target) return;
+    const landscape = frame.classList.contains('landscape-phone');
+    const nav = target.classList.contains('nav-btn');
+    const round = target.classList.contains('round-btn');
+    if (!round && !(landscape && nav)) return;
+    const focus = nav ? (target.querySelector('img') ?? target) : target;
+    const r = focus.getBoundingClientRect();
+    const host = frame.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2) return;
+    const ring = document.createElement('div');
+    ring.id = 'tut-ring';
+    if (round) ring.classList.add('round');
+    const pad = 3;
+    ring.style.left = `${r.left - host.left - pad}px`;
+    ring.style.top = `${r.top - host.top - pad}px`;
+    ring.style.width = `${r.width + pad * 2}px`;
+    ring.style.height = `${r.height + pad * 2}px`;
+    frame.appendChild(ring);
+  }
+
+  function prepareTutorialTab(): void {
+    const step = game.save.classPicked && !modalEl ? game.tutorialStep : null;
+    if (!step || coachStepId === step.id) return;
+    coachStepId = step.id;
+    ctx.tab = tutorialHomeTab(step);
+  }
+
+  function paintTutorialCoach(): void {
+    const step = game.save.classPicked && !modalEl ? game.tutorialStep : null;
+    clearTutorialCoach();
+    if (!step) {
+      if (!game.tutorialIsActive) coachStepId = null;
+      return;
+    }
+    frame.classList.add('tut-on');
+    pane.insertAdjacentHTML('afterbegin', tutorialCoachHtml(step, game.save.tutorial.step));
+    const spot = frame.querySelector(tutorialTargetSelector(step.target));
+    spot?.classList.add('tut-spot');
+    if (step.target === 'arsenal' && spot instanceof HTMLElement) {
+      spot.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+    placeTutorialRing(spot);
+  }
+
   function renderNow(): void {
     game.syncGlobalSeason();
     syncLandscapePhoneClass();
+    prepareTutorialTab();
     const wide = ctx.tab !== 'camp';
     pane.classList.toggle('wide', wide);
     const clanEnter = ctx.clanHallEnter;
@@ -380,6 +439,7 @@ export function mountUI(
     root.querySelectorAll<HTMLElement>('.nav-btn[data-tab]').forEach((b) => {
       b.classList.toggle('active', b.dataset.tab === ctx.tab);
     });
+    paintTutorialCoach();
     updateStageChrome(true);
     warmVisibleImages();
   }
@@ -723,10 +783,12 @@ export function mountUI(
         showBag(ctx);
         break;
       case 'gear-loadouts':
+        game.advanceTutorial('gear');
         if (game.simplifiedMenus) showGearHub(ctx, 'loadouts');
         else showGearLoadouts(ctx);
         break;
       case 'gear-hub':
+        game.advanceTutorial('gear');
         showGearHub(ctx);
         break;
       case 'hero':
@@ -744,8 +806,33 @@ export function mountUI(
       case 'daily-quest':
         showQuestHub(ctx, 'daily');
         break;
+      case 'tut-skip':
+        game.skipTutorial();
+        ctx.render();
+        maybeShowWhatsNew(ctx);
+        break;
+      case 'tut-go': {
+        const step = game.tutorialStep;
+        if (!step) break;
+        if (step.id === 'battle') {
+          void withStage(() => {
+            game.startBattle();
+            ctx.campPane = 'gear';
+            if (ctx.tab !== 'camp') ctx.setTab('camp');
+            else ctx.render();
+          });
+          break;
+        }
+        if (step.id === 'gear') {
+          game.advanceTutorial('gear');
+          showGearHub(ctx);
+          break;
+        }
+        game.advanceTutorial(step.id);
+        break;
+      }
       case 'tutorial':
-        showTutorialCoach(ctx);
+        ctx.render();
         break;
       case 'last-fight':
         showLastFight(ctx);
@@ -903,7 +990,6 @@ export function mountUI(
           else {
             ctx.clanPane = 'hall';
             ctx.render();
-            if (game.tutorialStep?.id === 'season' && !ctx.modalOpen) showTutorialCoach(ctx);
           }
         });
         break;
@@ -915,7 +1001,6 @@ export function mountUI(
           else {
             ctx.clanPane = 'hall';
             ctx.render();
-            if (game.tutorialStep?.id === 'season' && !ctx.modalOpen) showTutorialCoach(ctx);
           }
         });
         break;
@@ -1095,13 +1180,7 @@ export function mountUI(
     // Class pick / tutorial / what's-new run after login or guest continue.
   } else if (game.pendingSeasonCeremony()) showSeasonCeremony(ctx);
   else if (!game.save.classPicked) showClassPick(ctx);
-  else if (game.tutorialIsActive) {
-    setTimeout(() => {
-      if (!ctx.modalOpen) showTutorialCoach(ctx);
-    }, 400);
-  } else {
-    maybeShowWhatsNew(ctx);
-  }
+  else maybeShowWhatsNew(ctx);
   requestAnimationFrame(frameLoop);
 
   return { phaserParent: $('#phaser') };
