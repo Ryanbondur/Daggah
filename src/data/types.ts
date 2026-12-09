@@ -95,6 +95,10 @@ export type SetId =
   | 'cinderstride'
   | 'nightfang'
   | 'gloomveil'
+  | 'cavern-sunder'
+  | 'ley-codex'
+  | 'trailmark'
+  | 'crimson-ledger'
   | 'echoplate'
   | 'voidwoven'
   | 'nightscar-regalia'
@@ -157,6 +161,10 @@ export type SkillId =
   | 'iron-skin'
   | 'rally'
   | 'executioners-guard'
+  | 'breaker'
+  | 'maul'
+  | 'expose'
+  | 'ruination'
   // Mage
   | 'firebolt'
   | 'flame-wave'
@@ -167,6 +175,10 @@ export type SkillId =
   | 'frost-nova'
   | 'glacial-armor'
   | 'absolute-zero'
+  | 'attune'
+  | 'ley-bolt'
+  | 'arc-burst'
+  | 'singularity'
   // Ranger
   | 'piercing-shot'
   | 'arrow-rain'
@@ -177,6 +189,10 @@ export type SkillId =
   | 'hunters-mark'
   | 'explosive-trap'
   | 'kill-shot'
+  | 'snare'
+  | 'caltrops'
+  | 'pin'
+  | 'killzone'
   // Rogue
   | 'backstab'
   | 'garrote'
@@ -186,14 +202,22 @@ export type SkillId =
   | 'shadowstep'
   | 'smoke-bomb'
   | 'flurry'
-  | 'cloak-of-shadows';
+  | 'cloak-of-shadows'
+  | 'poise'
+  | 'jab'
+  | 'eviscerate'
+  | 'coup';
 
 export type PlaystyleId =
   | 'bladestorm'
   | 'ironclad'
+  | 'sunder'
   | 'inferno'
   | 'frostbind'
+  | 'leyline'
   | 'volley'
   | 'marksmanship'
+  | 'trailcraft'
   | 'assassination'
-  | 'shadowdance';
+  | 'shadowdance'
+  | 'vendetta';

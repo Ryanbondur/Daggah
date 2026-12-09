@@ -27,6 +27,11 @@ export const PLAYSTYLES: Record<PlaystyleId, { name: string; tagline: string; he
       tagline: 'Bulwark soak → Bash shred → Guard counter.',
       heroClass: 'Warrior',
     },
+    sunder: {
+      name: 'Sunder',
+      tagline: 'Stack Sunder, Expose, finish with Ruination.',
+      heroClass: 'Warrior',
+    },
     inferno: {
       name: 'Inferno',
       tagline: 'Burn apply → Wave → Combustion / Meteor.',
@@ -35,6 +40,11 @@ export const PLAYSTYLES: Record<PlaystyleId, { name: string; tagline: string; he
     frostbind: {
       name: 'Frostbind',
       tagline: 'Frostbite chill → Lance → Nova → Absolute Zero.',
+      heroClass: 'Mage',
+    },
+    leyline: {
+      name: 'Leyline',
+      tagline: 'Build Ley, spend it on Arc Burst and Singularity.',
       heroClass: 'Mage',
     },
     volley: {
@@ -47,6 +57,11 @@ export const PLAYSTYLES: Record<PlaystyleId, { name: string; tagline: string; he
       tagline: 'Deadeye crits → Mark → Aimed → Kill Shot.',
       heroClass: 'Ranger',
     },
+    trailcraft: {
+      name: 'Trailcraft',
+      tagline: 'Snare the pack, Pin one, punish with Killzone.',
+      heroClass: 'Ranger',
+    },
     assassination: {
       name: 'Assassination',
       tagline: 'Garrote → Ambush Crit window → Death Mark.',
@@ -55,6 +70,11 @@ export const PLAYSTYLES: Record<PlaystyleId, { name: string; tagline: string; he
     shadowdance: {
       name: 'Shadowdance',
       tagline: 'Shadow Veil → Step → Flurry → Cloak panic.',
+      heroClass: 'Rogue',
+    },
+    vendetta: {
+      name: 'Vendetta',
+      tagline: 'Build Combo, spend it on Eviscerate and Coup.',
       heroClass: 'Rogue',
     },
   };
@@ -158,6 +178,48 @@ export const SKILLS: SkillDef[] = [
     unlockLevel: 15,
     ultimate: true,
   },
+  {
+    id: 'breaker',
+    name: 'Breaker',
+    playstyle: 'sunder',
+    role: 'Passive sunder',
+    desc: 'Auto-attacks apply Sunder (max 4). Your other skills deal +5% damage per stack.',
+    energy: 0,
+    cd: 0,
+    unlockLevel: 1,
+    passive: true,
+  },
+  {
+    id: 'maul',
+    name: 'Maul',
+    playstyle: 'sunder',
+    role: 'Sunder strike',
+    desc: 'Hit the front enemy for 155% ATK and apply Sunder. At 2+ Sunder, stun it briefly.',
+    energy: 100,
+    cd: 7,
+    unlockLevel: 3,
+  },
+  {
+    id: 'expose',
+    name: 'Expose',
+    playstyle: 'sunder',
+    role: 'Spend sunder',
+    desc: 'Consume Sunder. 75% ATK per stack (at least 90%) and the target takes +10% damage per stack for 6s.',
+    energy: 110,
+    cd: 12,
+    unlockLevel: 8,
+  },
+  {
+    id: 'ruination',
+    name: 'Ruination',
+    playstyle: 'sunder',
+    role: 'Sunder finisher',
+    desc: 'Strike for 280% ATK, +10% per Sunder, then consume the stacks.',
+    energy: 320,
+    cd: 16,
+    unlockLevel: 14,
+    ultimate: true,
+  },
   // ---- Mage ---------------------------------------------------------------
   {
     id: 'firebolt',
@@ -255,6 +317,50 @@ export const SKILLS: SkillDef[] = [
     cd: 18,
     unlockLevel: 16,
     ultimate: true,
+  },
+  {
+    id: 'attune',
+    name: 'Attune',
+    playstyle: 'leyline',
+    role: 'Passive charges',
+    desc: 'Auto-attacks grant 1 Ley (max 4). Ley Bolt, Arc Burst, and Singularity spend it.',
+    energy: 0,
+    cd: 0,
+    unlockLevel: 1,
+    passive: true,
+  },
+  {
+    id: 'ley-bolt',
+    name: 'Ley Bolt',
+    playstyle: 'leyline',
+    role: 'Charge builder',
+    desc: 'Bolt the front enemy for 160% ATK, +6% per Ley held, then gain 1 Ley.',
+    energy: 100,
+    cd: 6,
+    unlockLevel: 3,
+  },
+  {
+    id: 'arc-burst',
+    name: 'Arc Burst',
+    playstyle: 'leyline',
+    role: 'Spend charges',
+    desc: 'AoE for 100% ATK plus 28% per Ley, then consume Ley.',
+    energy: 140,
+    cd: 11,
+    unlockLevel: 8,
+    aoe: true,
+  },
+  {
+    id: 'singularity',
+    name: 'Singularity',
+    playstyle: 'leyline',
+    role: 'Charged burst',
+    desc: 'AoE for 270% ATK. At 3+ Ley, deal more and stagger enemies, then consume Ley.',
+    energy: 300,
+    cd: 16,
+    unlockLevel: 14,
+    ultimate: true,
+    aoe: true,
   },
   // ---- Ranger -------------------------------------------------------------
   {
@@ -355,6 +461,50 @@ export const SKILLS: SkillDef[] = [
     unlockLevel: 15,
     ultimate: true,
   },
+  {
+    id: 'snare',
+    name: 'Snare',
+    playstyle: 'trailcraft',
+    role: 'Passive slow',
+    desc: 'Auto-attacks slow the front enemy by 20% for 2s.',
+    energy: 0,
+    cd: 0,
+    unlockLevel: 1,
+    passive: true,
+  },
+  {
+    id: 'caltrops',
+    name: 'Caltrops',
+    playstyle: 'trailcraft',
+    role: 'AoE slow',
+    desc: 'Scatter caltrops for 120% ATK to every enemy and slow them 30% for 4s.',
+    energy: 115,
+    cd: 9,
+    unlockLevel: 3,
+    aoe: true,
+  },
+  {
+    id: 'pin',
+    name: 'Pin',
+    playstyle: 'trailcraft',
+    role: 'Root',
+    desc: 'Pin the front enemy for 150% ATK and root it.',
+    energy: 105,
+    cd: 11,
+    unlockLevel: 8,
+  },
+  {
+    id: 'killzone',
+    name: 'Killzone',
+    playstyle: 'trailcraft',
+    role: 'Punish control',
+    desc: 'AoE for 240% ATK. Slowed or rooted enemies take more.',
+    energy: 310,
+    cd: 16,
+    unlockLevel: 14,
+    ultimate: true,
+    aoe: true,
+  },
   // ---- Rogue --------------------------------------------------------------
   {
     id: 'backstab',
@@ -450,6 +600,48 @@ export const SKILLS: SkillDef[] = [
     unlockLevel: 16,
     ultimate: true,
   },
+  {
+    id: 'poise',
+    name: 'Poise',
+    playstyle: 'vendetta',
+    role: 'Passive combo',
+    desc: 'Auto-attacks build Combo (max 5). Eviscerate and Coup spend it.',
+    energy: 0,
+    cd: 0,
+    unlockLevel: 1,
+    passive: true,
+  },
+  {
+    id: 'jab',
+    name: 'Jab',
+    playstyle: 'vendetta',
+    role: 'Combo builder',
+    desc: 'Quick strike for 140% ATK and +1 Combo.',
+    energy: 75,
+    cd: 6,
+    unlockLevel: 3,
+  },
+  {
+    id: 'eviscerate',
+    name: 'Eviscerate',
+    playstyle: 'vendetta',
+    role: 'Combo finisher',
+    desc: 'Consume Combo. 58% ATK per point (at least 70%). At 5 Combo, +25% Crit Rate.',
+    energy: 140,
+    cd: 10,
+    unlockLevel: 8,
+  },
+  {
+    id: 'coup',
+    name: 'Coup',
+    playstyle: 'vendetta',
+    role: 'Combo ultimate',
+    desc: 'Consume Combo. 250% ATK plus 28% per point. At 3+ Combo, stun the target.',
+    energy: 300,
+    cd: 16,
+    unlockLevel: 14,
+    ultimate: true,
+  },
 ];
 
 export const SKILL_BY_ID = Object.fromEntries(SKILLS.map((s) => [s.id, s])) as Record<
@@ -467,10 +659,10 @@ export const DEFAULT_LOADOUT: Record<HeroClass, SkillId[]> = {
 };
 
 export const CLASS_PLAYSTYLES: Record<HeroClass, PlaystyleId[]> = {
-  Warrior: ['bladestorm', 'ironclad'],
-  Mage: ['inferno', 'frostbind'],
-  Ranger: ['volley', 'marksmanship'],
-  Rogue: ['assassination', 'shadowdance'],
+  Warrior: ['bladestorm', 'ironclad', 'sunder'],
+  Mage: ['inferno', 'frostbind', 'leyline'],
+  Ranger: ['volley', 'marksmanship', 'trailcraft'],
+  Rogue: ['assassination', 'shadowdance', 'vendetta'],
 };
 
 export function skillsForPlaystyle(p: PlaystyleId): SkillDef[] {
@@ -534,7 +726,7 @@ export function defaultPrimary(loadout: SkillId[]): SkillId | null {
   return actives[0].id;
 }
 
-/** Class passives (exactly two — one per playstyle). */
+/** Class passives (one per playstyle). */
 export function passivesForClass(heroClass: HeroClass): SkillDef[] {
   return skillsForClass(heroClass).filter((s) => s.passive);
 }

@@ -68,7 +68,7 @@ import {
   dungeonKeyCost,
   formatDungeonKeyCost,
 } from '../game/state';
-import { CLASS_PLAYSTYLES } from '../data/skills';
+import { CLASS_PLAYSTYLES, PLAYSTYLES } from '../data/skills';
 import type { UIContext } from './context';
 import { fmt } from './context';
 import { CHECK_SVG, cardHtml, slotHtml } from './items';
@@ -611,8 +611,9 @@ export function showHero(ctx: UIContext): void {
       const def = SETS[id];
       const n = counts[id] ?? 0;
       const styleOk = !def.favorsPlaystyle || playstyleCommitted(g.save.loadout, def.favorsPlaystyle);
+      const styleName = def.favorsPlaystyle ? PLAYSTYLES[def.favorsPlaystyle].name : '';
       const styleNote = def.favorsPlaystyle
-        ? `<div class="row ${styleOk ? 'on' : 'off'}"><span>${styleOk ? 'Playstyle active' : 'Equip ≥3 ' + def.favorsPlaystyle + ' skills'}</span></div>`
+        ? `<div class="row ${styleOk ? 'on' : 'off'}"><span>${styleOk ? 'Playstyle active' : styleName}</span></div>`
         : '';
       return `<h3>${escapeHtml(def.name)} (${n}/6)</h3>${styleNote}${def.bonuses
         .map((b) => `<div class="row ${n >= b.pieces && (b.pieces <= 2 || styleOk) ? 'on' : 'off'}"><span>(${b.pieces}) ${escapeHtml(b.text)}</span></div>`)

@@ -59,13 +59,17 @@ describe('4v4 AoE splash falloff', () => {
     const aoeIds = SKILLS.filter((s) => s.aoe).map((s) => s.id).sort();
     expect(aoeIds).toEqual(
       [
+        'arc-burst',
         'arrow-rain',
         'bladestorm',
+        'caltrops',
         'explosive-trap',
         'flame-wave',
         'frost-nova',
+        'killzone',
         'meteor',
         'multishot',
+        'singularity',
         'storm-of-quills',
         'whirlwind',
       ].sort(),

@@ -8,6 +8,16 @@ import {
 } from '../data/energy';
 import type { SetEffects } from '../data/gear';
 import { SKILL_BY_ID, defaultPrimary } from '../data/skills';
+import {
+  TUNE,
+  arcBurstMul,
+  coupMul,
+  eviscerateMul,
+  exposeHitMul,
+  leyBoltMul,
+  ruinHitMul,
+  singularityMul,
+} from '../data/skillTuning';
 import type { HeroClass, SkillId, Stats } from '../data/types';
 import { maxEnergy } from '../data/xp';
 import { goldFromKill } from './shop';
@@ -127,6 +137,12 @@ export interface Enemy {
   bleedDps: number;
   markT: number;
   vulnT: number;
+  /** Sunder stacks (Breaker / Maul). */
+  sunder: number;
+  sunderT: number;
+  /** Expose damage-taken amp (fraction, e.g. 0.2). */
+  exposeT: number;
+  exposeAmp: number;
   hitFlash: number;
   attackAnim: number;
   dead: boolean;
@@ -169,6 +185,10 @@ interface Buffs {
   critBonusT: number;
   shadowCharges: number;
   postUltT: number;
+  ley: number;
+  leyT: number;
+  combo: number;
+  comboT: number;
 }
 
 function freshBuffs(): Buffs {
@@ -202,6 +222,10 @@ function freshBuffs(): Buffs {
     critBonusT: 0,
     shadowCharges: 1,
     postUltT: 0,
+    ley: 0,
+    leyT: 0,
+    combo: 0,
+    comboT: 0,
   };
 }
 
@@ -430,6 +454,14 @@ export class Battle {
       b.cleaveT -= dt;
       if (b.cleaveT <= 0) b.cleaveStacks = 0;
     }
+    if (b.leyT > 0) {
+      b.leyT -= dt;
+      if (b.leyT <= 0) b.ley = 0;
+    }
+    if (b.comboT > 0) {
+      b.comboT -= dt;
+      if (b.comboT <= 0) b.combo = 0;
+    }
     if (b.rallyT > 0) {
       const slice = Math.min(dt, b.rallyT);
       b.rallyT -= dt;
@@ -549,6 +581,10 @@ export class Battle {
       bleedDps: 0,
       markT: 0,
       vulnT: 0,
+      sunder: 0,
+      sunderT: 0,
+      exposeT: 0,
+      exposeAmp: 0,
       hitFlash: 0,
       attackAnim: 0,
       dead: false,
@@ -630,6 +666,21 @@ export class Battle {
     e.burnT = 4;
   }
 
+  private applySunder(e: Enemy, stacks = 1): void {
+    e.sunder = Math.min(TUNE.sunderMax, e.sunder + stacks);
+    e.sunderT = TUNE.sunderDur;
+  }
+
+  private addLey(n = 1): void {
+    this.buffs.ley = Math.min(TUNE.leyMax, this.buffs.ley + n);
+    this.buffs.leyT = TUNE.leyDur;
+  }
+
+  private addCombo(n = 1): void {
+    this.buffs.combo = Math.min(TUNE.comboMax, this.buffs.combo + n);
+    this.buffs.comboT = TUNE.comboDur;
+  }
+
   private updateEnemies(dt: number): void {
     const alive = this.enemies.filter((e) => !e.dead).sort((a, b) => a.x - b.x);
     let offset = 0;
@@ -644,6 +695,10 @@ export class Battle {
       if (e.slowT <= 0) e.slowMul = 1;
       e.markT = Math.max(0, e.markT - dt);
       e.vulnT = Math.max(0, e.vulnT - dt);
+      e.sunderT = Math.max(0, e.sunderT - dt);
+      if (e.sunderT <= 0) e.sunder = 0;
+      e.exposeT = Math.max(0, e.exposeT - dt);
+      if (e.exposeT <= 0) e.exposeAmp = 0;
       const frozen = e.stunT > 0 || e.rootT > 0;
       if (e.stunT > 0) {
         e.stunT -= dt;
@@ -826,6 +881,10 @@ export class Battle {
     if (load.includes('shadow-veil')) {
       this.buffs.veilT = Math.max(this.buffs.veilT, 1.2);
     }
+    if (load.includes('breaker')) this.applySunder(front, 1);
+    if (load.includes('attune')) this.addLey(1);
+    if (load.includes('snare')) this.applySlow(front, TUNE.snareDur, TUNE.snareMul);
+    if (load.includes('poise')) this.addCombo(1);
     this.gainEnergy(ENERGY_ON_BASIC, true);
   }
 
@@ -860,6 +919,16 @@ export class Battle {
     if (e.shredT > 0) dmg *= 1.2;
     if (e.markT > 0) dmg *= 1.2;
     if (e.vulnT > 0) dmg *= 1.25;
+    if (e.exposeT > 0) dmg *= 1 + e.exposeAmp;
+    if (
+      opts.skill &&
+      e.sunder > 0 &&
+      inp.loadout.includes('breaker') &&
+      opts.skill !== 'expose' &&
+      opts.skill !== 'ruination'
+    ) {
+      dmg *= 1 + TUNE.sunderSkillAmp * e.sunder;
+    }
     if (e.burn > 0 && (opts.skill === 'flame-wave' || opts.skill === 'meteor')) {
       dmg *= 1 + 0.04 * e.burn;
     }
@@ -1005,6 +1074,18 @@ export class Battle {
       'aimed-shot',
       'ice-lance',
       'shield-bash',
+      'ruination',
+      'singularity',
+      'killzone',
+      'coup',
+      'expose',
+      'arc-burst',
+      'eviscerate',
+      'caltrops',
+      'maul',
+      'ley-bolt',
+      'pin',
+      'jab',
     ];
     for (const id of order) {
       if (!this.canCast(id)) continue;
@@ -1065,6 +1146,38 @@ export class Battle {
         case 'ice-lance':
         case 'shield-bash':
           if (inReach && front && (hasElite || n >= 2 || front.stunT <= 0)) return id;
+          break;
+        case 'ruination':
+          if (inReach && front && (front.sunder >= 2 || hasBoss || hasElite)) return id;
+          break;
+        case 'singularity':
+          if (inReach && (b.ley >= TUNE.singChargeNeed || n >= 2 || hasBoss)) return id;
+          break;
+        case 'killzone':
+          if (inReach && (n >= 2 || hasBoss || alive.some((e) => e.slowT > 0 || e.rootT > 0))) return id;
+          break;
+        case 'coup':
+          if (inReach && front && b.combo >= TUNE.coupStunNeed) return id;
+          break;
+        case 'expose':
+          if (inReach && front && front.sunder >= 2 && front.exposeT <= 0) return id;
+          break;
+        case 'arc-burst':
+          if (inReach && b.ley >= 2 && n >= 2) return id;
+          break;
+        case 'eviscerate':
+          if (inReach && front && b.combo >= TUNE.evisRated) return id;
+          break;
+        case 'caltrops':
+          if (inReach && n >= 2) return id;
+          break;
+        case 'maul':
+        case 'ley-bolt':
+        case 'pin':
+          if (inReach && front) return id;
+          break;
+        case 'jab':
+          if (inReach && front && b.combo < TUNE.comboMax) return id;
           break;
         case 'smoke-bomb':
           if (b.smokeT <= 0 && inReach && (n >= 3 || hpPct < 0.6)) return id;
@@ -1281,6 +1394,135 @@ export class Battle {
         const heal = Math.round(this.hero.maxHp * 0.1);
         this.hero.hp = Math.min(this.hero.maxHp, this.hero.hp + heal);
         this.events.push({ t: 'heal', amount: heal });
+        break;
+      }
+      case 'maul': {
+        if (front) {
+          const already = front.sunder;
+          this.hitEnemy(front, TUNE.maulMul, { skill: id, sp: true });
+          if (!front.dead) {
+            this.applySunder(front, 1);
+            if (already >= TUNE.maulStunNeed) {
+              front.stunT = Math.max(
+                front.stunT,
+                front.def.role === 'trash' ? TUNE.maulStunTrash : TUNE.maulStunOther,
+              );
+              this.events.push({ t: 'stun', enemyId: front.id });
+            }
+          }
+        }
+        break;
+      }
+      case 'expose': {
+        if (front) {
+          const stacks = front.sunder;
+          this.hitEnemy(front, exposeHitMul(stacks), { skill: id, sp: true });
+          if (!front.dead) {
+            front.exposeAmp = Math.min(TUNE.exposeVulnCap, TUNE.exposeVulnPer * Math.max(1, stacks));
+            front.exposeT = TUNE.exposeVulnDur;
+            front.sunder = 0;
+            front.sunderT = 0;
+          }
+        }
+        break;
+      }
+      case 'ruination': {
+        if (front) {
+          const stacks = front.sunder;
+          this.hitEnemy(front, ruinHitMul(stacks), { skill: id, sp: true });
+          front.sunder = 0;
+          front.sunderT = 0;
+        }
+        break;
+      }
+      case 'ley-bolt': {
+        if (front) this.hitEnemy(front, leyBoltMul(b.ley), { skill: id, sp: true });
+        this.addLey(1);
+        break;
+      }
+      case 'arc-burst': {
+        const mul = arcBurstMul(b.ley);
+        b.ley = 0;
+        b.leyT = 0;
+        for (const e of this.alive) this.hitEnemy(e, mul, { skill: id, aoe: true, sp: true });
+        break;
+      }
+      case 'singularity': {
+        const charged = b.ley >= TUNE.singChargeNeed;
+        const mul = singularityMul(b.ley);
+        b.ley = 0;
+        b.leyT = 0;
+        for (const e of this.alive) {
+          this.hitEnemy(e, mul, { skill: id, aoe: true, sp: true });
+          if (!e.dead && charged) {
+            e.stunT = Math.max(e.stunT, e.def.role === 'trash' ? TUNE.singStunTrash : TUNE.singStunOther);
+            this.events.push({ t: 'stun', enemyId: e.id });
+          }
+        }
+        break;
+      }
+      case 'caltrops': {
+        for (const e of this.alive) {
+          this.hitEnemy(e, TUNE.caltropMul, { skill: id, aoe: true, sp: true });
+          if (!e.dead) this.applySlow(e, TUNE.caltropSlowDur, TUNE.caltropSlowMul);
+        }
+        break;
+      }
+      case 'pin': {
+        if (front) {
+          this.hitEnemy(front, TUNE.pinMul, { skill: id, sp: true });
+          if (!front.dead) {
+            front.rootT = Math.max(
+              front.rootT,
+              front.def.role === 'trash' ? TUNE.pinRootTrash : TUNE.pinRootOther,
+            );
+          }
+        }
+        break;
+      }
+      case 'killzone': {
+        for (const e of this.alive) {
+          const controlled = e.slowT > 0 || e.rootT > 0;
+          const mul = TUNE.killBase * (controlled ? TUNE.killPunish : 1);
+          this.hitEnemy(e, mul, { skill: id, aoe: true, sp: true });
+          if (!e.dead && controlled && e.def.role === 'trash') {
+            e.rootT = Math.max(e.rootT, TUNE.killExtraRoot);
+          }
+        }
+        break;
+      }
+      case 'jab': {
+        if (front) this.hitEnemy(front, TUNE.jabMul, { skill: id, sp: true });
+        this.addCombo(1);
+        break;
+      }
+      case 'eviscerate': {
+        if (front) {
+          const points = b.combo;
+          this.hitEnemy(front, eviscerateMul(points), {
+            skill: id,
+            sp: true,
+            critBonus: points >= TUNE.evisCritAt ? TUNE.evisCrit : 0,
+          });
+        }
+        b.combo = 0;
+        b.comboT = 0;
+        break;
+      }
+      case 'coup': {
+        if (front) {
+          const points = b.combo;
+          this.hitEnemy(front, coupMul(points), { skill: id, sp: true });
+          if (!front.dead && points >= TUNE.coupStunNeed) {
+            front.stunT = Math.max(
+              front.stunT,
+              front.def.role === 'trash' ? TUNE.coupStunTrash : TUNE.coupStunOther,
+            );
+            this.events.push({ t: 'stun', enemyId: front.id });
+          }
+        }
+        b.combo = 0;
+        b.comboT = 0;
         break;
       }
       default:

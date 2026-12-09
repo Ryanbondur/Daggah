@@ -208,7 +208,11 @@ export function buildAiMember(
   tier: AiGearTier = 'scaled',
 ): ClanMember {
   const gear = aiGearFor(rng, level, heroClass, tier);
-  const loadout = loadoutForLevel(heroClass, Math.max(level, tier === 'endgame' ? 18 : level), Math.floor(rng.next() * 2));
+  const loadout = loadoutForLevel(
+    heroClass,
+    Math.max(level, tier === 'endgame' ? 18 : level),
+    Math.floor(rng.next() * CLASS_PLAYSTYLES[heroClass].length),
+  );
   const totals = computeHero(level, gear, heroClass, loadout);
   return {
     id: `ai_${heroClass.toLowerCase()}_${Math.floor(rng.next() * 1e9).toString(36)}`,

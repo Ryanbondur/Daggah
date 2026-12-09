@@ -235,19 +235,14 @@ export function renderSkill(ctx: UIContext): string {
   const committed = playstyleCommitted(loadout, style);
   const identity = committed
     ? `<div class="note good">Playstyle locked in — ${PLAYSTYLES[style].name} set bonuses at full power.</div>`
-    : `<div class="note">Equip ≥3 ${PLAYSTYLES[style].name} skills to unlock that set's 4/6 bonuses (beats raw CP).</div>`;
-  const swapHint = barFull
-    ? focus !== null
-      ? `<div class="tagline" style="text-align:center">Slot ${focus + 1} selected — tap Equip/Swap on a skill (or passive) to replace it.</div>`
-      : `<div class="tagline" style="text-align:center">Bar full: tap a slot above, then Equip to swap. The other playstyle passive replaces the one you have.</div>`
-    : `<div class="tagline" style="text-align:center">Star = Primary. Each class has 2 passives (one per playstyle) — Equip swaps between them.</div>`;
+    : '';
+  const tabRow = styles.length > 2 ? 'tabs tabs-3' : 'tabs';
   return `<div class="pane-inner scroll">
     <div class="tab-title">Skills <small>${g.save.heroClass}  -  ${loadout.length}/${BAR_SIZE} equipped</small></div>
     <div class="skillbar">${slots.join('')}</div>
-    ${swapHint}
     ${identity}
     ${locked}
-    <div class="tabs">${styles.map(tab).join('')}</div>
+    <div class="${tabRow}">${styles.map(tab).join('')}</div>
     <div class="tagline">${PLAYSTYLES[style].tagline}</div>
     ${cards}
   </div>`;
