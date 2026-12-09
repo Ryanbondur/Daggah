@@ -23,6 +23,7 @@ import {
   sanitizeClanCosmetics,
   type ClanCosmeticState,
 } from './clanCosmetics';
+import { defaultSeasonLegacy, sanitizeSeasonLegacy, type SeasonLegacy } from './seasonCeremony';
 import { clanRaidWeekKey } from './clanRaid';
 import { normalizeNightscarPity } from './nightscarPity';
 import type { GearPreset } from './gearPresets';
@@ -217,6 +218,11 @@ export interface SaveData {
    * Season reset keeps this block — see Game.resetSeasonLocal.
    */
   clanCosmetics: ClanCosmeticState;
+  /**
+   * Season Marks, milestone titles, and the hall of fame.
+   * Kept across the seasonal wipe. `pending` is the ceremony still to show.
+   */
+  seasonLegacy: SeasonLegacy;
 }
 
 export function defaultSave(now = Date.now()): SaveData {
@@ -290,6 +296,7 @@ export function defaultSave(now = Date.now()): SaveData {
     clanRaidAttemptsUsed: 0,
     gearPresets: [null, null, null],
     clanCosmetics: defaultClanCosmetics(),
+    seasonLegacy: defaultSeasonLegacy(),
   };
 }
 
@@ -534,6 +541,7 @@ function migrateClanFields(parsed: Partial<SaveData>, fresh: SaveData, now: numb
   | 'clanRaidAttemptsUsed'
   | 'gearPresets'
   | 'clanCosmetics'
+  | 'seasonLegacy'
 > {
   const day = new Date(now).toISOString().slice(0, 10);
   const tut = parsed.tutorial;
@@ -601,6 +609,10 @@ function migrateClanFields(parsed: Partial<SaveData>, fresh: SaveData, now: numb
     ),
     clanCosmetics: sanitizeClanCosmetics(
       (parsed as Partial<SaveData> & { clanCosmetics?: unknown }).clanCosmetics,
+    ),
+    seasonLegacy: sanitizeSeasonLegacy(
+      (parsed as Partial<SaveData> & { seasonLegacy?: unknown }).seasonLegacy,
+      Array.isArray(parsed.seasonClaimed) ? parsed.seasonClaimed.filter((x) => typeof x === 'string') : [],
     ),
   };
 }

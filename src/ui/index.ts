@@ -49,6 +49,7 @@ import {
   maybeShowLoginGate,
   maybeShowWhatsNew,
 } from './modals';
+import { showSeasonCeremony } from './seasonCeremonyModal';
 import { copyTextToClipboard } from './clipboard';
 import { escapeHtml } from './escape';
 import { activateModalFocus, type ModalFocusHandle } from './modalFocus';
@@ -527,7 +528,8 @@ export function mountUI(
         ctx.render();
         break;
       case 'season-reset':
-        if (!game.save.classPicked) showClassPick(ctx);
+        if (game.pendingSeasonCeremony()) showSeasonCeremony(ctx);
+        else if (!game.save.classPicked) showClassPick(ctx);
         break;
       case 'chat':
         renderChat();
@@ -995,7 +997,8 @@ export function mountUI(
   renderNow();
   if (maybeShowLoginGate(ctx)) {
     // Class pick / tutorial / what's-new run after login or guest continue.
-  } else if (!game.save.classPicked) showClassPick(ctx);
+  } else if (game.pendingSeasonCeremony()) showSeasonCeremony(ctx);
+  else if (!game.save.classPicked) showClassPick(ctx);
   else if (game.tutorialIsActive) {
     setTimeout(() => {
       if (!ctx.modalOpen) showTutorialCoach(ctx);

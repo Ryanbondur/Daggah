@@ -165,6 +165,7 @@ import { mergeLiveWithLivingAi, mergePlayerOntoBoard } from './clanBoardClient';
 import { currentGlobalSeason, seasonNow } from './seasonAuthority';
 import { seasonDayNumber, seasonRemainingMsAt } from './seasonClock';
 import { alignSaveToGlobalSeason, rollSeasonProgress } from './seasonReset';
+import { sanitizeSeasonLegacy, type SeasonArchive, type SeasonLegacy } from './seasonCeremony';
 import {
   CLANFORGED_BANNER_BLURB,
   CLANFORGED_BANNER_LABEL,
@@ -2735,9 +2736,33 @@ export class Game {
     this.save.seasonClaimed.push(id);
     this.save.crystals += def.reward.crystals ?? 0;
     this.save.dust += def.reward.dust ?? 0;
+    const legacy = sanitizeSeasonLegacy(this.save.seasonLegacy);
+    const titles = [...legacy.titles];
+    if (def.title && !titles.includes(def.id)) titles.push(def.id);
+    this.save.seasonLegacy = {
+      ...legacy,
+      marks: legacy.marks + (def.reward.seasonMarks ?? 0),
+      titles,
+    };
     this.toast(`Season: ${def.text}`, 'good');
     this.changed();
     return null;
+  }
+
+  get seasonLegacy(): SeasonLegacy {
+    return sanitizeSeasonLegacy(this.save.seasonLegacy);
+  }
+
+  pendingSeasonCeremony(): SeasonArchive | null {
+    return this.seasonLegacy.pending;
+  }
+
+  /** Close the season-end ceremony. Marks, titles, and the hall of fame stay. */
+  dismissSeasonCeremony(): void {
+    const legacy = sanitizeSeasonLegacy(this.save.seasonLegacy);
+    if (!legacy.pending) return;
+    this.save.seasonLegacy = { ...legacy, pending: null };
+    this.changed();
   }
 
   /** True when equipped set bonuses are gated by a committed playstyle. */

@@ -6,9 +6,16 @@
 import { DEFAULT_LOADOUT } from '../data/skills';
 import { TUTORIAL_STEPS } from '../data/tutorial';
 import type { HeroClass } from '../data/types';
-import { normalizeClanMember, type ClanData } from './clan';
+import { normalizeClanMember, scaleAiMemberToLevel, type ClanData, type ClanLeaderboardEntry, type ClanMember } from './clan';
 import { grantTop3Clanforged, sanitizeClanCosmetics, type ClanCosmeticState } from './clanCosmetics';
 import { buildLivingClanLeaderboard } from './livingAiClans';
+import {
+  bankSeasonMilestones,
+  buildSeasonArchive,
+  pushHallOfFame,
+  sanitizeSeasonLegacy,
+  seasonProgressFromSave,
+} from './seasonCeremony';
 import { globalSeasonAt } from './seasonClock';
 import { defaultSave, type SaveData } from './state';
 
@@ -26,6 +33,21 @@ function windowFor(now: number): SaveData['season'] {
   return { seasonId: w.seasonId, startedAt: w.startedAt, endsAt: w.endsAt };
 }
 
+function resetRosterMember(m: ClanMember): ClanMember {
+  if (m.isPlayer) {
+    return normalizeClanMember({
+      ...m,
+      level: 1,
+      cp: 0,
+      loadout: [...(DEFAULT_LOADOUT[m.heroClass as HeroClass] ?? DEFAULT_LOADOUT.Warrior)],
+      primary: null,
+      isAi: false,
+    });
+  }
+  if (m.isAi) return scaleAiMemberToLevel(m, 1);
+  return normalizeClanMember(m);
+}
+
 function stampClanSeason(clan: ClanData, seasonId: number, zeroRecord: boolean): ClanData {
   return {
     ...clan,
@@ -33,31 +55,14 @@ function stampClanSeason(clan: ClanData, seasonId: number, zeroRecord: boolean):
     wins: zeroRecord ? 0 : clan.wins ?? 0,
     losses: zeroRecord ? 0 : clan.losses ?? 0,
     tokens: zeroRecord ? 0 : clan.tokens ?? 0,
-    members: zeroRecord
-      ? clan.members.map((m) =>
-          normalizeClanMember(
-            m.isPlayer
-              ? {
-                  ...m,
-                  level: 1,
-                  cp: 0,
-                  loadout: [...(DEFAULT_LOADOUT[m.heroClass as HeroClass] ?? DEFAULT_LOADOUT.Warrior)],
-                  primary: null,
-                  isAi: false,
-                }
-              : m,
-          ),
-        )
-      : clan.members,
+    members: zeroRecord ? clan.members.map(resetRosterMember) : clan.members,
   };
 }
 
-function grantEndingSeasonCosmetics(prev: SaveData): { cosmetics: ClanCosmeticState; grantedNames: string[] } {
-  const cosmetics = sanitizeClanCosmetics(prev.clanCosmetics);
+/** Board frozen at rollover. Empty when this save has no living season world. */
+function endingBoard(prev: SaveData): ClanLeaderboardEntry[] {
   const world = prev.livingAiWorld;
-  if (!world || !Array.isArray(world.clans) || world.clans.length < 2) {
-    return { cosmetics, grantedNames: [] };
-  }
+  if (!world || !Array.isArray(world.clans) || world.clans.length < 2) return [];
   try {
     const clan = prev.clan;
     const player = clan
@@ -70,11 +75,19 @@ function grantEndingSeasonCosmetics(prev: SaveData): { cosmetics: ClanCosmeticSt
           code: clan.code,
         }
       : null;
-    const board = buildLivingClanLeaderboard(world, player);
-    return grantTop3Clanforged(board, cosmetics);
+    return buildLivingClanLeaderboard(world, player);
   } catch {
-    return { cosmetics, grantedNames: [] };
+    return [];
   }
+}
+
+function grantEndingSeasonCosmetics(
+  prev: SaveData,
+  board: ClanLeaderboardEntry[],
+): { cosmetics: ClanCosmeticState; grantedNames: string[] } {
+  const cosmetics = sanitizeClanCosmetics(prev.clanCosmetics);
+  if (board.length < 2) return { cosmetics, grantedNames: [] };
+  return grantTop3Clanforged(board, cosmetics);
 }
 
 /**
@@ -83,7 +96,43 @@ function grantEndingSeasonCosmetics(prev: SaveData): { cosmetics: ClanCosmeticSt
  */
 export function rollSeasonProgress(prev: SaveData, now: number): { save: SaveData; grantedNames: string[] } {
   const season = windowFor(now);
-  const { cosmetics, grantedNames } = grantEndingSeasonCosmetics(prev);
+  const board = endingBoard(prev);
+  const { cosmetics, grantedNames } = grantEndingSeasonCosmetics(prev, board);
+  const legacyIn = sanitizeSeasonLegacy(prev.seasonLegacy);
+  const banked = bankSeasonMilestones(legacyIn, seasonProgressFromSave(prev), prev.seasonClaimed ?? []);
+  const endedSeasonId =
+    typeof prev.season?.seasonId === 'number' && prev.season.seasonId >= 1
+      ? Math.floor(prev.season.seasonId)
+      : season.seasonId;
+  const dungeonClears = Object.values(prev.dungeons ?? {}).reduce((n, d) => n + (d?.clears ?? 0), 0);
+  const archive = buildSeasonArchive({
+    seasonId: endedSeasonId,
+    endedAt: now,
+    board,
+    personal: {
+      level: prev.level || 1,
+      heroClass: prev.heroClass,
+      loginDays: prev.seasonLoginDays?.length ?? 0,
+      stagesCleared: prev.stagesCleared ?? 0,
+      clanWins: prev.clanWins ?? 0,
+      clanLosses: prev.clanLosses ?? 0,
+      dungeonClears,
+      marksEarned: banked.marksEarned,
+      marksTotal: banked.legacy.marks,
+      titlesEarned: banked.titlesEarned,
+    },
+    clan: prev.clan
+      ? {
+          name: prev.clan.name,
+          code: prev.clan.code,
+          wins: prev.clan.wins ?? prev.clanWins ?? 0,
+          losses: prev.clan.losses ?? prev.clanLosses ?? 0,
+          tokens: prev.clan.tokens ?? prev.clanTokens ?? 0,
+          members: prev.clan.members.length,
+        }
+      : null,
+  });
+  const seasonLegacy = pushHallOfFame(banked.legacy, archive);
   const next = defaultSave(now);
   const everTut = prev.tutorial?.everCompleted ?? false;
   next.tutorial = {
@@ -93,6 +142,7 @@ export function rollSeasonProgress(prev: SaveData, now: number): { save: SaveDat
   };
   next.lastSeenContentVersion = prev.lastSeenContentVersion ?? '';
   next.clanCosmetics = cosmetics;
+  next.seasonLegacy = seasonLegacy;
   next.clanHumanId = prev.clanHumanId ?? '';
   next.createdAt = prev.createdAt || next.createdAt;
   next.settings = { ...prev.settings };

@@ -85,6 +85,7 @@ import {
   type QuestDef,
 } from '../data/quests';
 import { SEASON_MILESTONES } from '../data/season';
+import { hallOfFameHtml, seasonTitleLabel } from './seasonCeremonyModal';
 import { TUTORIAL_STEPS } from '../data/tutorial';
 import { WHATS_NEW } from '../data/whatsNew';
 import { playstyleCommitted } from '../data/skills';
@@ -1179,9 +1180,11 @@ export function showSettings(ctx: UIContext): void {
           t.textContent = 'Tap again to wipe season progress';
         } else {
           g.resetSeasonLocal();
-          ctx.closeModal();
-          ctx.skillStyle = 'bladestorm';
-          ctx.showClassPick();
+          if (!g.pendingSeasonCeremony()) {
+            ctx.closeModal();
+            ctx.skillStyle = 'bladestorm';
+            ctx.showClassPick();
+          }
         }
         break;
       case 'export-save': {
@@ -2201,6 +2204,8 @@ export function showQuestHub(ctx: UIContext, tab: 'daily' | 'season' = 'daily'):
     <div class="qh-season-meta">
       <b>Season ${g.seasonNumber}</b>
       <span>Day ${day}/30 · ${remainD}d ${remainH}h left</span>
+      <span>Marks ${fmt(g.seasonLegacy.marks)}</span>
+      ${g.seasonLegacy.titles.length ? `<span>${escapeHtml(seasonTitleLabel(g.seasonLegacy.titles))}</span>` : ''}
     </div>
     ${campaignCard}
     <h3>Season milestones</h3>
@@ -2312,9 +2317,11 @@ export function showSeasonBoard(ctx: UIContext): void {
         <div class="row"><span>Your clan tokens</span><b>${fmt(g.save.clanTokens)}</b></div>
         <div class="row"><span>Tokens today</span><b>${g.save.clanTokensEarnedToday} / ${TOKEN_DAY_CAP}</b></div>
         <div class="row"><span>Login days</span><b>${g.save.seasonLoginDays.length}</b></div>
+        <div class="row"><span>Marks</span><b>${fmt(g.seasonLegacy.marks)}</b></div>
+        <div class="row"><span>Titles</span><b>${escapeHtml(seasonTitleLabel(g.seasonLegacy.titles))}</b></div>
         <h3>Local milestones</h3>
         <div class="milestone-list">${miles}</div>
-        <p>The season clock is global. A wipe clears level, gear, currencies, acts, and your clan record; it keeps your clan, Clanforged crest, and re-opens class pick. It stays on the current season. Season top 3 earn the Clanforged crest when the season actually ends.</p>
+        ${hallOfFameHtml(g.seasonLegacy.hallOfFame)}
         <button class="chip" data-action="season-reset" style="color:#8a281f">Wipe season progress (playtest)</button>
       </div>
       <div class="btns"><button class="btn gold" data-action="close">Close</button></div>
@@ -2339,9 +2346,11 @@ export function showSeasonBoard(ctx: UIContext): void {
         t.textContent = 'Tap again to wipe season progress';
       } else {
         g.resetSeasonLocal();
-        ctx.closeModal();
-        ctx.skillStyle = 'bladestorm';
-        ctx.showClassPick();
+        if (!g.pendingSeasonCeremony()) {
+          ctx.closeModal();
+          ctx.skillStyle = 'bladestorm';
+          ctx.showClassPick();
+        }
       }
     }
   });

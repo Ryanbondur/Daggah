@@ -3798,6 +3798,19 @@ button.lb-row.tap:focus-visible {
   font-size: 2.8cqw;
   color: #6b655a;
 }
+.hof-season {
+  margin: 1.4cqw 0 0.3cqw;
+  font-family: var(--font-title);
+  font-size: 3.4cqw;
+  font-weight: 800;
+  color: #2a2420;
+}
+.hof-list {
+  margin-bottom: 0.6cqw;
+}
+.hof-list .ai-pill {
+  margin-left: 0.6cqw;
+}
 .clan-banner.clanforged {
   padding: 1.2cqw 1.4cqw;
   border: 0.35cqw solid #8a6418;
