@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { POST as authPost } from '../../api/_lib/authApi';
-import { POST as matchPost } from '../../api/_lib/matchApi';
+import { POST as clanPost } from '../../api/_lib/clanApi';
+import { POST as matchPost, resolveReportRosterCounts } from '../../api/_lib/matchApi';
 import { SESSION_HEADER, resetRateLimitsForTests } from './auth';
 import { dbMode, sql } from './db';
 import { resetPgliteForTests } from './dbPglite';
@@ -62,6 +63,26 @@ async function postMatch(token: string, body: Record<string, unknown>) {
     }),
   );
 }
+
+describe('match report roster counts', () => {
+  it('discards client counts that do not match the server roster', () => {
+    const server = [
+      { isAi: false, isPlayer: true },
+      { isAi: true },
+      { isAi: true },
+      { isAi: true },
+      { isAi: true },
+      { isAi: true },
+    ];
+    expect(resolveReportRosterCounts(server, { members: 25, humans: 25 })).toEqual({
+      members: 6,
+      humans: 1,
+      rejectedClient: true,
+    });
+    expect(resolveReportRosterCounts(server, { members: 6, humans: 1 }).rejectedClient).toBe(false);
+    expect(resolveReportRosterCounts(server, {}).rejectedClient).toBe(false);
+  });
+});
 
 describe('4v4 matchmaking API (PGlite)', () => {
   beforeEach(() => {
@@ -163,7 +184,8 @@ describe('4v4 matchmaking API (PGlite)', () => {
       matchId: matchedA.match.matchId,
       won: true,
       seasonId: 1,
-      members: 4,
+      members: 25,
+      humans: 25,
     });
     expect(reportA.status).toBe(200);
     const bodyA = (await reportA.json()) as { awaitingPeer?: boolean; boardApplied?: boolean };
@@ -182,17 +204,33 @@ describe('4v4 matchmaking API (PGlite)', () => {
       matchId: matchedA.match.matchId,
       won: false,
       seasonId: 1,
-      members: 4,
+      members: 25,
+      humans: 25,
     });
     expect(reportB.status).toBe(200);
     const bodyB = (await reportB.json()) as { boardApplied?: boolean };
     expect(bodyB.boardApplied).toBe(true);
 
-    const board = await sql<{ wins: number; losses: number; clan_code: string }>(
-      `select wins, losses, clan_code from clan_results where season_id = 1 order by clan_code`,
+    const board = await sql<{
+      wins: number;
+      losses: number;
+      clan_code: string;
+      members: number;
+      humans: number;
+    }>(
+      `select wins, losses, clan_code, members, humans from clan_results where season_id = 1 order by clan_code`,
     );
-    expect(board.find((r) => r.clan_code === 'ALPH01')?.wins).toBe(1);
-    expect(board.find((r) => r.clan_code === 'BRAV01')?.losses).toBe(1);
+    // No cloud hall: counts come from the stored 4-fighter roster (1 human + 3 AI), not the client.
+    expect(board.find((r) => r.clan_code === 'ALPH01')).toMatchObject({
+      wins: 1,
+      members: 4,
+      humans: 1,
+    });
+    expect(board.find((r) => r.clan_code === 'BRAV01')).toMatchObject({
+      losses: 1,
+      members: 4,
+      humans: 1,
+    });
 
     // Inflated client absolutes on a settled match must not rewrite the board.
     const replay = await postMatch(a.token, {
@@ -211,6 +249,128 @@ describe('4v4 matchmaking API (PGlite)', () => {
       ['ALPH01'],
     );
     expect(after[0]?.wins).toBe(1);
+  });
+
+  it('derives season roster counts from the clan hall, including AI fillers', async () => {
+    const a = await register('HallAlpha');
+    const b = await register('HallBravo');
+
+    async function found(token: string, name: string, code: string, aiCount: number) {
+      const created = await clanPost(
+        new Request('http://local/api/daggah-clan', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            [SESSION_HEADER]: token,
+          },
+          body: JSON.stringify({
+            action: 'create',
+            name,
+            code,
+            heroClass: 'Warrior',
+            level: 12,
+            cp: 900,
+            loadout: ['slash', 'guard', 'cleave', 'rally'],
+            primary: 'slash',
+            memberName: name,
+          }),
+        }),
+      );
+      expect(created.status).toBe(200);
+      const body = (await created.json()) as {
+        clan: { id: string; code: string; name: string; members: object[] };
+      };
+      const fillers = Array.from({ length: aiCount }, (_, i) => ({
+        id: `ai_${code}_${i}`,
+        name: `Bot ${i}`,
+        heroClass: (['Mage', 'Ranger', 'Rogue', 'Warrior'] as const)[i % 4],
+        role: 'member',
+        isPlayer: false,
+        isAi: true,
+        level: 8,
+        cp: 400,
+        loadout: [],
+        primary: null,
+      }));
+      if (!fillers.length) return body.clan;
+      const published = await clanPost(
+        new Request('http://local/api/daggah-clan', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            [SESSION_HEADER]: token,
+          },
+          body: JSON.stringify({
+            action: 'publish',
+            clan: { ...body.clan, members: [...body.clan.members, ...fillers] },
+          }),
+        }),
+      );
+      expect(published.status).toBe(200);
+      return body.clan;
+    }
+
+    await found(a.token, 'Hall Alpha', 'HALLA1', 5);
+    await found(b.token, 'Hall Bravo', 'HALLB1', 0);
+
+    const enqA = await postMatch(
+      a.token,
+      enqueueBody({ clanCode: 'HALLA1', clanName: 'Hall Alpha', avgCp: 900, teamCp: 3600 }),
+    );
+    expect(((await enqA.json()) as { status: string }).status).toBe('queued');
+    const enqB = await postMatch(
+      b.token,
+      enqueueBody({
+        clanCode: 'HALLB1',
+        clanName: 'Hall Bravo',
+        avgCp: 910,
+        teamCp: 3640,
+        roster: roster(910),
+      }),
+    );
+    const matched = (await enqB.json()) as { status: string; match: { matchId: string } };
+    expect(matched.status).toBe('matched');
+
+    const reportA = await postMatch(a.token, {
+      action: 'report',
+      matchId: matched.match.matchId,
+      won: true,
+      seasonId: 1,
+      members: 25,
+      humans: 25,
+    });
+    expect(reportA.status).toBe(200);
+    const reportB = await postMatch(b.token, {
+      action: 'report',
+      matchId: matched.match.matchId,
+      won: false,
+      seasonId: 1,
+      members: 25,
+      humans: 25,
+    });
+    expect(reportB.status).toBe(200);
+    expect(((await reportB.json()) as { boardApplied?: boolean }).boardApplied).toBe(true);
+
+    const board = await sql<{
+      clan_code: string;
+      wins: number;
+      losses: number;
+      members: number;
+      humans: number;
+    }>(
+      `select clan_code, wins, losses, members, humans from clan_results where season_id = 1 order by clan_code`,
+    );
+    // 1 human + 5 AI fillers. Client 25/25 is ignored. AI seats still count as members.
+    expect(board.find((r) => r.clan_code === 'HALLA1')).toMatchObject({
+      wins: 1,
+      members: 6,
+      humans: 1,
+    });
+    expect(board.find((r) => r.clan_code === 'HALLB1')).toMatchObject({
+      losses: 1,
+      members: 1,
+      humans: 1,
+    });
   });
 
   it('does not match far CP at tight wait', async () => {

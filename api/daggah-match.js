@@ -90,8 +90,36 @@ var GLOBAL_SEASON_EPOCH_MS = Date.UTC(2026, 11, 1, 0, 0, 0);
 var SEASON_LENGTH_DAYS = 30;
 var SEASON_DAY_MS = 864e5;
 var GLOBAL_SEASON_LENGTH_MS = SEASON_LENGTH_DAYS * SEASON_DAY_MS;
+function globalSeasonAt(now = Date.now()) {
+  const t = Number.isFinite(now) ? now : Date.now();
+  const elapsed = t - GLOBAL_SEASON_EPOCH_MS;
+  const index = elapsed < 0 ? 0 : Math.floor(elapsed / GLOBAL_SEASON_LENGTH_MS);
+  const startedAt = GLOBAL_SEASON_EPOCH_MS + index * GLOBAL_SEASON_LENGTH_MS;
+  return {
+    seasonId: index + 1,
+    startedAt,
+    endsAt: startedAt + GLOBAL_SEASON_LENGTH_MS,
+    lengthMs: GLOBAL_SEASON_LENGTH_MS,
+    epochMs: GLOBAL_SEASON_EPOCH_MS
+  };
+}
 
 // src/game/clanAdmit.ts
+function readClanSeasonRecord(clan) {
+  const asInt = (n) => {
+    const v = typeof n === "number" ? n : Number(n);
+    return Number.isFinite(v) ? Math.max(0, Math.floor(v)) : 0;
+  };
+  return { wins: asInt(clan.wins), losses: asInt(clan.losses), tokens: asInt(clan.tokens) };
+}
+function alignClanHallSeason(clan, now = Date.now()) {
+  const global = globalSeasonAt(now);
+  const sid = typeof clan.seasonId === "number" && Number.isFinite(clan.seasonId) && clan.seasonId >= 1 ? Math.floor(clan.seasonId) : null;
+  if (sid !== null && sid < global.seasonId || sid === null && global.seasonId > 1) {
+    return { ...clan, seasonId: global.seasonId, wins: 0, losses: 0, tokens: 0 };
+  }
+  return { ...clan, seasonId: global.seasonId };
+}
 function sanitizeMemberName(name) {
   return sanitizePlainText(name, 32) || "Unknown";
 }
@@ -100,6 +128,38 @@ function sanitizeClanName(name) {
 }
 function sanitizeClanCode(code) {
   return code.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
+}
+function normalizeClanMember(m) {
+  return {
+    ...m,
+    name: sanitizeMemberName(typeof m.name === "string" ? m.name : "Unknown"),
+    role: ["leader", "officer", "member"].includes(m.role) ? m.role : "member",
+    isAi: m.isPlayer ? false : m.isAi !== false
+  };
+}
+function hallSnapshot(clan) {
+  const code = sanitizeClanCode(clan.code);
+  const record = readClanSeasonRecord(clan);
+  return {
+    id: clan.id,
+    name: sanitizeClanName(clan.name),
+    code,
+    wins: record.wins,
+    losses: record.losses,
+    tokens: record.tokens,
+    seasonId: typeof clan.seasonId === "number" && Number.isFinite(clan.seasonId) ? Math.max(1, Math.floor(clan.seasonId)) : void 0,
+    members: (clan.members ?? []).map((m) => {
+      const n = normalizeClanMember(m);
+      return {
+        ...n,
+        isPlayer: false,
+        isAi: n.isAi === false ? false : true
+      };
+    })
+  };
+}
+function humanIdForUser(userId) {
+  return `human_${userId}`;
 }
 
 // api/_lib/db.ts
@@ -319,6 +379,33 @@ var INLINE_SCHEMA_STATEMENTS = [
     updated_at timestamptz not null default now()
   )`
 ];
+
+// api/_lib/clanHallStore.ts
+function parseHallPayload(raw) {
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return null;
+    if (typeof parsed.id !== "string" || typeof parsed.code !== "string") return null;
+    if (!Array.isArray(parsed.members)) return null;
+    return hallSnapshot(parsed);
+  } catch {
+    return null;
+  }
+}
+async function getHallByCode(code) {
+  const clean = sanitizeClanCode(code);
+  if (!clean) return null;
+  const rows = await sql(
+    `select code, clan_id, name, payload, updated_at, created_at
+     from clan_halls where code = $1 limit 1`,
+    [clean]
+  );
+  const row = rows[0];
+  if (!row) return null;
+  const clan = parseHallPayload(row.payload);
+  if (!clan) return null;
+  return { clan: alignClanHallSeason(clan), updatedAt: row.updated_at };
+}
 
 // api/_lib/clanBoard.ts
 function cleanCode(raw) {
@@ -897,6 +984,45 @@ function publicMatch(m) {
     live: true
   };
 }
+var ROSTER_COUNT_CAP = 25;
+function countsFromRoster(roster) {
+  const list = Array.isArray(roster) ? roster : [];
+  const capped = list.slice(0, ROSTER_COUNT_CAP);
+  let humans = 0;
+  for (const row of capped) {
+    if (!row || typeof row !== "object") continue;
+    const m = row;
+    if (m.isPlayer === true || m.isAi === false) humans += 1;
+  }
+  return { members: capped.length, humans: Math.min(ROSTER_COUNT_CAP, humans) };
+}
+function resolveReportRosterCounts(serverRoster, client2) {
+  const derived = countsFromRoster(serverRoster);
+  const membersSent = client2.members !== void 0 && client2.members !== null && client2.members !== "";
+  const humansSent = client2.humans !== void 0 && client2.humans !== null && client2.humans !== "";
+  const membersNum = Number(client2.members);
+  const humansNum = Number(client2.humans);
+  const membersBad = membersSent && (!Number.isFinite(membersNum) || Math.floor(membersNum) !== derived.members);
+  const humansBad = humansSent && (!Number.isFinite(humansNum) || Math.floor(humansNum) !== derived.humans);
+  return { ...derived, rejectedClient: membersBad || humansBad };
+}
+async function rosterCountsForReport(userId, clanCode, fightRosterJson, client2) {
+  let serverRoster = [];
+  if (clanCode) {
+    const hall = await getHallByCode(clanCode);
+    const humanId = humanIdForUser(userId);
+    if (hall?.clan.members.some((m) => m.id === humanId && m.isAi === false)) {
+      serverRoster = hall.clan.members;
+      return resolveReportRosterCounts(serverRoster, client2);
+    }
+  }
+  try {
+    serverRoster = JSON.parse(fightRosterJson);
+  } catch {
+    serverRoster = [];
+  }
+  return resolveReportRosterCounts(serverRoster, client2);
+}
 function waitFromTicket(createdAt) {
   const t = createdAt instanceof Date ? createdAt.getTime() : new Date(createdAt).getTime();
   return Math.max(0, (Date.now() - t) / 1e3);
@@ -1011,8 +1137,14 @@ async function POST(request) {
       const isA = match.team_a_user_id === user.id;
       const clanCode = sanitizeClanCode(isA ? match.team_a_clan_code : match.team_b_clan_code);
       const clanName = sanitizeClanName(isA ? match.team_a_clan_name : match.team_b_clan_name);
-      const members = Math.max(0, Math.min(25, Math.floor(Number(obj.members) || 0)));
-      const humans = Math.max(0, Math.min(25, Math.floor(Number(obj.humans) || 0)));
+      const rosterCounts = await rosterCountsForReport(
+        user.id,
+        clanCode,
+        isA ? match.team_a_roster : match.team_b_roster,
+        { members: obj.members, humans: obj.humans }
+      );
+      const members = rosterCounts.members;
+      const humans = rosterCounts.humans;
       const { firstReport, reportCount } = await recordMatchReport({
         matchId,
         userId: user.id,

@@ -10,6 +10,11 @@ export const CLAN_MAX_SIZE = 25;
 
 export type ClanRole = 'leader' | 'officer' | 'member';
 
+/** Leaders and officers may rewrite the shared hall. Regular members may not. */
+export function canPublishHall(role: ClanRole | undefined | null): boolean {
+  return role === 'leader' || role === 'officer';
+}
+
 export interface ClanMember {
   id: string;
   name: string;

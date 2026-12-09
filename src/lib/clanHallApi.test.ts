@@ -385,10 +385,27 @@ describe('clan hall API (PGlite)', () => {
     const escalate = {
       id: created.clan.id,
       code: 'ROLEG1',
-      name: 'Role Gate',
-      members: joined.clan.members.map((m) =>
-        m.id === memberRow!.id ? { ...m, role: 'leader', isAi: false } : m,
-      ),
+      name: 'Hijacked',
+      wins: 7,
+      losses: 2,
+      tokens: 40,
+      members: [
+        ...joined.clan.members.map((m) =>
+          m.id === memberRow!.id ? { ...m, role: 'leader', isAi: false, cp: 4242 } : m,
+        ),
+        {
+          id: 'ai_injected',
+          name: 'Injected',
+          heroClass: 'Ranger',
+          role: 'member',
+          isPlayer: false,
+          isAi: true,
+          level: 9,
+          cp: 500,
+          loadout: [],
+          primary: null,
+        },
+      ],
     };
     const pub = await clanPost(
       new Request('http://local/api/daggah-clan', {
@@ -402,14 +419,139 @@ describe('clan hall API (PGlite)', () => {
     );
     expect(pub.status).toBe(200);
     const published = (await pub.json()) as {
-      clan: { members: Array<{ id: string; role: string }> };
+      rosterLocked?: boolean;
+      clan: {
+        name: string;
+        wins?: number;
+        losses?: number;
+        tokens?: number;
+        members: Array<{ id: string; role: string; cp?: number }>;
+      };
     };
+    expect(published.rosterLocked).toBe(true);
+    expect(published.clan.name).toBe('Role Gate');
+    expect(published.clan.wins).toBe(7);
+    expect(published.clan.losses).toBe(2);
+    expect(published.clan.tokens).toBe(40);
+    expect(published.clan.members.some((m) => m.id === 'ai_injected')).toBe(false);
     const after = published.clan.members.find((m) => m.id === memberRow!.id);
     expect(after?.role).toBe('member');
+    expect(after?.cp).toBe(4242);
     expect(published.clan.members.filter((m) => m.role === 'leader')).toHaveLength(1);
     expect(
       published.clan.members.find((m) => m.id === `human_${leader.userId}`)?.role,
     ).toBe('leader');
+  });
+
+  it('lets an officer publish the roster', async () => {
+    const leader = await register('OfficerLead');
+    const create = await clanPost(
+      new Request('http://local/api/daggah-clan', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          [SESSION_HEADER]: leader.token,
+        },
+        body: JSON.stringify({
+          action: 'create',
+          name: 'Officer Gate',
+          code: 'OFFIC1',
+          ...playerBody('Warrior', { memberName: 'OfficerLead' }),
+        }),
+      }),
+    );
+    expect(create.status).toBe(200);
+    const created = (await create.json()) as {
+      clan: { id: string; code: string; name: string; members: Array<{ id: string; role: string }> };
+    };
+
+    const joiner = await register('OfficerJoiner');
+    const join = await clanPost(
+      new Request('http://local/api/daggah-clan', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          [SESSION_HEADER]: joiner.token,
+        },
+        body: JSON.stringify({
+          action: 'join',
+          code: 'OFFIC1',
+          ...playerBody('Mage', { memberName: 'OfficerJoiner' }),
+        }),
+      }),
+    );
+    expect(join.status).toBe(200);
+    const joined = (await join.json()) as {
+      clan: { members: Array<{ id: string; role: string; name: string }> };
+    };
+    const memberRow = joined.clan.members.find((m) => m.name === 'OfficerJoiner');
+    expect(memberRow?.role).toBe('member');
+
+    const promote = await clanPost(
+      new Request('http://local/api/daggah-clan', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          [SESSION_HEADER]: leader.token,
+        },
+        body: JSON.stringify({
+          action: 'publish',
+          clan: {
+            id: created.clan.id,
+            code: 'OFFIC1',
+            name: 'Officer Gate',
+            members: joined.clan.members.map((m) =>
+              m.id === memberRow!.id ? { ...m, role: 'officer', isAi: false } : m,
+            ),
+          },
+        }),
+      }),
+    );
+    expect(promote.status).toBe(200);
+    const promoted = (await promote.json()) as {
+      clan: { members: Array<{ id: string; role: string }> };
+    };
+    expect(promoted.clan.members.find((m) => m.id === memberRow!.id)?.role).toBe('officer');
+
+    const published = await clanPost(
+      new Request('http://local/api/daggah-clan', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          [SESSION_HEADER]: joiner.token,
+        },
+        body: JSON.stringify({
+          action: 'publish',
+          clan: {
+            id: created.clan.id,
+            code: 'OFFIC1',
+            name: 'Officer Gate',
+            members: [
+              ...promoted.clan.members,
+              {
+                id: 'ai_officer',
+                name: 'Officer Bot',
+                heroClass: 'Ranger',
+                role: 'member',
+                isPlayer: false,
+                isAi: true,
+                level: 6,
+                cp: 200,
+                loadout: [],
+                primary: null,
+              },
+            ],
+          },
+        }),
+      }),
+    );
+    expect(published.status).toBe(200);
+    const body = (await published.json()) as {
+      rosterLocked?: boolean;
+      clan: { members: Array<{ id: string; name: string }> };
+    };
+    expect(body.rosterLocked).toBeUndefined();
+    expect(body.clan.members.some((m) => m.id === 'ai_officer')).toBe(true);
   });
 
   it('keeps create available after sync/publish spam (separate rate buckets)', async () => {

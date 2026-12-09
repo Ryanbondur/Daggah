@@ -15,6 +15,7 @@ import {
   canApproveJoins,
   canKickAi,
   canPromoteDemote,
+  canPublishHall,
   CLAN_SCORE_PER_HUMAN,
   clanSeasonScore,
   createClan,
@@ -715,6 +716,9 @@ describe('clan invites + roles + soft MMR', () => {
     expect(canApproveJoins('officer')).toBe(true);
     expect(canPromoteDemote('officer')).toBe(false);
     expect(canPromoteDemote('leader')).toBe(true);
+    expect(canPublishHall('leader')).toBe(true);
+    expect(canPublishHall('officer')).toBe(true);
+    expect(canPublishHall('member')).toBe(false);
 
     const store = memoryStorage();
     const game = new Game(store, mulberry32(50));
