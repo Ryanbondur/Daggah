@@ -19,7 +19,7 @@ import {
   shouldAnnounceApiFailure,
 } from '../util/apiErrors';
 import { asset, heroSprite, itemIcon, navIcon, skillIcon } from './assets';
-import type { AdventureDiff, CampPane, ClanPane, ModalOpts, Tab, UIContext } from './context';
+import type { AdventureDiff, CampPane, ClanHallSection, ClanPane, ModalOpts, Tab, UIContext } from './context';
 import { fmt } from './context';
 import { CLASS_PLAYSTYLES } from '../data/skills';
 import type { PlaystyleId } from '../data/types';
@@ -165,6 +165,8 @@ export function mountUI(
     game,
     tab: 'camp',
     clanPane: 'hall',
+    clanHallSection: 'overview',
+    clanHallEnter: false,
     campPane: 'gear',
     adventureDiff: 'normal',
     adventureFocusAct: null,
@@ -346,7 +348,8 @@ export function mountUI(
     syncLandscapePhoneClass();
     const wide = ctx.tab !== 'camp';
     pane.classList.toggle('wide', wide);
-    const keepScroll = scrollTab === ctx.tab;
+    const clanEnter = ctx.clanHallEnter;
+    const keepScroll = scrollTab === ctx.tab && !clanEnter;
     const scroll = keepScroll ? (pane.querySelector('.pane-inner.scroll')?.scrollTop ?? 0) : 0;
     // Clan board ranks live in a nested scroller — keep that offset across modal close/re-render.
     const lbScroll = keepScroll ? (pane.querySelector('.lb-rows')?.scrollTop ?? 0) : 0;
@@ -366,7 +369,8 @@ export function mountUI(
         break;
     }
     const sc = pane.querySelector('.pane-inner.scroll');
-    if (sc) sc.scrollTop = scroll;
+    if (sc) sc.scrollTop = clanEnter ? 0 : scroll;
+    ctx.clanHallEnter = false;
     const lb = pane.querySelector('.lb-rows');
     if (lb) lb.scrollTop = lbScroll;
     if (flash) {
@@ -870,6 +874,23 @@ export function mountUI(
         }
         break;
       }
+      case 'clan-section': {
+        const section = d.section as ClanHallSection;
+        if (
+          section === 'overview' ||
+          section === 'battle' ||
+          section === 'roster' ||
+          section === 'season'
+        ) {
+          if (ctx.clanHallSection !== section) {
+            ctx.clanHallSection = section;
+            ctx.clanHallEnter = true;
+            if (section === 'season') ctx.refreshClanBoard();
+            ctx.render();
+          }
+        }
+        break;
+      }
       case 'clan-hall':
         ctx.clanPane = 'hall';
         ctx.setTab('clan');
@@ -982,6 +1003,8 @@ export function mountUI(
       case 'clan-leave':
         void game.leaveClan().then(() => {
           ctx.clanPane = 'hall';
+          ctx.clanHallSection = 'overview';
+          ctx.clanHallEnter = true;
           ctx.render();
         });
         break;

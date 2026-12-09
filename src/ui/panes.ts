@@ -43,7 +43,7 @@ import {
 } from '../game/state';
 import { asset, itemIcon, navIcon, skillIcon } from './assets';
 import { safeImg } from './safeImage';
-import type { AdventureDiff, CampPane, ClanPane, UIContext } from './context';
+import type { AdventureDiff, CampPane, ClanHallSection, ClanPane, UIContext } from './context';
 import { fmt } from './context';
 import { escapeHtml } from './escape';
 import { gearCombatReadoutHtml } from './gearCombatReadout';
@@ -535,7 +535,7 @@ function clanSubTabs(active: ClanPane, simplified: boolean): string {
 }
 
 /** Compact season board peek for simplified Hall (full board still on Services). */
-function clanBoardPeek(ctx: UIContext): string {
+function clanBoardPeek(ctx: UIContext, standingsPane: 'town' | 'board' = 'town'): string {
   const g = ctx.game;
   const seasonId = g.seasonNumber;
   const liveReady =
@@ -553,7 +553,7 @@ function clanBoardPeek(ctx: UIContext): string {
     .join('');
   const rankLine = you
     ? `Your clan <b>#${you.rank}</b> · ${fmt(you.score)} · Humans ${you.humans ?? 0}`
-    : 'Join a clan to appear on the board';
+    : 'No clan';
   const peekAct = g
     .livingAiActivityFeed()
     .slice(0, 2)
@@ -565,7 +565,7 @@ function clanBoardPeek(ctx: UIContext): string {
   return `<div class="clan-board-peek">
     <div class="clan-board-peek-head">
       <b>Season board</b>
-      <button type="button" class="chip" data-action="clan-pane" data-pane="town">Full standings</button>
+      <button type="button" class="chip" data-action="clan-pane" data-pane="${standingsPane}">Full standings</button>
     </div>
     <p class="lb-you">${rankLine}</p>
     <div class="lb-peek-list">${top}</div>
@@ -579,27 +579,88 @@ function clanMemberBadge(m: ClanMember): string {
   return '<span class="ai-pill real">REAL</span>';
 }
 
+const CLAN_HALL_SECTIONS: { id: ClanHallSection; label: string }[] = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'battle', label: 'Battle' },
+  { id: 'roster', label: 'Roster' },
+  { id: 'season', label: 'Season' },
+];
+
+/** Small parchment glyphs for hall actions. Queue uses the shared sword / skull icons. */
+const CLAN_ICO = {
+  invite: `<svg viewBox="0 0 32 32"><rect x="5" y="9" width="22" height="15" rx="2" fill="#f4e6c4" stroke="#14110f" stroke-width="2"/><path d="M5 12l11 7 11-7" fill="none" stroke="#14110f" stroke-width="2"/></svg>`,
+  copy: `<svg viewBox="0 0 32 32"><rect x="12" y="5" width="14" height="16" rx="2" fill="#d9d3c4" stroke="#14110f" stroke-width="2"/><rect x="6" y="11" width="14" height="16" rx="2" fill="#f4e6c4" stroke="#14110f" stroke-width="2"/></svg>`,
+  leave: `<svg viewBox="0 0 32 32"><path d="M7 6h12v20H7z" fill="#8a6a3c" stroke="#14110f" stroke-width="2"/><circle cx="15" cy="16" r="1.3" fill="#f0c27a"/><path d="M21 16h7M24 13l4 3-4 3" fill="none" stroke="#14110f" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  fill: `<svg viewBox="0 0 32 32"><circle cx="11" cy="11" r="3.2" fill="#d6d2c4" stroke="#14110f" stroke-width="2"/><circle cx="21" cy="11" r="3.2" fill="#d6d2c4" stroke="#14110f" stroke-width="2"/><path d="M4 25c.8-5 3.6-7.2 7-7.2S17.2 20 18 25M14 25c.8-5 3.6-7.2 7-7.2S27.2 20 28 25" fill="#c9b48a" stroke="#14110f" stroke-width="2"/></svg>`,
+};
+
+function hallSection(ctx: UIContext): ClanHallSection {
+  const id = ctx.clanHallSection;
+  return CLAN_HALL_SECTIONS.some((s) => s.id === id) ? id : 'overview';
+}
+
+function clanSectionBar(active: ClanHallSection): string {
+  return `<div class="clan-secs" role="tablist" aria-label="Hall sections">${CLAN_HALL_SECTIONS.map(
+    (t) =>
+      `<button type="button" class="btn ${t.id === active ? 'gold' : 'stone'} clan-sec" data-action="clan-section" data-section="${t.id}" role="tab" aria-selected="${t.id === active ? 'true' : 'false'}">${t.label}</button>`,
+  ).join('')}</div>`;
+}
+
+function clanActButton(opts: {
+  action: string;
+  label: string;
+  variant: string;
+  icon: string;
+  disabled?: boolean;
+  extraClass?: string;
+}): string {
+  const dis = opts.disabled ? ' disabled' : '';
+  const aria = opts.disabled ? ' aria-disabled="true"' : '';
+  const extra = opts.extraClass ? ` ${opts.extraClass}` : '';
+  return `<button type="button" class="btn ${opts.variant} clan-act${extra}${dis}" data-action="${opts.action}"${aria}><span class="clan-btn-ico" aria-hidden="true">${opts.icon}</span><span>${opts.label}</span></button>`;
+}
+
+function clanHallShell(section: ClanHallSection, enter: boolean, body: string): string {
+  return `<div class="clan-panel">
+    ${clanSectionBar(section)}
+    <div class="clan-hall-body" data-section="${section}"${enter ? ' data-enter="1"' : ''}>${body}</div>
+  </div>`;
+}
+
 function renderClanHallPane(ctx: UIContext): string {
   const g = ctx.game;
   g.syncClanFromHall();
   const clan = g.clan;
+  const section = hallSection(ctx);
+  const enter = ctx.clanHallEnter;
   if (!clan) {
-    return `<div class="clan-panel">
-      <div class="clan-forms">
-        <section class="clan-form">
-          <h3>Create</h3>
-          <label class="field">Clan name<input id="clan-name" maxlength="24" placeholder="Nightscar Wolves" autocomplete="off" /></label>
-          <button type="button" class="btn red" data-action="clan-create">Create (−${CLAN_CREATE_COST} crystals)</button>
-        </section>
-        <section class="clan-form">
-          <h3>Join</h3>
-          <label class="field">Code<input id="clan-code" maxlength="12" placeholder="ABC123" style="text-transform:uppercase" autocomplete="off" /></label>
-          <button type="button" class="btn gold" data-action="clan-join">Join</button>
-          <button type="button" class="btn stone" data-action="clan-request">Request</button>
-        </section>
-      </div>
-      <button type="button" class="btn stone clan-practice-cta" data-action="clan-practice">Queue vs AI</button>
-    </div>`;
+    const body =
+      section === 'battle'
+        ? `<section class="clan-group">
+            <h3 class="clan-group-label">Battle</h3>
+            <p class="clan-kicker">Queue</p>
+            <div class="clan-actions-row">
+              ${clanActButton({ action: 'clan-practice', label: 'Queue vs AI', variant: 'stone', icon: ICON.skull })}
+            </div>
+          </section>`
+        : section === 'roster'
+          ? `<section class="clan-group"><h3 class="clan-group-label">Roster</h3><p class="clan-status">No clan</p></section>`
+          : section === 'season'
+            ? clanBoardPeek(ctx, g.simplifiedMenus ? 'town' : 'board')
+            : `<div class="clan-forms">
+                <section class="clan-form">
+                  <h3>Create</h3>
+                  <label class="field">Clan name<input id="clan-name" maxlength="24" placeholder="Nightscar Wolves" autocomplete="off" /></label>
+                  <button type="button" class="btn red" data-action="clan-create">Create (−${CLAN_CREATE_COST} crystals)</button>
+                </section>
+                <section class="clan-form">
+                  <h3>Join</h3>
+                  <label class="field">Code<input id="clan-code" maxlength="12" placeholder="ABC123" style="text-transform:uppercase" autocomplete="off" /></label>
+                  <button type="button" class="btn gold" data-action="clan-join">Join</button>
+                  <button type="button" class="btn stone" data-action="clan-request">Request</button>
+                </section>
+              </div>`;
+    return clanHallShell(section, enter, body);
   }
 
   const role = g.myClanRole();
@@ -627,7 +688,7 @@ function renderClanHallPane(ctx: UIContext): string {
           `<button type="button" class="btn tiny tan" data-action="clan-demote" data-id="${escapeHtml(m.id)}">Demote</button>`,
         );
       }
-      return `<div class="clan-member"><span>${badge} ${escapeHtml(m.name)} <small>${escapeHtml(m.role)}</small></span><b>${m.heroClass} · ${fmt(m.cp)} CP</b>${actions.length ? `<span class="clan-row-actions">${actions.join('')}</span>` : ''}</div>`;
+      return `<div class="clan-member" role="listitem"><span>${badge} ${escapeHtml(m.name)} <small>${escapeHtml(m.role)}</small></span><b>${m.heroClass} · ${fmt(m.cp)} CP</b>${actions.length ? `<span class="clan-row-actions">${actions.join('')}</span>` : ''}</div>`;
     })
     .join('');
   const pendingRows = pending
@@ -649,11 +710,17 @@ function renderClanHallPane(ctx: UIContext): string {
     : '';
   const challengeBtn =
     bracket.canChallengeUp && bracket.nextLabel
-      ? `<button type="button" class="btn gold ${ready ? '' : 'disabled'}" data-action="clan-queue-challenge">Challenge up → ${escapeHtml(bracket.nextLabel)}</button>`
+      ? clanActButton({
+          action: 'clan-queue-challenge',
+          label: `Challenge up → ${escapeHtml(bracket.nextLabel)}`,
+          variant: 'gold',
+          icon: ICON.star,
+          disabled: !ready,
+        })
       : '';
   const humans = countHumanMembers(clan.members);
   const inviteBtn = officer
-    ? `<button type="button" class="btn gold" data-action="clan-invite">Invite</button>`
+    ? clanActButton({ action: 'clan-invite', label: 'Invite', variant: 'gold', icon: CLAN_ICO.invite })
     : '';
   const mmrNote =
     bracket.bracket === 'nightscar' && g.save.clanNightscarMmr
@@ -678,24 +745,23 @@ function renderClanHallPane(ctx: UIContext): string {
     isPlayer: true,
   });
   const hallBanner = asset(g.clanBannerPath({ code: clan.code, rank: playerRank, isPlayer: true }));
-  return `<div class="clan-panel">
-    <div class="clan-banner clan-banner-pane${hallForged ? ' clanforged' : ''}">
+  const banner = `<div class="clan-banner clan-banner-pane${hallForged ? ' clanforged' : ''}">
       ${safeImg(hallBanner, { fallback: 'crest', width: 168, height: 220 })}
       <div>
         <b>${escapeHtml(clan.name)}</b>
         <span>Code <em class="clan-code">${escapeHtml(clan.code)}</em> · Humans ${humans} · ${clan.members.length}/${CLAN_MAX_SIZE} · ${escapeHtml(role)}${hallForged ? ' · Crest' : ''}</span>
         <div class="class-pips">${classCheck}</div>
       </div>
-    </div>
-    <div class="clan-bracket-card">
+    </div>`;
+  const bracketCard = `<div class="clan-bracket-card">
       <span class="clan-bracket-pill ${bracket.bracket}">${escapeHtml(bracket.label)}</span>
       <div>
         <b>Team CP ${fmt(bracket.teamCp)}</b>
         <span>${escapeHtml(bracketRangeLabel(bracket.bracket))} · Challenge-up ${bracket.challengeUpLeft}/1 today${mmrNote}</span>
         <span class="clan-token-line">+${win} win / +${loss} loss · ${TOKEN_DAY_CAP}/day · ${g.save.clanScoreWinsToday}/${SEASON_WIN_DAY_CAP} score</span>
       </div>
-    </div>
-    <div class="clan-raid-card">
+    </div>`;
+  const raidCard = `<div class="clan-raid-card">
       <div class="clan-raid-head">
         <span class="seal-ico">${ICON.seal}</span>
         <div>
@@ -705,27 +771,64 @@ function renderClanHallPane(ctx: UIContext): string {
       </div>
       ${raidLockNote ? `<p class="menu-note">${escapeHtml(raidLockNote)}</p>` : ''}
       <button type="button" class="btn red ${raidReady ? '' : 'disabled'}" data-action="clan-raid" ${raidReady ? '' : 'aria-disabled="true"'}>Start Clan Raid</button>
-    </div>
-    <div class="clan-roster">${rows}</div>
-    ${pending.length ? `<div class="clan-pending"><b>Pending joins</b>${pendingRows}</div>` : ''}
-    ${
-      missing.length
-        ? `<p class="clan-warn">Missing ${missing.join(', ')}</p>`
-        : `<p class="clan-ok">Roster ready</p>`
-    }
-    ${floorBlock}
-    ${gearLoadoutQuickBar(ctx)}
-    <div class="clan-actions-row">
-      ${inviteBtn}
-      <button type="button" class="btn stone" data-action="clan-copy-code">Copy code</button>
-      <button type="button" class="btn red ${ready && bracket.floorMet ? '' : 'disabled'}" data-action="clan-queue">Queue 4v4</button>
-      ${challengeBtn}
-      <button type="button" class="btn stone" data-action="clan-practice">Queue vs AI</button>
-      <button type="button" class="btn tan" data-action="clan-leave">Leave clan</button>
-    </div>
-    <button type="button" class="chip clan-fill-ai" data-action="clan-recruit">Fill AI</button>
-    ${g.simplifiedMenus ? clanBoardPeek(ctx) : ''}
-  </div>`;
+    </div>`;
+  const rosterStatus = missing.length
+    ? `<p class="clan-warn">Missing ${missing.map((c) => escapeHtml(c)).join(', ')}</p>`
+    : `<p class="clan-ok">Roster ready</p>`;
+  const queueReady = ready && bracket.floorMet;
+  const body =
+    section === 'battle'
+      ? `<section class="clan-group">
+          <h3 class="clan-group-label">Battle</h3>
+          ${bracketCard}
+          ${floorBlock}
+          <p class="clan-kicker">Queue</p>
+          <div class="clan-actions-row">
+            ${clanActButton({
+              action: 'clan-queue',
+              label: 'Queue 4v4',
+              variant: 'red',
+              icon: ICON.swords,
+              disabled: !queueReady,
+            })}
+            ${challengeBtn}
+            ${clanActButton({ action: 'clan-practice', label: 'Queue vs AI', variant: 'stone', icon: ICON.skull })}
+          </div>
+          <p class="clan-kicker">Raid</p>
+          ${raidCard}
+          <p class="clan-kicker">Kits</p>
+          ${gearLoadoutQuickBar(ctx)}
+        </section>`
+      : section === 'roster'
+        ? `<section class="clan-group clan-roster-panel">
+            <header class="clan-block-head">
+              <h3 class="clan-group-label">Roster</h3>
+              <span class="clan-count">${clan.members.length}/${CLAN_MAX_SIZE}</span>
+            </header>
+            <div class="class-pips">${classCheck}</div>
+            ${rosterStatus}
+            ${clanActButton({
+              action: 'clan-recruit',
+              label: 'Fill with AI',
+              variant: 'stone',
+              icon: CLAN_ICO.fill,
+              extraClass: 'clan-fill-ai',
+            })}
+            ${pending.length ? `<div class="clan-pending"><b>Pending joins</b>${pendingRows}</div>` : ''}
+            <div class="clan-roster" role="list">${rows}</div>
+          </section>`
+        : section === 'season'
+          ? clanBoardPeek(ctx, g.simplifiedMenus ? 'town' : 'board')
+          : `${banner}
+            <section class="clan-group">
+              <h3 class="clan-group-label">Clan</h3>
+              <div class="clan-actions-row">
+                ${inviteBtn}
+                ${clanActButton({ action: 'clan-copy-code', label: 'Copy code', variant: 'stone', icon: CLAN_ICO.copy })}
+                ${clanActButton({ action: 'clan-leave', label: 'Leave clan', variant: 'tan', icon: CLAN_ICO.leave })}
+              </div>
+            </section>`;
+  return clanHallShell(section, enter, body);
 }
 
 function renderClanBoardPane(ctx: UIContext, opts: { embed?: boolean } = {}): string {
@@ -915,6 +1018,7 @@ export function renderClan(ctx: UIContext): string {
   const paneId = simplified && ctx.clanPane === 'board' ? 'town' : ctx.clanPane;
   if (paneId === 'board') ctx.refreshClanBoard();
   if (simplified && paneId === 'town') ctx.refreshClanBoard();
+  if (paneId === 'hall' && hallSection(ctx) === 'season') ctx.refreshClanBoard();
   const pane =
     paneId === 'board'
       ? renderClanBoardPane(ctx)

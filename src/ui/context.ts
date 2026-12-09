@@ -6,6 +6,8 @@ import type { Game } from '../game/game';
 export type Tab = 'camp' | 'skill' | 'adventure' | 'clan';
 /** Sub-views inside the Clan tab. */
 export type ClanPane = 'hall' | 'board' | 'town';
+/** Sections inside Clan → Hall (menus within the hall menu). */
+export type ClanHallSection = 'overview' | 'battle' | 'roster' | 'season';
 /** Camp home: gear paper doll or Daily Shop (one-tap from main loop). */
 export type CampPane = 'gear' | 'shop';
 /** Adventure difficulty strip: Normal acts vs Ascended Nightscar. */
@@ -16,6 +18,10 @@ export interface UIContext {
   tab: Tab;
   /** Clan tab sub-pane (Hall / Leaderboard / Town services). */
   clanPane: ClanPane;
+  /** Hall section (Overview / Battle / Roster / Season). */
+  clanHallSection: ClanHallSection;
+  /** True for one render after a hall section change — drives the enter transition. */
+  clanHallEnter: boolean;
   /** Camp sub-pane (Gear / Shop). */
   campPane: CampPane;
   /** Adventure difficulty (Normal / Ascended). */
