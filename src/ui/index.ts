@@ -103,24 +103,25 @@ export function mountUI(
       <button type="button" id="pvp-skip" class="pvp-skip" data-action="pvp-skip" hidden aria-label="Skip to end">Skip to end</button>
     </section>
     <section id="hud">
-      <button class="hud-btn chat" data-action="chat" aria-label="Chat">${ICON.chat}</button>
-      <button class="hud-btn fight" id="fight-toggle" data-action="toggle-battle" aria-label="Battle">${ICON.swords}</button>
+      <button type="button" class="hud-btn chat" data-action="chat" aria-label="Chat" title="Chat">${ICON.chat}</button>
+      <button type="button" class="hud-btn fight" id="fight-toggle" data-action="toggle-battle" aria-label="Battle" title="Battle">${ICON.swords}</button>
       <div class="chat-log" id="chat-log"></div>
       <div class="orb hp"><div class="ring"><div class="liquid"><div class="fill" id="hp-fill"></div></div></div><span class="val" id="hp-val"></span>${safeImg(asset('ui/gargoyle.webp'), { className: 'guard', fallback: 'crest', width: 415, height: 420 })}</div>
       <div class="orb en"><div class="ring"><div class="liquid"><div class="fill" id="en-fill"></div></div></div><span class="val" id="en-val"></span>${safeImg(asset('ui/hooded-statue.webp'), { className: 'guard', fallback: 'crest', width: 343, height: 420 })}</div>
       <div class="lvl-badge">${ICON.hex}<span id="lvl">1</span></div>
       <div class="xpbar"><div class="fill" id="xp-fill"></div><i class="notch" style="left:33%"></i><i class="notch" style="left:66%"></i><div class="txt" id="xp-txt"></div></div>
-      <button class="speed-btn" id="speed" data-action="speed">1x</button>
+      <button type="button" class="speed-btn" id="speed" data-action="speed" aria-label="Battle speed" title="Battle speed">1x</button>
     </section>
     <div class="crystal-wallet" id="crystal-wallet" aria-live="polite" title="Crystals">
       ${safeImg(navIcon('crystal'), { width: 160, height: 118 })}
       <b id="crystal-val">0</b>
     </div>
-    <button type="button" class="quest-fab" id="quest-fab" data-action="quest-hub" aria-label="Quest Hub" title="Quest Hub">
+    <button type="button" class="quest-fab" id="quest-fab" data-action="quest-hub" aria-label="Quests" title="Quests">
       <span class="quest-fab-face" aria-hidden="true">
         <span class="quest-fab-glyph">${ICON.quest}</span>
         <span class="quest-fab-shine"></span>
       </span>
+      <span class="quest-fab-label">Quests</span>
       <span class="quest-fab-bang" id="quest-fab-bang" hidden>!</span>
     </button>
     <section id="pane"></section>
@@ -130,7 +131,7 @@ export function mountUI(
       <div></div>
       <button class="nav-btn" data-tab="adventure">${safeImg(navIcon('adventure'), { width: 160, height: 118 })}Adventure</button>
       <button class="nav-btn" data-tab="clan">${safeImg(navIcon('clan'), { width: 160, height: 118 })}Clan</button>
-      <button class="battle-btn" id="battle-btn" data-action="battle" aria-label="Battle">
+      <button type="button" class="battle-btn" id="battle-btn" data-action="battle" aria-label="Battle" title="Battle">
         ${safeImg(asset('ui/battle-button.webp'), { className: 'frame-img', fallback: 'crest', width: 278, height: 320 })}
         <span class="skill-face">${safeImg(iconFallbackUri(), { id: 'battle-skill', width: 64, height: 64 })}</span>
         <span class="cost" id="battle-cost">Battle</span>
@@ -492,11 +493,29 @@ export function mountUI(
     setText('#lvl', String(game.save.level));
     setText('#xp-txt', need ? `${fmt(game.save.xp)}/${fmt(need)}` : 'MAX');
     $('#xp-fill').style.width = need ? `${(game.save.xp / need) * 100}%` : '100%';
-    $('#fight-toggle').classList.toggle('on', inBattle);
+    const fightBtn = $('#fight-toggle');
+    fightBtn.classList.toggle('on', inBattle);
+    let fightLabel = 'Battle';
+    let fightIcon = ICON.swords;
+    if (inPvp) {
+      fightLabel = game.canSkipPvpPlayback ? 'Skip to end' : 'Skip locked';
+      fightIcon = ICON.skip;
+    } else if (inBattle) {
+      fightLabel = 'Retreat';
+      fightIcon = ICON.retreat;
+    }
+    if (fightBtn.dataset.glyph !== fightLabel) {
+      fightBtn.dataset.glyph = fightLabel;
+      fightBtn.setAttribute('aria-label', fightLabel);
+      fightBtn.title = fightLabel;
+      fightBtn.innerHTML = fightIcon;
+    }
     const speedBtn = $('#speed');
     setText('#speed', `${game.speed}x`);
+    const speedLabel = game.clanFightSpeedLocked ? 'Clan 4v4 locked to 1x' : `Battle speed ${game.speed}x`;
     speedBtn.classList.toggle('locked', game.clanFightSpeedLocked);
-    speedBtn.title = game.clanFightSpeedLocked ? 'Clan 4v4 locked to 1x' : 'Battle speed';
+    speedBtn.title = speedLabel;
+    speedBtn.setAttribute('aria-label', speedLabel);
     speedBtn.setAttribute('aria-disabled', game.clanFightSpeedLocked ? 'true' : 'false');
     setText('#crystal-val', fmt(game.save.crystals));
     $('#new-badge').hidden = !game.newSkillsAvailable;
@@ -513,6 +532,13 @@ export function mountUI(
     btn.classList.toggle('fighting', inBattle);
     const loadout = game.heroInput().loadout;
     const prim = game.save.primary && loadout.includes(game.save.primary) ? game.save.primary : defaultPrimary(loadout);
+    let battleLabel = 'Battle';
+    if (inPvp) battleLabel = game.canSkipPvpPlayback ? 'Skip to end' : 'Watch fight';
+    else if (inBattle && prim && SKILL_BY_ID[prim]) battleLabel = `Cast ${SKILL_BY_ID[prim].name}`;
+    if (btn.getAttribute('aria-label') !== battleLabel) {
+      btn.setAttribute('aria-label', battleLabel);
+      btn.title = battleLabel;
+    }
     const pvpSkipBtn = $('#pvp-skip');
     const canSkipPvp = inPvp && game.canSkipPvpPlayback;
     pvpSkipBtn.hidden = !canSkipPvp;

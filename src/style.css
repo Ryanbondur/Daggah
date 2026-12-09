@@ -757,6 +757,21 @@ button {
     0 0.18cqw 0.55cqw rgba(220, 170, 60, 0.28),
     inset 0 0.16cqw 0 rgba(255, 255, 255, 0.16);
 }
+.quest-fab-label {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 1px);
+  transform: translateX(-50%);
+  font-family: var(--font-ui);
+  font-size: clamp(8px, 1.7cqw, 10px);
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  line-height: 1;
+  color: #f6edd8;
+  text-shadow: 0 1px 0 #000, 0 0 3px #000;
+  pointer-events: none;
+  white-space: nowrap;
+}
 .quest-fab-bang {
   position: absolute;
   right: -0.15cqw;
@@ -1208,6 +1223,33 @@ button {
 .round-btn svg {
   width: 62%;
   height: 62%;
+}
+/* Short word under a glyph that still needs a name (Arsenal, Last, Kits). */
+.round-btn.labeled {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  padding-top: 1px;
+}
+.round-btn.labeled svg {
+  width: 50%;
+  height: 50%;
+}
+.round-btn .round-cap {
+  font-family: var(--font-ui);
+  font-size: clamp(8px, 1.65cqw, 10px);
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  line-height: 1;
+  color: #f6edd8;
+  text-shadow: 0 1px 0 #000;
+  pointer-events: none;
+  max-width: 90%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .round-btn.bag {
   box-shadow: 0 0 0 0.45cqw #e8962f, inset 0 0 1cqw rgba(0, 0, 0, 0.6);
@@ -5187,6 +5229,10 @@ img.safe-img:not([data-ok]) {
     width: max(44px, min(8cqw, 46px));
     height: max(44px, min(8cqw, 46px));
     border-width: 0.35cqw;
+  }
+  #frame.landscape-phone .quest-fab-label {
+    top: auto;
+    bottom: calc(100% + 1px);
   }
   #frame.landscape-phone .quest-fab-bang {
     width: max(14px, 3cqh);
