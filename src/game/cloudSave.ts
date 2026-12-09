@@ -12,6 +12,7 @@ import {
   writeStoredAccountCode,
   type Storage as AccountStorage,
 } from './accountCode';
+import { alignSaveToGlobalSeason } from './seasonReset';
 import type { SaveData, Storage } from './state';
 import { loadSaveFromRaw, writeSave } from './state';
 
@@ -219,30 +220,52 @@ export async function syncCloudSave(
     return { save: local, result: push.status === 'pushed' ? push : pulled };
   }
 
-  const cloud = pulled.save;
-  const localAt = local.savedAt ?? 0;
+  const localAligned = alignSaveToGlobalSeason(local, now);
+  const cloudAligned = alignSaveToGlobalSeason(pulled.save, now);
+  // A cloud payload from a previous season must not replace progress already
+  // earned in the current global season (that would wipe twice).
+  if (cloudAligned.rolled && !localAligned.rolled) {
+    writeSave(storage, localAligned.save, now);
+    const push = await pushCloudSave(localAligned.save, storage, { force: true });
+    return { save: localAligned.save, result: push.status === 'pushed' ? push : { status: 'unchanged' } };
+  }
+  if (localAligned.rolled && !cloudAligned.rolled) {
+    writeSave(storage, cloudAligned.save, now);
+    const result: CloudSyncResult = {
+      status: 'pulled',
+      save: cloudAligned.save,
+      updatedAt: pulled.updatedAt,
+    };
+    lastResult = result;
+    return { save: cloudAligned.save, result };
+  }
+
+  const cloud = cloudAligned.save;
+  const localSave = localAligned.save;
+  const localAt = localSave.savedAt ?? 0;
   const cloudAt = cloud.savedAt ?? 0;
 
   if (opts.askOnConflict && localAt !== cloudAt && localAt > 0 && cloudAt > 0) {
     const result: CloudSyncResult = {
       status: 'conflict',
-      local,
+      local: localSave,
       cloud,
       cloudUpdatedAt: pulled.updatedAt,
     };
     lastResult = result;
-    return { save: local, result };
+    return { save: localSave, result };
   }
 
   const preferCloud = cloudAt > localAt;
   if (preferCloud) {
     writeSave(storage, cloud, now);
-    lastResult = pulled;
-    return { save: cloud, result: pulled };
+    const result: CloudSyncResult = { status: 'pulled', save: cloud, updatedAt: pulled.updatedAt };
+    lastResult = result;
+    return { save: cloud, result };
   }
-  const push = await pushCloudSave(local, storage);
+  const push = await pushCloudSave(localSave, storage);
   return {
-    save: local,
+    save: localSave,
     result: push.status === 'pushed' ? push : { status: 'unchanged' },
   };
 }

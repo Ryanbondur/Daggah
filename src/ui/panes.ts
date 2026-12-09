@@ -497,7 +497,7 @@ function clanSubTabs(active: ClanPane, simplified: boolean): string {
 /** Compact season board peek for simplified Hall (full board still on Services). */
 function clanBoardPeek(ctx: UIContext): string {
   const g = ctx.game;
-  const seasonId = g.save.season.seasonId;
+  const seasonId = g.seasonNumber;
   const liveReady =
     ctx.clanBoardSource === 'live' &&
     ctx.clanBoardLive &&
@@ -693,7 +693,7 @@ function renderClanHallPane(ctx: UIContext): string {
 
 function renderClanBoardPane(ctx: UIContext, opts: { embed?: boolean } = {}): string {
   const g = ctx.game;
-  const seasonId = g.save.season.seasonId;
+  const seasonId = g.seasonNumber;
   const embed = !!opts.embed;
 
   // Live Postgres humans when fetched; always hybrid-fill with living AI dens
@@ -848,7 +848,7 @@ function renderClanTownPane(ctx: UIContext): string {
       <button type="button" class="town-card clickable" data-action="season-board">
         <img src="${asset('ui/season-board.webp')}" alt="" />
         <b>Season Board</b>
-        <span>Thirty-day season, milestones, and local reset.</span>
+        <span>One 30-day season for everyone. Milestones reset together.</span>
         <span class="live">Day ${day}/30 · ${remain}</span>
       </button>
       <button type="button" class="town-card clickable" data-action="clan-armorer">
@@ -865,7 +865,7 @@ function renderClanTownPane(ctx: UIContext): string {
       </button>
     </div>
     <button type="button" class="chip" data-action="settings" style="align-self:flex-start">Settings</button>
-    <div class="tagline">Class locked this season: ${g.save.heroClass}. Reset season to re-pick.</div>
+    <div class="tagline">Class locked this season: ${g.save.heroClass}. Everyone re-picks when the season ends.</div>
   </div>`;
 }
 
@@ -891,7 +891,7 @@ export function renderClan(ctx: UIContext): string {
 
   const standing = g.playerClanBoardStanding();
   return `<div class="pane-inner scroll clan-tab">
-    <div class="tab-title">Clan <small>Season ${g.save.season.seasonId} · Day ${day}/30 · ${remain}</small></div>
+    <div class="tab-title">Clan <small>Season ${g.seasonNumber} · Day ${day}/30 · ${remain}</small></div>
     <div class="res-bar">
       <span class="res"><img src="${asset('ui/clan-token.webp')}" alt="" />${fmt(tokens)} <small>${earned}/${TOKEN_DAY_CAP} today</small></span>
       <span class="res"><img src="${navIcon('crystal')}" alt="" />${fmt(g.save.crystals)}</span>

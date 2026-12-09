@@ -63,6 +63,7 @@ import {
 } from './clanBrackets';
 import { mulberry32 } from './rng';
 import type { Storage } from './state';
+import { globalSeasonAt } from './seasonClock';
 import { SAVE_KEY, defaultSave, loadSave, writeSave } from './state';
 
 function snap(
@@ -849,7 +850,9 @@ describe('clan armorer + season', () => {
     expect(game.save.currentStage).toBe(0);
     expect(game.save.dungeons).toEqual({});
     expect(game.clan?.name).toBe('Persist');
-    expect(game.save.season.seasonId).toBe(2);
+    expect(game.save.season.seasonId).toBe(game.seasonNumber);
+    expect(game.save.season.startedAt).toBeLessThanOrEqual(Date.now());
+    expect(game.clan?.wins ?? 0).toBe(0);
   });
 
   it('migrates v2 saves to current schema with clan defaults', () => {
@@ -860,7 +863,7 @@ describe('clan armorer + season', () => {
     expect(loaded.version).toBe(4);
     expect(loaded.heroClass).toBe('Mage');
     expect(loaded.clanTokens).toBe(0);
-    expect(loaded.season.seasonId).toBe(1);
+    expect(loaded.season.seasonId).toBe(globalSeasonAt().seasonId);
     writeSave(store, loaded);
     expect(store.getItem(SAVE_KEY)).toBeTruthy();
   });

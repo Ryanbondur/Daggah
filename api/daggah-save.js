@@ -202,7 +202,16 @@ var INLINE_SCHEMA_STATEMENTS = [
     created_at timestamptz not null default now(),
     primary key (match_id, user_id)
   )`,
-  `create index if not exists match_reports_season_idx on match_reports (season_id, created_at desc)`
+  `create index if not exists match_reports_season_idx on match_reports (season_id, created_at desc)`,
+  `create table if not exists season_clock (
+    id integer primary key,
+    epoch_ms bigint not null,
+    length_ms bigint not null,
+    season_id integer not null,
+    started_at bigint not null,
+    ends_at bigint not null,
+    updated_at timestamptz not null default now()
+  )`
 ];
 
 // api/_lib/webCrypto.ts

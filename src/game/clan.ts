@@ -4,6 +4,7 @@ import { DEFAULT_LOADOUT, defaultPrimary, skillsForPlaystyle, CLASS_PLAYSTYLES, 
 import type { HeroClass, SkillId } from '../data/types';
 import { HERO_CLASSES, PVP_LANE_ORDER } from '../data/types';
 import type { Rng } from './rng';
+import { globalSeasonAt } from './seasonClock';
 import type { ClanData as AdmitClanData, ClanMember as AdmitClanMember, ClanRole } from './clanAdmit';
 import {
   CLAN_MAX_SIZE,
@@ -66,6 +67,8 @@ export interface ClanData {
   wins?: number;
   losses?: number;
   tokens?: number;
+  /** Global season these W/L belong to. Missing on legacy halls. */
+  seasonId?: number;
 }
 
 export {
@@ -92,19 +95,24 @@ function fromAdmitMember(m: AdmitClanMember): ClanMember {
 export interface SeasonData {
   seasonId: number;
   startedAt: number;
+  /** Global season end. Omitted on saves written before the shared clock. */
+  endsAt?: number;
 }
 
+/** Current global season window — not the player's first-login timestamp. */
 export function defaultSeason(now = Date.now()): SeasonData {
-  return { seasonId: 1, startedAt: now };
+  const w = globalSeasonAt(now);
+  return { seasonId: w.seasonId, startedAt: w.startedAt, endsAt: w.endsAt };
 }
 
 export function seasonDay(season: SeasonData, now = Date.now()): number {
-  const elapsed = Math.max(0, now - season.startedAt);
+  if (now < season.startedAt) return 1;
+  const elapsed = now - season.startedAt;
   return Math.min(SEASON_DAYS, Math.floor(elapsed / 86_400_000) + 1);
 }
 
 export function seasonRemainingMs(season: SeasonData, now = Date.now()): number {
-  const end = season.startedAt + SEASON_MS;
+  const end = season.endsAt ?? season.startedAt + SEASON_MS;
   return Math.max(0, end - now);
 }
 
@@ -384,6 +392,7 @@ export function createClan(
     wins: 0,
     losses: 0,
     tokens: 0,
+    seasonId: globalSeasonAt().seasonId,
     members: [playerMember],
   };
 }

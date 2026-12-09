@@ -5,6 +5,7 @@
  * Public read (no auth) so guests can view standings. Writes happen via cloud save PUT.
  * Client falls back to local stub rivals when this returns 503 / unreachable.
  */
+import { globalSeasonAt } from '../../src/game/seasonClock';
 import { clientIp } from './auth';
 import { isDatabaseUnavailable, isUndefinedTable } from './db';
 import { listClanResults, rankClanRows } from './clanBoard';
@@ -40,9 +41,10 @@ function internalError(error: unknown, where: string): Response {
 }
 
 function parseSeasonId(url: URL): number {
-  const raw = url.searchParams.get('seasonId') ?? url.searchParams.get('season') ?? '1';
+  const raw = url.searchParams.get('seasonId') ?? url.searchParams.get('season');
+  if (raw === null || raw.trim() === '') return globalSeasonAt().seasonId;
   const n = Number(raw);
-  if (!Number.isFinite(n) || n < 1) return 1;
+  if (!Number.isFinite(n) || n < 1) return globalSeasonAt().seasonId;
   return Math.min(9999, Math.floor(n));
 }
 

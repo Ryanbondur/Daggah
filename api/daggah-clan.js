@@ -9,6 +9,25 @@ function sanitizePlainText(value, maxLen) {
   return stripTags(value).replace(/[\u0000-\u001F\u007F]/g, "").trim().slice(0, Math.max(0, maxLen));
 }
 
+// src/game/seasonClock.ts
+var GLOBAL_SEASON_EPOCH_MS = Date.UTC(2026, 11, 1, 0, 0, 0);
+var SEASON_LENGTH_DAYS = 30;
+var SEASON_DAY_MS = 864e5;
+var GLOBAL_SEASON_LENGTH_MS = SEASON_LENGTH_DAYS * SEASON_DAY_MS;
+function globalSeasonAt(now = Date.now()) {
+  const t = Number.isFinite(now) ? now : Date.now();
+  const elapsed = t - GLOBAL_SEASON_EPOCH_MS;
+  const index = elapsed < 0 ? 0 : Math.floor(elapsed / GLOBAL_SEASON_LENGTH_MS);
+  const startedAt = GLOBAL_SEASON_EPOCH_MS + index * GLOBAL_SEASON_LENGTH_MS;
+  return {
+    seasonId: index + 1,
+    startedAt,
+    endsAt: startedAt + GLOBAL_SEASON_LENGTH_MS,
+    lengthMs: GLOBAL_SEASON_LENGTH_MS,
+    epochMs: GLOBAL_SEASON_EPOCH_MS
+  };
+}
+
 // src/game/clanAdmit.ts
 var CLAN_MAX_SIZE = 25;
 function readClanSeasonRecord(clan) {
@@ -26,6 +45,31 @@ function mergeClanSeasonRecords(a, b) {
     losses: Math.max(left.losses, right.losses),
     tokens: Math.max(left.tokens, right.tokens)
   };
+}
+function alignClanHallSeason(clan, now = Date.now()) {
+  const global = globalSeasonAt(now);
+  const sid = typeof clan.seasonId === "number" && Number.isFinite(clan.seasonId) && clan.seasonId >= 1 ? Math.floor(clan.seasonId) : null;
+  if (sid !== null && sid < global.seasonId || sid === null && global.seasonId > 1) {
+    return { ...clan, seasonId: global.seasonId, wins: 0, losses: 0, tokens: 0 };
+  }
+  return { ...clan, seasonId: global.seasonId };
+}
+function mergeHallForSeason(existing, incoming, now = Date.now()) {
+  const global = globalSeasonAt(now);
+  const inc = alignClanHallSeason(incoming, now);
+  if (!existing) {
+    const declared2 = typeof incoming.seasonId === "number" && Math.floor(incoming.seasonId) === global.seasonId;
+    const legacySeason12 = incoming.seasonId == null && global.seasonId === 1;
+    if (!declared2 && !legacySeason12) {
+      return { ...inc, wins: 0, losses: 0, tokens: 0, seasonId: global.seasonId };
+    }
+    return inc;
+  }
+  const base = alignClanHallSeason(existing, now);
+  const declared = typeof incoming.seasonId === "number" && Math.floor(incoming.seasonId) === global.seasonId;
+  const legacySeason1 = incoming.seasonId == null && global.seasonId === 1;
+  const record = declared || legacySeason1 ? mergeClanSeasonRecords(base, inc) : readClanSeasonRecord(base);
+  return { ...inc, ...record, seasonId: global.seasonId };
 }
 function sanitizeMemberName(name) {
   return sanitizePlainText(name, 32) || "Unknown";
@@ -122,6 +166,7 @@ function hallSnapshot(clan) {
     wins: record.wins,
     losses: record.losses,
     tokens: record.tokens,
+    seasonId: typeof clan.seasonId === "number" && Number.isFinite(clan.seasonId) ? Math.max(1, Math.floor(clan.seasonId)) : void 0,
     members: (clan.members ?? []).map((m) => {
       const n = normalizeClanMember(m);
       return {
@@ -358,7 +403,16 @@ var INLINE_SCHEMA_STATEMENTS = [
     created_at timestamptz not null default now(),
     primary key (match_id, user_id)
   )`,
-  `create index if not exists match_reports_season_idx on match_reports (season_id, created_at desc)`
+  `create index if not exists match_reports_season_idx on match_reports (season_id, created_at desc)`,
+  `create table if not exists season_clock (
+    id integer primary key,
+    epoch_ms bigint not null,
+    length_ms bigint not null,
+    season_id integer not null,
+    started_at bigint not null,
+    ends_at bigint not null,
+    updated_at timestamptz not null default now()
+  )`
 ];
 
 // api/_lib/webCrypto.ts
@@ -515,7 +569,7 @@ async function getHallByCode(code) {
   if (!row) return null;
   const clan = parseHallPayload(row.payload);
   if (!clan) return null;
-  return { clan, updatedAt: row.updated_at };
+  return { clan: alignClanHallSeason(clan), updatedAt: row.updated_at };
 }
 async function getSeat(userId) {
   const rows = await sql(
@@ -531,8 +585,8 @@ async function upsertHall(clan) {
   const name = sanitizeClanName(clan.name);
   if (!code || !clan.id) throw new Error("invalid_hall");
   const existing = await getHallByCode(code);
-  const record = existing ? mergeClanSeasonRecords(existing.clan, clan) : mergeClanSeasonRecords({ wins: 0, losses: 0, tokens: 0 }, clan);
-  const snap = hallSnapshot({ ...clan, ...record, code, name });
+  const merged = mergeHallForSeason(existing?.clan ?? null, { ...clan, code, name });
+  const snap = hallSnapshot(merged);
   const payload = JSON.stringify(snap);
   await sql(
     `insert into clan_halls (code, clan_id, name, payload, updated_at)

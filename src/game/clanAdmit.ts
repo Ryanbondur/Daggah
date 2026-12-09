@@ -4,6 +4,7 @@
  */
 import type { HeroClass, SkillId } from '../data/types';
 import { sanitizePlainText } from '../util/text';
+import { globalSeasonAt } from './seasonClock';
 
 export const CLAN_MAX_SIZE = 25;
 
@@ -40,6 +41,8 @@ export interface ClanData {
   wins?: number;
   losses?: number;
   tokens?: number;
+  /** Global season these standings belong to. Missing on legacy halls. */
+  seasonId?: number;
 }
 
 /** Non-negative int season counters for a hall. */
@@ -67,6 +70,48 @@ export function mergeClanSeasonRecords(
     losses: Math.max(left.losses, right.losses),
     tokens: Math.max(left.tokens, right.tokens),
   };
+}
+
+/**
+ * Move a hall onto the global season. A stored season id behind the clock
+ * zeroes W/L/tokens and keeps the roster. An unstamped hall during season 1
+ * keeps its record (those wins belong to the current season). An unstamped
+ * hall first seen after season 1 is not trusted and starts at 0.
+ */
+export function alignClanHallSeason<T extends ClanData>(clan: T, now = Date.now()): T {
+  const global = globalSeasonAt(now);
+  const sid =
+    typeof clan.seasonId === 'number' && Number.isFinite(clan.seasonId) && clan.seasonId >= 1
+      ? Math.floor(clan.seasonId)
+      : null;
+  if ((sid !== null && sid < global.seasonId) || (sid === null && global.seasonId > 1)) {
+    return { ...clan, seasonId: global.seasonId, wins: 0, losses: 0, tokens: 0 };
+  }
+  return { ...clan, seasonId: global.seasonId };
+}
+
+/**
+ * Merge a client hall into the stored one without letting a lagged season
+ * rewrite the current season's record. Same-season snapshots still take the max.
+ */
+export function mergeHallForSeason(existing: ClanData | null, incoming: ClanData, now = Date.now()): ClanData {
+  const global = globalSeasonAt(now);
+  const inc = alignClanHallSeason(incoming, now);
+  if (!existing) {
+    const declared =
+      typeof incoming.seasonId === 'number' && Math.floor(incoming.seasonId) === global.seasonId;
+    const legacySeason1 = incoming.seasonId == null && global.seasonId === 1;
+    if (!declared && !legacySeason1) {
+      return { ...inc, wins: 0, losses: 0, tokens: 0, seasonId: global.seasonId };
+    }
+    return inc;
+  }
+  const base = alignClanHallSeason(existing, now);
+  const declared =
+    typeof incoming.seasonId === 'number' && Math.floor(incoming.seasonId) === global.seasonId;
+  const legacySeason1 = incoming.seasonId == null && global.seasonId === 1;
+  const record = declared || legacySeason1 ? mergeClanSeasonRecords(base, inc) : readClanSeasonRecord(base);
+  return { ...inc, ...record, seasonId: global.seasonId };
 }
 
 export type ClanPlayerSnapshot = {
@@ -244,6 +289,10 @@ export function hallSnapshot(clan: ClanData): ClanData {
     wins: record.wins,
     losses: record.losses,
     tokens: record.tokens,
+    seasonId:
+      typeof clan.seasonId === 'number' && Number.isFinite(clan.seasonId)
+        ? Math.max(1, Math.floor(clan.seasonId))
+        : undefined,
     members: (clan.members ?? []).map((m) => {
       const n = normalizeClanMember(m);
       return {
