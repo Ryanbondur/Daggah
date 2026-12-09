@@ -44,6 +44,8 @@ describe('tutorial', () => {
     game.pickClass('Warrior');
     expect(game.tutorialIsActive).toBe(true);
     expect(game.canSkipTutorial()).toBe(false);
+    expect(game.tutorialStep?.id).toBe('season');
+    game.advanceTutorial('season');
     expect(game.tutorialStep?.id).toBe('auto-attack');
     game.advanceTutorial('auto-attack');
     expect(game.tutorialStep?.id).toBe('first-drop');
@@ -55,13 +57,14 @@ describe('tutorial', () => {
     expect(game.tutorialIsActive).toBe(false);
     expect(game.save.tutorial.everCompleted).toBe(true);
     expect(TUTORIAL_STEPS.map((s) => s.id)).toEqual([
+      'season',
       'auto-attack',
       'first-drop',
       'equip-skills',
       'dungeon-key',
       'clan',
     ]);
-    expect(TUTORIAL_STEPS).toHaveLength(5);
+    expect(TUTORIAL_STEPS).toHaveLength(6);
   });
 
   it('allows skip only after everCompleted, and preserves flag across season reset', () => {

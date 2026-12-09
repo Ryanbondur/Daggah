@@ -197,6 +197,7 @@ export function reportLiveMatch(
     losses: number;
     tokens: number;
     members: number;
+    humans?: number;
   },
 ): Promise<MatchQueueResult> {
   return post(storage, { action: 'report', ...body });

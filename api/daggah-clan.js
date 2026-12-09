@@ -310,6 +310,9 @@ var INLINE_SCHEMA_STATEMENTS = [
   `alter table clan_results add column if not exists tokens integer not null default 0`,
   `alter table clan_results add column if not exists members integer not null default 0`,
   `alter table clan_results add column if not exists clan_name text`,
+  // Human seats on the season board (roster size stays in members).
+  `alter table season_stats add column if not exists humans integer not null default 0`,
+  `alter table clan_results add column if not exists humans integer not null default 0`,
   `create index if not exists clan_results_season_score_idx
     on clan_results (season_id, wins desc, tokens desc)`,
   `create table if not exists users (
@@ -400,9 +403,11 @@ var INLINE_SCHEMA_STATEMENTS = [
     clan_name text,
     tokens integer not null default 0,
     members integer not null default 0,
+    humans integer not null default 0,
     created_at timestamptz not null default now(),
     primary key (match_id, user_id)
   )`,
+  `alter table match_reports add column if not exists humans integer not null default 0`,
   `create index if not exists match_reports_season_idx on match_reports (season_id, created_at desc)`,
   `create table if not exists season_clock (
     id integer primary key,
@@ -539,7 +544,7 @@ async function readJsonBody(request, maxBytes) {
 async function clearOwnerSeasonClanBinding(ownerKey) {
   await sql(
     `update season_stats
-     set clan_code = null, clan_name = null, members = 0, updated_at = now()
+     set clan_code = null, clan_name = null, members = 0, humans = 0, updated_at = now()
      where owner_key = $1 and clan_code is not null`,
     [ownerKey]
   );

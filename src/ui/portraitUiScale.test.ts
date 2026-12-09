@@ -37,7 +37,7 @@ describe('portrait / landscape pane UI scale', () => {
     );
     expect(css).toMatch(/\.lb-meta\s*\{[^}]*white-space:\s*nowrap/s);
     expect(css).toMatch(
-      /\.lb-head,\s*\.lb-row\s*\{[^}]*grid-template-columns:\s*8cqw\s+minmax\(0,\s*1fr\)\s+12cqw\s+12cqw/s,
+      /\.lb-head,\s*\.lb-row\s*\{[^}]*grid-template-columns:\s*7cqw\s+minmax\(0,\s*1fr\)\s+11cqw\s+8cqw\s+11cqw/s,
     );
     expect(css).toMatch(/\.lb-meta\s*\{[^}]*text-align:\s*right/s);
     expect(css).toMatch(

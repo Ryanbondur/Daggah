@@ -15,6 +15,7 @@ import {
   canApproveJoins,
   canKickAi,
   canPromoteDemote,
+  CLAN_SCORE_PER_HUMAN,
   clanSeasonScore,
   createClan,
   fillAiRoster,
@@ -376,7 +377,7 @@ describe('clan shell', () => {
     expect(game.fillAiClanRoster()).toBeNull();
     expect(game.clan!.members.length).toBe(CLAN_MAX_SIZE);
     expect(game.clan!.members.filter((m) => m.isAi).length).toBe(CLAN_MAX_SIZE - 1);
-    // Second fill is a no-op once full.
+    // Second fill is a no-op once full and already at the player's level.
     expect(game.fillAiClanRoster()).toMatch(/full/i);
 
     const mages = game.clan!.members.filter((m) => !m.isPlayer && m.heroClass === 'Mage');
@@ -384,6 +385,24 @@ describe('clan shell', () => {
     const strongestMage = mages.reduce((a, b) => (a.cp >= b.cp ? a : b));
     const roster = pickQueueRoster(game.clan!.members, 'Warrior')!;
     expect(roster.find((m) => m.heroClass === 'Mage')?.id).toBe(strongestMage.id);
+  });
+
+  it('scales a day-1 AI bench up to the player without adding seats', async () => {
+    const game = new Game(memoryStorage(), mulberry32(81));
+    game.pickClass('Warrior');
+    game.save.level = 1;
+    game.save.crystals = CLAN_CREATE_COST;
+    await game.createClan('Grow');
+    expect(game.fillAiClanRoster()).toBeNull();
+    expect(game.clan!.members.length).toBe(CLAN_MAX_SIZE);
+    const ids = game.clan!.members.filter((m) => m.isAi).map((m) => m.id);
+    game.save.level = 12;
+    expect(game.fillAiClanRoster()).toBeNull();
+    const ai = game.clan!.members.filter((m) => m.isAi);
+    expect(ai).toHaveLength(CLAN_MAX_SIZE - 1);
+    expect(ai.every((m) => m.level >= 12)).toBe(true);
+    expect(ai.map((m) => m.id).sort()).toEqual([...ids].sort());
+    expect(game.fillAiClanRoster()).toMatch(/full/i);
   });
 });
 
@@ -777,6 +796,7 @@ describe('clan invites + roles + soft MMR', () => {
 describe('clan leaderboard', () => {
   it('ranks player clan among local rivals by season score', () => {
     expect(clanSeasonScore(5, 1, 100, 4)).toBe(5 * 100 + 100 + 4 * 8 - 12);
+    expect(clanSeasonScore(2, 0, 0, 25, 4) - clanSeasonScore(2, 0, 0, 25, 0)).toBe(4 * CLAN_SCORE_PER_HUMAN);
     const board = buildClanLeaderboard(1, {
       name: 'Test Wolves',
       wins: 99,

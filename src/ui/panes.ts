@@ -23,6 +23,7 @@ import {
   SEASON_WIN_DAY_CAP,
   TOKEN_DAY_CAP,
   canApproveJoins,
+  countHumanMembers,
   canKickAi,
   canPromoteDemote,
 } from '../game/clan';
@@ -513,7 +514,7 @@ function clanBoardPeek(ctx: UIContext): string {
     )
     .join('');
   const rankLine = you
-    ? `Your clan <b>#${you.rank}</b> · ${fmt(you.score)} score`
+    ? `Your clan <b>#${you.rank}</b> · ${fmt(you.score)} · Humans ${you.humans ?? 0}`
     : 'Join a clan to appear on the board';
   const peekAct = g
     .livingAiActivityFeed()
@@ -546,24 +547,20 @@ function renderClanHallPane(ctx: UIContext): string {
   const clan = g.clan;
   if (!clan) {
     return `<div class="clan-panel">
-      <p class="ai-banner">Raise a banner and share the code, or mint a one-time officer invite. When signed in, real joins replace spare AI of the same class first. Cap ${CLAN_MAX_SIZE}. Guests keep halls on this device only.</p>
       <div class="clan-forms">
         <section class="clan-form">
-          <h3>Create a clan</h3>
-          <p>Found your banner for <b>${CLAN_CREATE_COST}</b> crystals. You lead. Share the code or mint invite links.</p>
+          <h3>Create</h3>
           <label class="field">Clan name<input id="clan-name" maxlength="24" placeholder="Nightscar Wolves" autocomplete="off" /></label>
           <button type="button" class="btn red" data-action="clan-create">Create (−${CLAN_CREATE_COST} crystals)</button>
         </section>
         <section class="clan-form">
-          <h3>Join a clan</h3>
-          <p>A permanent code joins at once. One-time invites expire. Or request join for officer approval.</p>
-          <label class="field">Code or invite<input id="clan-code" maxlength="12" placeholder="ABC123 or invite" style="text-transform:uppercase" autocomplete="off" /></label>
+          <h3>Join</h3>
+          <label class="field">Code<input id="clan-code" maxlength="12" placeholder="ABC123" style="text-transform:uppercase" autocomplete="off" /></label>
           <button type="button" class="btn gold" data-action="clan-join">Join</button>
-          <button type="button" class="btn stone" data-action="clan-request">Request join</button>
+          <button type="button" class="btn stone" data-action="clan-request">Request</button>
         </section>
       </div>
-      <button type="button" class="btn gold clan-practice-cta" data-action="clan-practice">Queue vs AI</button>
-      <p class="menu-note">Fill with bots — no waiting on players.</p>
+      <button type="button" class="btn stone clan-practice-cta" data-action="clan-practice">Queue vs AI</button>
     </div>`;
   }
 
@@ -616,8 +613,9 @@ function renderClanHallPane(ctx: UIContext): string {
     bracket.canChallengeUp && bracket.nextLabel
       ? `<button type="button" class="btn gold ${ready ? '' : 'disabled'}" data-action="clan-queue-challenge">Challenge up → ${escapeHtml(bracket.nextLabel)}</button>`
       : '';
+  const humans = countHumanMembers(clan.members);
   const inviteBtn = officer
-    ? `<button type="button" class="btn stone" data-action="clan-invite">Mint invite link</button>`
+    ? `<button type="button" class="btn gold" data-action="clan-invite">Invite</button>`
     : '';
   const mmrNote =
     bracket.bracket === 'nightscar' && g.save.clanNightscarMmr
@@ -630,7 +628,7 @@ function renderClanHallPane(ctx: UIContext): string {
     ? 'Clear Nightscar Depths (Act 10) to unlock Clan Raid.'
     : raid.attemptsLeft <= 0
       ? `No attempts left this week (${CLAN_RAID_WEEKLY_ATTEMPTS}/${CLAN_RAID_WEEKLY_ATTEMPTS}).`
-      : 'You + 3 clan AI. Seals & fragments only.';
+      : '';
 
   const playerRank = (() => {
     const board = g.localLivingClanBoard();
@@ -647,7 +645,7 @@ function renderClanHallPane(ctx: UIContext): string {
       <img src="${hallBanner}" alt="" />
       <div>
         <b>${escapeHtml(clan.name)}</b>
-        <span>Code <em class="clan-code">${escapeHtml(clan.code)}</em> · ${clan.members.length}/${CLAN_MAX_SIZE} · you: ${escapeHtml(role)}${hallForged ? ' · Clanforged crest' : ''}</span>
+        <span>Code <em class="clan-code">${escapeHtml(clan.code)}</em> · Humans ${humans} · ${clan.members.length}/${CLAN_MAX_SIZE} · ${escapeHtml(role)}${hallForged ? ' · Crest' : ''}</span>
         <div class="class-pips">${classCheck}</div>
       </div>
     </div>
@@ -667,27 +665,27 @@ function renderClanHallPane(ctx: UIContext): string {
           <span>${raid.attemptsLeft}/${raid.attemptsMax} attempts · Seals ${raid.seals} · Fragments ${raid.fragments}</span>
         </div>
       </div>
-      <p class="menu-note">${escapeHtml(raidLockNote)}</p>
+      ${raidLockNote ? `<p class="menu-note">${escapeHtml(raidLockNote)}</p>` : ''}
       <button type="button" class="btn red ${raidReady ? '' : 'disabled'}" data-action="clan-raid" ${raidReady ? '' : 'aria-disabled="true"'}>Start Clan Raid</button>
     </div>
-    <p class="ai-banner">Permanent code above, or mint a one-time officer invite. Real joins replace spare AI of the same class first.</p>
     <div class="clan-roster">${rows}</div>
     ${pending.length ? `<div class="clan-pending"><b>Pending joins</b>${pendingRows}</div>` : ''}
     ${
       missing.length
-        ? `<p class="clan-warn">Missing ${missing.join(', ')}. Fill the AI roster for 4v4.</p>`
-        : `<p class="clan-ok">Roster ready — one of each class.</p>`
+        ? `<p class="clan-warn">Missing ${missing.join(', ')}</p>`
+        : `<p class="clan-ok">Roster ready</p>`
     }
     ${floorBlock}
     ${gearLoadoutQuickBar(ctx)}
     <div class="clan-actions-row">
-      <button type="button" class="btn stone" data-action="clan-recruit">Fill AI roster (25)</button>
       ${inviteBtn}
+      <button type="button" class="btn stone" data-action="clan-copy-code">Copy code</button>
       <button type="button" class="btn red ${ready && bracket.floorMet ? '' : 'disabled'}" data-action="clan-queue">Queue 4v4</button>
       ${challengeBtn}
-      <button type="button" class="btn gold" data-action="clan-practice">Queue vs AI</button>
+      <button type="button" class="btn stone" data-action="clan-practice">Queue vs AI</button>
       <button type="button" class="btn tan" data-action="clan-leave">Leave clan</button>
     </div>
+    <button type="button" class="chip clan-fill-ai" data-action="clan-recruit">Fill AI</button>
     ${g.simplifiedMenus ? clanBoardPeek(ctx) : ''}
   </div>`;
 }
@@ -739,13 +737,14 @@ function renderClanBoardPane(ctx: UIContext, opts: { embed?: boolean } = {}): st
         <span class="lb-rank">#${e.rank}</span>
         <span class="lb-name">${escapeHtml(e.name)}${e.isPlayer ? ' <em>you</em>' : ''}${forged ? ' <em class="crest">crest</em>' : ''}</span>
         <span class="lb-meta">${e.wins}W–${losses}L</span>
+        <span class="lb-humans" title="Humans">${e.humans ?? 0}</span>
         <b class="lb-score">${fmt(e.score)}</b>
       </button>`;
     })
     .join('');
   const standings = you
-    ? `<p class="lb-you">Your clan ranks <b>#${you.rank}</b> with <b>${fmt(you.score)}</b> season score.</p>`
-    : `<p class="lb-you">Create or join a clan to take a seat on the board.</p>`;
+    ? `<p class="lb-you">#${you.rank} · ${fmt(you.score)} · Humans ${you.humans ?? 0}</p>`
+    : `<p class="lb-you">Create or join</p>`;
 
   const activity = g
     .livingAiActivityFeed()
@@ -764,11 +763,6 @@ function renderClanBoardPane(ctx: UIContext, opts: { embed?: boolean } = {}): st
     shown.length > 0
       ? `Showing ranks 1–${shown[shown.length - 1]!.rank}${board.length > CLAN_BOARD_TOP_N ? ` of ${board.length}` : ''}.`
       : 'No clans on the board yet.';
-  const footExtra = liveReady
-    ? hybridFill
-      ? 'Live human clans plus local AI rivals. Sign in to post your clan on this board.'
-      : 'Sign in to post your clan on this board.'
-    : "Local rivals for this season. Chips mark sim vs fights you've played.";
   return `<div class="${wrapClass}">
     <div class="lb-hero">
       <img src="${asset('ui/season-board.webp')}" alt="" />
@@ -780,11 +774,11 @@ function renderClanBoardPane(ctx: UIContext, opts: { embed?: boolean } = {}): st
     ${boardErr}
     ${standings}
     <div class="lb-list">
-      <div class="lb-head" aria-hidden="true"><span class="lb-rank">#</span><span class="lb-name">Clan</span><span class="lb-meta">Record</span><span class="lb-score">Score</span></div>
+      <div class="lb-head" aria-hidden="true"><span class="lb-rank">#</span><span class="lb-name">Clan</span><span class="lb-meta">W–L</span><span class="lb-humans" title="Humans">Ppl</span><span class="lb-score">Score</span></div>
       <div class="lb-rows" role="list">${rows}</div>
     </div>
     ${activityBlock}
-    <p class="menu-note">${escapeHtml(rangeNote)} Tap a clan to inspect. Season top 3 wear the Clanforged crest. ${escapeHtml(footExtra)}</p>
+    <p class="menu-note">${escapeHtml(rangeNote)}</p>
   </div>`;
 }
 

@@ -3,7 +3,8 @@ export type TutorialStepId =
   | 'first-drop'
   | 'equip-skills'
   | 'dungeon-key'
-  | 'clan';
+  | 'clan'
+  | 'season';
 
 export interface TutorialStep {
   id: TutorialStepId;
@@ -14,10 +15,15 @@ export interface TutorialStep {
 }
 
 /**
- * Guided first-run chain (core loop: fight → gear → skills → dungeon → clan).
+ * Guided first-run chain. The season loop is the first card, then fight, gear, skills, dungeon, clan.
  * Skip is only offered after the player has completed it once.
  */
 export const TUTORIAL_STEPS: TutorialStep[] = [
+  {
+    id: 'season',
+    title: 'Season',
+    body: '30 days. Clear acts, collect gear, win clan fights. Reset keeps the clan and the crest.',
+  },
   {
     id: 'auto-attack',
     title: 'Fight',
@@ -45,7 +51,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
   {
     id: 'clan',
     title: 'Clan',
-    body: 'Clan tab: create or join, fill AI teammates, queue 4v4 for tokens.',
+    body: 'Create or join. Recruit. Queue 4v4.',
     tab: 'clan',
   },
 ];

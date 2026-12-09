@@ -21,7 +21,14 @@ import {
 } from '../game/craft';
 import { CAPES } from '../data/capes';
 import { CLASS_BLURB, availableSpeeds, xpToNext } from '../data/xp';
-import { CLAN_CREATE_COST, CLAN_MAX_SIZE, SEASON_WIN_DAY_CAP, TOKEN_DAY_CAP, dayKey } from '../game/clan';
+import {
+  CLAN_CREATE_COST,
+  CLAN_MAX_SIZE,
+  SEASON_WIN_DAY_CAP,
+  TOKEN_DAY_CAP,
+  countHumanMembers,
+  dayKey,
+} from '../game/clan';
 import type { ClanMember } from '../game/clan';
 import {
   changePassword,
@@ -355,7 +362,7 @@ export function showClassPick(ctx: UIContext): void {
   const el = ctx.openModal(
     `<div class="sheet class-pick">
       <h2>Choose Your Class</h2>
-      <p>Locked until this global season ends. Everyone re-picks together.</p>
+      <p>Locked this season. Clan stays on reset.</p>
       <div class="class-grid">${cards}</div>
     </div>`,
     { className: 'class-pick-dim' },
@@ -1870,19 +1877,16 @@ export function showClanHall(ctx: UIContext): void {
   const role = g.myClanRole();
   let body = '';
   if (!clan) {
-    body = `<p class="ai-banner">Raise a banner and share the code, or mint a one-time officer invite. Real joins replace spare AI of the same class first. Cap ${CLAN_MAX_SIZE}.</p>
-      <p>Found a clan for ${CLAN_CREATE_COST} crystals, or join with a published code / invite link.</p>
-      <label class="field">Clan name<input id="clan-name" maxlength="24" placeholder="Nightscar Wolves" /></label>
+    body = `<label class="field">Clan name<input id="clan-name" maxlength="24" placeholder="Nightscar Wolves" /></label>
       <div class="clan-actions">
-        <button class="btn red" data-action="clan-create">Create Clan (−${CLAN_CREATE_COST})</button>
+        <button class="btn red" data-action="clan-create">Create (−${CLAN_CREATE_COST})</button>
       </div>
-      <label class="field">Code or invite<input id="clan-code" maxlength="12" placeholder="ABC123 or invite" style="text-transform:uppercase" /></label>
+      <label class="field">Code<input id="clan-code" maxlength="12" placeholder="ABC123" style="text-transform:uppercase" /></label>
       <div class="clan-actions">
         <button class="btn gold" data-action="clan-join">Join</button>
-        <button class="btn stone" data-action="clan-request">Request join</button>
-        <button class="btn gold" data-action="clan-practice">Queue vs AI</button>
-      </div>
-      <p class="menu-note">Fill with bots — no waiting on players.</p>`;
+        <button class="btn stone" data-action="clan-request">Request</button>
+        <button class="btn stone" data-action="clan-practice">Queue vs AI</button>
+      </div>`;
   } else {
     const missing = g.clanMissingClasses();
     const officer = canApproveJoins(role);
@@ -1931,8 +1935,9 @@ export function showClanHall(ctx: UIContext): void {
       bracket.canChallengeUp && bracket.nextLabel
         ? `<button class="btn gold ${g.clanRosterReady() ? '' : 'disabled'}" data-action="clan-queue-challenge">Challenge up → ${escapeHtml(bracket.nextLabel)}</button>`
         : '';
+    const humans = countHumanMembers(clan.members);
     const inviteBtn = officer
-      ? `<button class="btn stone" data-action="clan-invite">Mint invite link</button>`
+      ? `<button class="btn gold" data-action="clan-invite">Invite</button>`
       : '';
     const pendingBlock =
       officer && pending.length
@@ -1951,21 +1956,21 @@ export function showClanHall(ctx: UIContext): void {
       isPlayer: true,
     });
     const hallBanner = asset(g.clanBannerPath({ code: clan.code, rank: hallRank, isPlayer: true }));
-    body = `<div class="clan-banner${hallForged ? ' clanforged' : ''}"><img src="${hallBanner}" alt="" /><div><b>${escapeHtml(clan.name)}</b><span>Code ${escapeHtml(clan.code)} · ${clan.members.length}/${CLAN_MAX_SIZE} · you: ${escapeHtml(role)}${hallForged ? ' · Clanforged crest' : ''}</span><div class="class-pips">${classCheck}</div></div></div>
+    body = `<div class="clan-banner${hallForged ? ' clanforged' : ''}"><img src="${hallBanner}" alt="" /><div><b>${escapeHtml(clan.name)}</b><span>Code ${escapeHtml(clan.code)} · Humans ${humans} · ${clan.members.length}/${CLAN_MAX_SIZE} · ${escapeHtml(role)}${hallForged ? ' · Crest' : ''}</span><div class="class-pips">${classCheck}</div></div></div>
       <div class="clan-bracket-card"><span class="clan-bracket-pill ${bracket.bracket}">${escapeHtml(bracket.label)}</span><div><b>Team CP ${fmt(bracket.teamCp)}</b><span>${escapeHtml(bracketRangeLabel(bracket.bracket))} · Challenge-up ${bracket.challengeUpLeft}/1 today${mmrNote}</span><span class="clan-token-line">+${win} win / +${loss} loss · ${TOKEN_DAY_CAP}/day · ${g.save.clanScoreWinsToday}/${SEASON_WIN_DAY_CAP} score</span></div></div>
-      <p class="ai-banner">Permanent code ${escapeHtml(clan.code)} or one-time officer invites. Real joins replace spare AI of the same class first.</p>
       <div class="body-scroll">${rows}</div>
       ${pendingBlock}
-      ${missing.length ? `<p class="warn">Missing: ${missing.join(', ')}. Fill the AI roster for 4v4.</p>` : '<p>Roster ready — one of each class.</p>'}
+      ${missing.length ? `<p class="warn">Missing ${missing.join(', ')}</p>` : '<p>Roster ready</p>'}
       ${floorBlock}
       <div class="btns" style="flex-wrap:wrap">
-        <button class="btn stone" data-action="clan-recruit">Fill AI roster (25)</button>
         ${inviteBtn}
+        <button class="btn stone" data-action="clan-copy-code">Copy code</button>
         <button class="btn red ${g.clanRosterReady() && bracket.floorMet ? '' : 'disabled'}" data-action="clan-queue">Queue 4v4</button>
         ${challengeBtn}
-        <button class="btn gold" data-action="clan-practice">Queue vs AI</button>
+        <button class="btn stone" data-action="clan-practice">Queue vs AI</button>
         <button class="btn tan" data-action="clan-leave">Leave</button>
-      </div>`;
+      </div>
+      <button class="chip clan-fill-ai" data-action="clan-recruit">Fill AI</button>`;
   }
   const el = ctx.openModal(
     `<div class="sheet clan-sheet">
@@ -2018,6 +2023,13 @@ export function showClanHall(ctx: UIContext): void {
       if (err) g.toast(err, err.includes('already') ? 'info' : 'bad');
       ctx.closeModal();
       showClanHall(ctx);
+      return;
+    }
+    if (act === 'clan-copy-code') {
+      const code = g.clan?.code ?? '';
+      void copyTextToClipboard(code).then((ok) => {
+        g.toast(ok ? `Code copied: ${code}` : `Code: ${code}`, ok ? 'good' : 'info');
+      });
       return;
     }
     if (act === 'clan-invite') {
@@ -2073,7 +2085,7 @@ export function showClanHall(ctx: UIContext): void {
     }
     if (act === 'clan-queue') {
       if (!g.clanRosterReady()) {
-        g.toast('Need one of each class — Fill AI roster', 'bad');
+        g.toast('Need one of each class', 'bad');
         return;
       }
       ctx.closeModal();
@@ -2082,7 +2094,7 @@ export function showClanHall(ctx: UIContext): void {
     }
     if (act === 'clan-queue-challenge') {
       if (!g.clanRosterReady()) {
-        g.toast('Need one of each class — Fill AI roster', 'bad');
+        g.toast('Need one of each class', 'bad');
         return;
       }
       ctx.closeModal();
@@ -2467,21 +2479,54 @@ export function showClanInspect(
             ${crestChip}
           </div>
         </div>
-        <p class="ai-banner">${escapeHtml(view.blurb)}</p>
         <div class="row"><span>Season record</span><b>${view.wins}W – ${view.losses}L</b></div>
         <div class="row"><span>Season score</span><b>${fmt(view.score)}</b></div>
         <div class="row"><span>Tokens</span><b>${fmt(view.tokens)}</b></div>
-        <div class="row"><span>Members</span><b>${view.memberCount}</b></div>
+        <div class="row"><span>Humans</span><b>${view.humanCount}</b></div>
+        <div class="row"><span>Roster</span><b>${view.memberCount}/${CLAN_MAX_SIZE}</b></div>
         ${fightLine}
         ${topMembersBlock}
       </div>
-      <div class="btns"><button class="btn gold" data-action="close">Close</button></div>
+      <div class="btns">
+        ${
+          !view.isPlayer && view.code && !g.clan
+            ? `<button class="btn gold" data-action="clan-join-inspect" data-code="${escapeHtml(view.code)}">Join</button>`
+            : ''
+        }
+        ${
+          view.isPlayer && canApproveJoins(g.myClanRole())
+            ? `<button class="btn gold" data-action="clan-invite">Invite</button>`
+            : ''
+        }
+        <button class="btn stone" data-action="close">Close</button>
+      </div>
     </div>`,
     { onDismiss: () => ctx.closeModal() },
   );
   el.addEventListener('click', (ev) => {
     const t = (ev.target as HTMLElement).closest('[data-action]') as HTMLElement | null;
-    if (t?.dataset.action === 'close') ctx.closeModal();
+    if (!t) return;
+    if (t.dataset.action === 'close') ctx.closeModal();
+    if (t.dataset.action === 'clan-join-inspect') {
+      const code = t.dataset.code ?? '';
+      void g.joinClan(code).then((err) => {
+        if (err) g.toast(err, 'bad');
+        else {
+          ctx.closeModal();
+          ctx.render();
+        }
+      });
+    }
+    if (t.dataset.action === 'clan-invite') {
+      const res = g.createOfficerInvite();
+      if (typeof res === 'string') {
+        g.toast(res, 'bad');
+        return;
+      }
+      void copyTextToClipboard(res.token).then((ok) => {
+        g.toast(ok ? `Invite copied: ${res.token}` : `Invite: ${res.token}`, ok ? 'good' : 'info');
+      });
+    }
   });
 }
 
@@ -2972,7 +3017,7 @@ export function showTutorialCoach(ctx: UIContext): void {
       <div class="body">
         <h3>${escapeHtml(step.title)}</h3>
         <p>${escapeHtml(step.body)}</p>
-        <p class="tagline">Hint: ${escapeHtml(step.tab ?? 'camp')} tab</p>
+        ${step.tab ? `<p class="tagline">Hint: ${escapeHtml(step.tab)} tab</p>` : ''}
         ${skip}
       </div>
       <div class="btns">
@@ -2991,7 +3036,15 @@ export function showTutorialCoach(ctx: UIContext): void {
       return;
     }
     if (t.dataset.action === 'tut-go') {
+      const showNext = step.id === 'season';
+      if (showNext) g.advanceTutorial('season');
       ctx.closeModal();
+      if (showNext && g.tutorialIsActive) {
+        setTimeout(() => {
+          if (!ctx.modalOpen) showTutorialCoach(ctx);
+        }, 200);
+        return;
+      }
       if (step.tab === 'skill' || step.tab === 'adventure' || step.tab === 'clan' || step.tab === 'camp') {
         ctx.setTab(step.tab);
       }

@@ -135,9 +135,11 @@ import {
   canApproveJoins,
   canKickAi,
   canPromoteDemote,
+  countHumanMembers,
   createClan,
   dayKey,
   fillAiRoster,
+  scaleAiRosterToPlayer,
   kickAiMember,
   mergeClanSeasonRecords,
   missingClasses,
@@ -440,6 +442,7 @@ export interface ClanInspectView {
   losses: number;
   tokens: number;
   memberCount: number;
+  humanCount: number;
   isPlayer: boolean;
   isAi: boolean;
   hasClanforged: boolean;
@@ -577,6 +580,7 @@ export class Game {
     tokens: number;
     members: number;
     scoreWins: number;
+    humans: number;
   } | null {
     const clan = this.save.clan;
     if (!clan) return null;
@@ -589,6 +593,7 @@ export class Game {
       tokens: record.tokens,
       members: clan.members.length,
       scoreWins: this.save.clanScoreWins,
+      humans: countHumanMembers(clan.members),
     };
   }
 
@@ -673,6 +678,7 @@ export class Game {
         losses,
         tokens,
         memberCount: clan.members.length,
+        humanCount: countHumanMembers(clan.members),
         isPlayer: true,
         isAi: false,
         hasClanforged,
@@ -706,6 +712,7 @@ export class Game {
       losses,
       tokens,
       memberCount: entry.members,
+      humanCount: entry.humans ?? 0,
       isPlayer: !!entry.isPlayer,
       isAi: !entry.isPlayer,
       hasClanforged,
@@ -735,6 +742,7 @@ export class Game {
       losses,
       tokens,
       memberCount: living.members.length,
+      humanCount: countHumanMembers(living.members),
       isPlayer: false,
       isAi: true,
       hasClanforged,
@@ -2725,7 +2733,7 @@ export class Game {
     if (this.save.tutorial.step >= TUTORIAL_STEPS.length) {
       this.save.tutorial.everCompleted = true;
       this.toast('Tutorial complete', 'good');
-      this.say('Tutorial complete. Season Board tracks mid-act goals.');
+      this.say('30 days. Clear acts, collect gear, win clan fights.');
     }
     this.changed();
   }
@@ -3488,25 +3496,30 @@ export class Game {
     return next;
   }
 
-  /** Fill the clan with AI teammates up to {@link CLAN_MAX_SIZE} (keeps the human on their class). */
+  /**
+   * Fill missing AI seats up to {@link CLAN_MAX_SIZE}, scaled to the player.
+   * Also raises existing AI fillers that have fallen behind the player's level.
+   * A full bench that is already at level is a no-op.
+   */
   fillAiClanRoster(): string | null {
     if (!this.save.clan) return 'Join or create a clan first.';
     this.syncClanFromHall();
     this.save.clan.members = this.save.clan.members.map(normalizeClanMember);
-    if (this.save.clan.members.length >= CLAN_MAX_SIZE) {
+    const scaled = scaleAiRosterToPlayer(this.save.clan.members, this.rng, this.save.level);
+    this.save.clan.members = scaled.members;
+    const added =
+      this.save.clan.members.length >= CLAN_MAX_SIZE
+        ? []
+        : fillAiRoster(this.save.clan, this.rng, this.save.level, 'scaled');
+    if (!added.length && scaled.scaled === 0) {
       return `Clan is already full (${CLAN_MAX_SIZE}/${CLAN_MAX_SIZE}).`;
     }
-    const added = fillAiRoster(this.save.clan, this.rng, this.save.level, 'scaled');
-    if (!added.length) {
-      return `Clan is already full (${CLAN_MAX_SIZE}/${CLAN_MAX_SIZE}).`;
-    }
-    this.save.clan.members.push(...added);
+    if (added.length) this.save.clan.members.push(...added);
     this.publishHall();
     const total = this.save.clan.members.length;
-    this.toast(`AI filled to ${total}/${CLAN_MAX_SIZE} (+${added.length})`, 'good');
-    this.say(
-      `AI roster filled to ${total}/${CLAN_MAX_SIZE}. 4v4 picks the strongest of each class. Real joins replace spare AI of the same class first, then lowest CP.`,
-    );
+    if (added.length && scaled.scaled) this.toast(`AI ${total}/${CLAN_MAX_SIZE} · scaled`, 'good');
+    else if (added.length) this.toast(`AI filled to ${total}/${CLAN_MAX_SIZE}`, 'good');
+    else this.toast(`AI scaled to Lv ${this.save.level}`, 'good');
     this.changed();
     return null;
   }
@@ -3961,6 +3974,7 @@ export class Game {
         losses: this.save.clanLosses,
         tokens: this.save.clanTokens,
         members: this.save.clan.members.length,
+        humans: countHumanMembers(this.save.clan.members),
       });
     }
     return null;

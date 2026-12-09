@@ -298,6 +298,7 @@ export async function POST(request: Request): Promise<Response> {
       const clanCode = sanitizeClanCode(isA ? match.team_a_clan_code : match.team_b_clan_code);
       const clanName = sanitizeClanName(isA ? match.team_a_clan_name : match.team_b_clan_name);
       const members = Math.max(0, Math.min(25, Math.floor(Number(obj.members) || 0)));
+      const humans = Math.max(0, Math.min(25, Math.floor(Number(obj.humans) || 0)));
 
       const { firstReport, reportCount } = await recordMatchReport({
         matchId,
@@ -308,6 +309,7 @@ export async function POST(request: Request): Promise<Response> {
         clanName: clanName || null,
         tokens: 0,
         members,
+        humans,
       });
 
       // Season board updates only after both sides report complementary outcomes.
@@ -339,6 +341,7 @@ export async function POST(request: Request): Promise<Response> {
                 won: Boolean(row.won),
                 tokenDelta,
                 members: Math.max(0, Math.min(25, Math.floor(Number(row.members) || 0))),
+                humans: Math.max(0, Math.min(25, Math.floor(Number(row.humans) || 0))),
               }).catch((err) => {
                 console.error(
                   'verified match season apply failed',
