@@ -42,6 +42,7 @@ import {
   formatKeyRegenLabel,
 } from '../game/state';
 import { asset, itemIcon, navIcon, skillIcon } from './assets';
+import { safeImg } from './safeImage';
 import type { AdventureDiff, CampPane, ClanPane, UIContext } from './context';
 import { fmt } from './context';
 import { escapeHtml } from './escape';
@@ -64,18 +65,18 @@ export function currencyStrip(
     if (opts.keyTimer !== false) {
       g.refreshKeys();
       const keyLabel = formatKeyRegenLabel(s.keys, g.nextKeyInMs());
-      keyChip = `<span class="res res-keys"><img src="${navIcon('key')}" alt="" /><span class="keys-count">${s.keys}/${KEY_CAP}</span><small class="keys-regen">${keyLabel}</small></span>`;
+      keyChip = `<span class="res res-keys">${safeImg(navIcon('key'), { width: 160, height: 118 })}<span class="keys-count">${s.keys}/${KEY_CAP}</span><small class="keys-regen">${keyLabel}</small></span>`;
     } else {
-      keyChip = `<span class="res"><img src="${navIcon('key')}" alt="" />${s.keys}/${KEY_CAP}</span>`;
+      keyChip = `<span class="res">${safeImg(navIcon('key'), { width: 160, height: 118 })}${s.keys}/${KEY_CAP}</span>`;
     }
   }
   const sealChip = showSeals
     ? `<span class="res res-seals" title="Ascended Seals · ${s.ascendedSealFragments} fragments">${ICON.seal}<b>${s.ascendedSeals}</b><small class="seal-frags">${s.ascendedSealFragments}f</small></span>`
     : '';
   return `<div class="res-bar currency-strip" role="group" aria-label="Currencies">
-    <span class="res"><img src="${navIcon('gold')}" alt="" /><b>${fmt(s.gold)}</b></span>
+    <span class="res">${safeImg(navIcon('gold'), { width: 160, height: 118 })}<b>${fmt(s.gold)}</b></span>
     ${keyChip}
-    <span class="res"><img src="${navIcon('crystal')}" alt="" />${fmt(s.crystals)}</span>
+    <span class="res">${safeImg(navIcon('crystal'), { width: 160, height: 118 })}${fmt(s.crystals)}</span>
     ${sealChip}
     ${showDust ? `<span class="res"><i class="dust"></i>${fmt(s.dust)}</span>` : ''}
   </div>`;
@@ -153,11 +154,11 @@ function renderCampShop(ctx: UIContext): string {
       const sold = o.purchased;
       const priceHtml = sold
         ? '<span class="sold">Sold</span>'
-        : `<span class="shop-offer-price"><img src="${navIcon('gold')}" alt="" />${fmt(o.price)}</span>`;
+        : `<span class="shop-offer-price">${safeImg(navIcon('gold'), { width: 160, height: 118 })}${fmt(o.price)}</span>`;
       return `<div class="shop-offer-cell" role="listitem">
         <div class="shop-offer${unaffordable ? ' is-dim' : ''}${sold ? ' sold-out' : ''}" role="button" tabindex="${sold ? '-1' : '0'}"
           data-action="shop-buy" data-i="${o.index}" ${sold ? 'aria-disabled="true"' : ''}>
-          <img class="shop-offer-icon" src="${itemIcon(o.item)}" alt="" />
+          ${safeImg(itemIcon(o.item), { className: 'shop-offer-icon', width: 64, height: 64 })}
           <b class="shop-offer-name" style="color:${rarity.color}">${escapeHtml(o.item.name)}</b>
           <small class="shop-offer-meta">${escapeHtml(rarity.label)}${escapeHtml(setLabel)} · Lv.${o.item.gearLevel}</small>
           ${priceHtml}
@@ -206,7 +207,7 @@ export function renderSkill(ctx: UIContext): string {
       ? ''
       : `<span class="pm ${primary === id ? 'on' : ''}" data-action="primary" data-id="${id}">${ICON.star}</span>`;
     slots.push(
-      `<button type="button" class="sb-slot${focused}" data-action="skill-slot" data-i="${i}" aria-label="${def.name}"><img src="${skillIcon(id)}" alt="${def.name}" />${star}<span class="ec${def.passive ? ' pas' : ''}" title="${def.passive ? 'Passive' : def.energy}">${def.passive ? 'Pas' : def.energy}</span></button>`,
+      `<button type="button" class="sb-slot${focused}" data-action="skill-slot" data-i="${i}" aria-label="${def.name}">${safeImg(skillIcon(id), { alt: def.name })}${star}<span class="ec${def.passive ? ' pas' : ''}" title="${def.passive ? 'Passive' : def.energy}">${def.passive ? 'Pas' : def.energy}</span></button>`,
     );
   }
   const styles = CLASS_PLAYSTYLES[g.save.heroClass];
@@ -221,7 +222,7 @@ export function renderSkill(ctx: UIContext): string {
       const canSwap = !equipped && barFull && focus !== null;
       const label = equipped ? 'Unequip' : canSwap ? 'Swap' : 'Equip';
       return `<div class="skill-card ${unlocked ? '' : 'locked'}${s.passive ? ' passive' : ''}">
-        <div class="sicon"><img src="${skillIcon(s.id)}" alt="" />${unlocked ? '' : `<div class="lk">${ICON.lock}</div>`}</div>
+        <div class="sicon">${safeImg(skillIcon(s.id))}${unlocked ? '' : `<div class="lk">${ICON.lock}</div>`}</div>
         <div class="info">
           <div class="sn">${s.name}${s.ultimate ? '<small>ULTIMATE</small>' : ''}${s.passive ? '<small class="pas">PASSIVE</small>' : ''}</div>
           <div class="sd">${s.desc}</div>
@@ -642,7 +643,7 @@ function renderClanHallPane(ctx: UIContext): string {
   const hallBanner = asset(g.clanBannerPath({ code: clan.code, rank: playerRank, isPlayer: true }));
   return `<div class="clan-panel">
     <div class="clan-banner clan-banner-pane${hallForged ? ' clanforged' : ''}">
-      <img src="${hallBanner}" alt="" />
+      ${safeImg(hallBanner, { fallback: 'crest', width: 168, height: 220 })}
       <div>
         <b>${escapeHtml(clan.name)}</b>
         <span>Code <em class="clan-code">${escapeHtml(clan.code)}</em> · Humans ${humans} · ${clan.members.length}/${CLAN_MAX_SIZE} · ${escapeHtml(role)}${hallForged ? ' · Crest' : ''}</span>
@@ -765,7 +766,7 @@ function renderClanBoardPane(ctx: UIContext, opts: { embed?: boolean } = {}): st
       : 'No clans on the board yet.';
   return `<div class="${wrapClass}">
     <div class="lb-hero">
-      <img src="${asset('ui/season-board.webp')}" alt="" />
+      ${safeImg(asset('ui/season-board.webp'), { fallback: 'crest', width: 220, height: 220 })}
       <div>
         <b>Clan Leaderboard</b>
         <span>Season ${seasonId} · day ${g.seasonDay} · ${escapeHtml(sourceLabel)}</span>
@@ -801,25 +802,25 @@ function renderClanTownPane(ctx: UIContext): string {
   const shopLeft = DAILY_SHOP_SIZE - g.save.shop.purchased.length;
   const gearCards = simplified
     ? `<button type="button" class="town-card clickable arsenal-featured" data-action="gear-hub">
-        <img src="${asset('icons/gear-a/chest.webp')}" alt="" />
+        ${safeImg(asset('icons/gear-a/chest.webp'))}
         <b>Arsenal</b>
         <span>Kits, craft, and set progress — one forge.</span>
         <span class="live">${g.gearPresets.filter(Boolean).length}/3 kits · ${nightscarTrackerLive(g)} · <i class="dust"></i>${fmt(g.save.dust)}</span>
       </button>`
     : `<button type="button" class="town-card clickable" data-action="blacksmith">
-        <img src="${asset('icons/gear-a/weapon.webp')}" alt="" />
+        ${safeImg(asset('icons/gear-a/weapon.webp'))}
         <b>Blacksmith</b>
         <span>Spend dust to forge missing or chosen class set pieces.</span>
         <span class="live"><i class="dust"></i>${fmt(g.save.dust)} dust</span>
       </button>
       <button type="button" class="town-card clickable" data-action="gear-loadouts">
-        <img src="${asset('icons/gear-a/chest.webp')}" alt="" />
+        ${safeImg(asset('icons/gear-a/chest.webp'))}
         <b>Gear Loadouts</b>
         <span>Save 3 kits; swap before Acts or clan 4v4.</span>
         <span class="live">${g.gearPresets.filter(Boolean).length}/3 saved</span>
       </button>
       <button type="button" class="town-card clickable" data-action="set-progress">
-        <img src="${asset('icons/gear-j/chest.webp')}" alt="" />
+        ${safeImg(asset('icons/gear-j/chest.webp'))}
         <b>Set Tracker</b>
         <span>Owned pieces, set bonuses, and Fortune (out of combat).</span>
         <span class="live">${nightscarTrackerLive(g)}</span>
@@ -834,26 +835,26 @@ function renderClanTownPane(ctx: UIContext): string {
     ${boardBlock}
     <div class="town-grid">
       <button type="button" class="town-card clickable shop-featured" data-action="open-daily-shop">
-        <img src="${navIcon('gold')}" alt="" />
+        ${safeImg(navIcon('gold'), { width: 160, height: 118 })}
         <b>Daily Shop</b>
         <span>Fresh gear and set pieces for Gold each day.</span>
         <span class="live">${shopLeft} left · ${fmt(g.save.gold)} gold</span>
       </button>
       ${gearCards}
       <button type="button" class="town-card clickable" data-action="season-board">
-        <img src="${asset('ui/season-board.webp')}" alt="" />
+        ${safeImg(asset('ui/season-board.webp'), { fallback: 'crest', width: 220, height: 220 })}
         <b>Season Board</b>
         <span>One 30-day season for everyone. Milestones reset together.</span>
         <span class="live">Day ${day}/30 · ${remain}</span>
       </button>
       <button type="button" class="town-card clickable" data-action="clan-armorer">
-        <img src="${asset('icons/gear-k/weapon.webp')}" alt="" />
+        ${safeImg(asset('icons/gear-k/weapon.webp'))}
         <b>Clan Armorer</b>
         <span>Trade Clan Tokens for Clanforged gear.</span>
         <span class="live">${fmt(tokens)} tokens</span>
       </button>
       <button type="button" class="town-card clickable" data-action="quest-hub">
-        <img src="${asset('ui/quest-hub.webp')}" alt="" />
+        ${safeImg(asset('ui/quest-hub.webp'), { fallback: 'crest', width: 220, height: 220 })}
         <b>Quest Hub</b>
         <span>Daily goals, campaign quests, and season milestones.</span>
         <span class="live">Day ${day}/30 · open from any menu</span>
@@ -888,8 +889,8 @@ export function renderClan(ctx: UIContext): string {
   return `<div class="pane-inner scroll clan-tab">
     <div class="tab-title">Clan <small>Season ${g.seasonNumber} · Day ${day}/30 · ${remain}</small></div>
     <div class="res-bar">
-      <span class="res"><img src="${asset('ui/clan-token.webp')}" alt="" />${fmt(tokens)} <small>${earned}/${TOKEN_DAY_CAP} today · ${g.save.clanScoreWinsToday}/${SEASON_WIN_DAY_CAP} score</small></span>
-      <span class="res"><img src="${navIcon('crystal')}" alt="" />${fmt(g.save.crystals)}</span>
+      <span class="res">${safeImg(asset('ui/clan-token.webp'), { width: 64, height: 64 })}${fmt(tokens)} <small>${earned}/${TOKEN_DAY_CAP} today · ${g.save.clanScoreWinsToday}/${SEASON_WIN_DAY_CAP} score</small></span>
+      <span class="res">${safeImg(navIcon('crystal'), { width: 160, height: 118 })}${fmt(g.save.crystals)}</span>
       <span class="res">${standing?.wins ?? 0}W / ${standing?.losses ?? 0}L</span>
     </div>
     ${clanSubTabs(paneId === 'board' ? 'board' : paneId, simplified)}

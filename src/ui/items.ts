@@ -6,6 +6,7 @@ import type { Item, SkillId, StatKey } from '../data/types';
 import { STAT_LABEL } from '../data/types';
 import { ICON } from './svg';
 import { itemIcon } from './assets';
+import { safeImg } from './safeImage';
 import { escapeHtml } from './escape';
 
 export function slotHtml(
@@ -47,7 +48,7 @@ export function slotHtml(
     ? `${item.name} — BiS upgrade ${opts.bisBadge}`
     : item.name;
   return `<button class="${cls}" style="${area}"${data} aria-label="${escapeHtml(label)}">
-    <img src="${itemIcon(item)}" alt="" draggable="false" />
+    ${safeImg(itemIcon(item))}
     ${badge}
     <span class="lv">Lv.${item.gearLevel}</span>
   </button>`;
@@ -174,7 +175,7 @@ export function cardHtml(
         <div class="meta"><div class="rar" data-rarity="${item.rarity}">${rarityLabel(item)}</div>
         <div>${slotName(item)}</div><div class="gl">Gear Level ${item.gearLevel}</div></div>
       </div>
-      <div class="ic"><img src="${itemIcon(item)}" alt="" draggable="false" /></div>
+      <div class="ic">${safeImg(itemIcon(item))}</div>
     </div>
     <div class="sep"></div>
     ${band}

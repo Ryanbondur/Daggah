@@ -32,7 +32,8 @@ jobs:
 
       - name: Build
         # Project Pages needs /Daggah/; vite.config defaults to / for root hosts.
-        run: npx tsc --noEmit && npx vite build --base /Daggah/
+        # Asset audit fails the build when a referenced image path is missing.
+        run: npx tsc --noEmit && npx vitest run src/ui/assetAudit.test.ts && npx vite build --base /Daggah/
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3

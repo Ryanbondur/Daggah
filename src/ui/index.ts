@@ -18,7 +18,7 @@ import {
   friendlyApiError,
   shouldAnnounceApiFailure,
 } from '../util/apiErrors';
-import { asset, navIcon, skillIcon } from './assets';
+import { asset, heroSprite, itemIcon, navIcon, skillIcon } from './assets';
 import type { AdventureDiff, CampPane, ClanPane, ModalOpts, Tab, UIContext } from './context';
 import { fmt } from './context';
 import { CLASS_PLAYSTYLES } from '../data/skills';
@@ -55,8 +55,19 @@ import { escapeHtml } from './escape';
 import { activateModalFocus, type ModalFocusHandle } from './modalFocus';
 import { renderAdventure, renderCamp, renderClan, renderSkill } from './panes';
 import { ICON } from './svg';
-import { heroSprite } from './assets';
 import { portraitImgStyle } from './portrait';
+import { HERO_CLASSES } from '../data/types';
+import {
+  assignSafeSrc,
+  battleResultImageUrls,
+  iconFallbackUri,
+  installSafeImageHandler,
+  portraitFallbackStyle,
+  portraitFallbackUri,
+  portraitImg,
+  preloadImages,
+  safeImg,
+} from './safeImage';
 
 const NODE_ICON: Record<NodeType, string> = {
   camp: ICON.camp,
@@ -71,6 +82,7 @@ export function mountUI(
   root: HTMLElement,
   opts: { ensureStage: () => Promise<void> },
 ): { phaserParent: HTMLElement } {
+  installSafeImageHandler();
   // Playtest/debug hook (Settings Playtest tools also cover most flows).
   (window as unknown as { __daggahGame?: Game }).__daggahGame = game;
   root.innerHTML = `
@@ -80,7 +92,7 @@ export function mountUI(
       <div class="stage-vignette"></div>
       <div class="stage-chrome">
         <div class="plate">
-          <div class="avatar"><img id="hero-avatar" src="${heroSprite(game.save.heroClass)}" style="${portraitImgStyle(game.save.heroClass)}" alt="" draggable="false" /></div>
+          <div class="avatar" style="${portraitFallbackStyle(game.save.heroClass)}">${portraitImg(game.save.heroClass, { id: 'hero-avatar' })}</div>
           <div class="name">Adventurer I</div>
           <div class="power">${ICON.star}<span id="cp">0</span></div>
           <div class="cp-rec" id="cp-rec"></div>
@@ -94,14 +106,14 @@ export function mountUI(
       <button class="hud-btn chat" data-action="chat" aria-label="Chat">${ICON.chat}</button>
       <button class="hud-btn fight" id="fight-toggle" data-action="toggle-battle" aria-label="Battle">${ICON.swords}</button>
       <div class="chat-log" id="chat-log"></div>
-      <div class="orb hp"><div class="ring"><div class="liquid"><div class="fill" id="hp-fill"></div></div></div><span class="val" id="hp-val"></span><img class="guard" src="${asset('ui/gargoyle.webp')}" alt="" draggable="false" /></div>
-      <div class="orb en"><div class="ring"><div class="liquid"><div class="fill" id="en-fill"></div></div></div><span class="val" id="en-val"></span><img class="guard" src="${asset('ui/hooded-statue.webp')}" alt="" draggable="false" /></div>
+      <div class="orb hp"><div class="ring"><div class="liquid"><div class="fill" id="hp-fill"></div></div></div><span class="val" id="hp-val"></span>${safeImg(asset('ui/gargoyle.webp'), { className: 'guard', fallback: 'crest', width: 415, height: 420 })}</div>
+      <div class="orb en"><div class="ring"><div class="liquid"><div class="fill" id="en-fill"></div></div></div><span class="val" id="en-val"></span>${safeImg(asset('ui/hooded-statue.webp'), { className: 'guard', fallback: 'crest', width: 343, height: 420 })}</div>
       <div class="lvl-badge">${ICON.hex}<span id="lvl">1</span></div>
       <div class="xpbar"><div class="fill" id="xp-fill"></div><i class="notch" style="left:33%"></i><i class="notch" style="left:66%"></i><div class="txt" id="xp-txt"></div></div>
       <button class="speed-btn" id="speed" data-action="speed">1x</button>
     </section>
     <div class="crystal-wallet" id="crystal-wallet" aria-live="polite" title="Crystals">
-      <img src="${navIcon('crystal')}" alt="" draggable="false" />
+      ${safeImg(navIcon('crystal'), { width: 160, height: 118 })}
       <b id="crystal-val">0</b>
     </div>
     <button type="button" class="quest-fab" id="quest-fab" data-action="quest-hub" aria-label="Quest Hub" title="Quest Hub">
@@ -113,14 +125,14 @@ export function mountUI(
     </button>
     <section id="pane"></section>
     <nav id="nav">
-      <button class="nav-btn" data-tab="camp"><img src="${navIcon('camp')}" alt="" />Camp</button>
-      <button class="nav-btn" data-tab="skill"><img src="${navIcon('skill')}" alt="" />Skill<span class="new" id="new-badge" hidden>New</span></button>
+      <button class="nav-btn" data-tab="camp">${safeImg(navIcon('camp'), { width: 160, height: 118 })}Camp</button>
+      <button class="nav-btn" data-tab="skill">${safeImg(navIcon('skill'), { width: 160, height: 118 })}Skill<span class="new" id="new-badge" hidden>New</span></button>
       <div></div>
-      <button class="nav-btn" data-tab="adventure"><img src="${navIcon('adventure')}" alt="" />Adventure</button>
-      <button class="nav-btn" data-tab="clan"><img src="${navIcon('clan')}" alt="" />Clan</button>
+      <button class="nav-btn" data-tab="adventure">${safeImg(navIcon('adventure'), { width: 160, height: 118 })}Adventure</button>
+      <button class="nav-btn" data-tab="clan">${safeImg(navIcon('clan'), { width: 160, height: 118 })}Clan</button>
       <button class="battle-btn" id="battle-btn" data-action="battle" aria-label="Battle">
-        <img class="frame-img" src="${asset('ui/battle-button.webp')}" alt="" draggable="false" />
-        <span class="skill-face"><img id="battle-skill" src="" alt="" draggable="false" /></span>
+        ${safeImg(asset('ui/battle-button.webp'), { className: 'frame-img', fallback: 'crest', width: 278, height: 320 })}
+        <span class="skill-face">${safeImg(iconFallbackUri(), { id: 'battle-skill', width: 64, height: 64 })}</span>
         <span class="cost" id="battle-cost">Battle</span>
       </button>
     </nav>
@@ -365,6 +377,32 @@ export function mountUI(
       b.classList.toggle('active', b.dataset.tab === ctx.tab);
     });
     updateStageChrome(true);
+    warmVisibleImages();
+  }
+
+  let pvpArtKey = '';
+  function warmVisibleImages(): void {
+    const gearUrls = Object.values(game.save.gear).flatMap((item) => (item ? [itemIcon(item)] : []));
+    const skillUrls = game.save.loadout.map((id) => skillIcon(id));
+    const roster = game.save.clan?.members.map((m) => heroSprite(m.heroClass)) ?? [];
+    void preloadImages([
+      ...HERO_CLASSES.map((heroClass) => heroSprite(heroClass)),
+      asset('bg/bg-clan-arena.jpg'),
+      asset('ui/clan-hall.webp'),
+      asset('ui/clanforged-banner.webp'),
+      ...gearUrls,
+      ...skillUrls,
+      ...roster,
+    ]);
+  }
+
+  function warmPvpArt(): void {
+    const pb = game.pvpPlayback;
+    if (game.mode !== 'pvp' || !pb) return;
+    const key = pb.fighters.map((f) => f.heroClass).join(',');
+    if (key === pvpArtKey) return;
+    pvpArtKey = key;
+    void preloadImages(battleResultImageUrls(pb.fighters.map((f) => f.heroClass), asset('bg/bg-clan-arena.jpg')));
   }
 
   let lastTrackKey = '';
@@ -385,11 +423,10 @@ export function mountUI(
       recEl.classList.toggle('low', power.underpowered);
     }
     const av = $('#hero-avatar') as HTMLImageElement | null;
-    if (av) {
-      const next = heroSprite(game.save.heroClass);
-      if (av.getAttribute('src') !== next) av.src = next;
-      const framing = portraitImgStyle(game.save.heroClass);
-      if (av.getAttribute('style') !== framing) av.setAttribute('style', framing);
+    if (av && av.dataset.src !== heroSprite(game.save.heroClass)) {
+      assignSafeSrc(av, heroSprite(game.save.heroClass), portraitFallbackUri(game.save.heroClass));
+      av.setAttribute('style', `${portraitImgStyle(game.save.heroClass)};height:auto`);
+      av.parentElement?.style.setProperty('--portrait-fallback', `url('${portraitFallbackUri(game.save.heroClass)}')`);
     }
 
     const nodes = game.trackNodes;
@@ -433,6 +470,7 @@ export function mountUI(
   }
 
   function updateHud(): void {
+    warmPvpArt();
     const b = game.battle;
     const inPvp = game.mode === 'pvp';
     const inBattle = (game.inBattle && !!b) || inPvp;
@@ -486,8 +524,7 @@ export function mountUI(
       if (costEl.textContent !== skipLabel) costEl.textContent = skipLabel;
     } else if (inBattle && b && prim) {
       const img = $('#battle-skill') as unknown as HTMLImageElement;
-      const src = skillIcon(prim);
-      if (img.getAttribute('src') !== src) img.setAttribute('src', src);
+      assignSafeSrc(img, skillIcon(prim), iconFallbackUri());
       const cost = b.skillCost(prim);
       setText('#battle-cost', '');
       const costEl = $('#battle-cost');
