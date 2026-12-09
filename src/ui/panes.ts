@@ -923,13 +923,57 @@ function renderClanBoardPane(ctx: UIContext, opts: { embed?: boolean } = {}): st
   </div>`;
 }
 
-function nightscarTrackerLive(g: UIContext['game']): string {
+function nightscarPieces(g: UIContext['game']): number {
   let eq = 0;
   for (const slot of SLOTS) {
     if (g.save.gear[slot]?.setId === 'nightscar-regalia') eq += 1;
   }
-  if (eq > 0 || g.craftActUnlocked() >= 10) return `Nightscar ${Math.min(eq, 6)}/6`;
-  return 'Track sets';
+  return Math.min(eq, 6);
+}
+
+type ServiceTile = {
+  action: string;
+  title: string;
+  status: string;
+  icon: string;
+  featured?: boolean;
+};
+
+function serviceIcon(src: string, kind: 'glyph' | 'slim' | 'plate'): string {
+  const className =
+    kind === 'plate' ? 'svc-ico svc-ico-plate' : kind === 'slim' ? 'svc-ico svc-ico-slim' : 'svc-ico';
+  return safeImg(src, {
+    className,
+    width: 64,
+    height: 64,
+    fallback: kind === 'plate' ? 'crest' : 'icon',
+  });
+}
+
+function serviceTile(tile: ServiceTile, wide: boolean): string {
+  const cls = ['btn', 'stone', 'svc-tile', tile.featured ? 'svc-featured' : '', wide ? 'svc-wide' : '']
+    .filter(Boolean)
+    .join(' ');
+  return `<button type="button" class="${cls}" data-action="${tile.action}">
+      <span class="svc-medal" aria-hidden="true">${tile.icon}</span>
+      <span class="svc-copy"><b>${escapeHtml(tile.title)}</b><span class="svc-status">${escapeHtml(tile.status)}</span></span>
+      <span class="svc-go" aria-hidden="true">${ICON.chevron}</span>
+    </button>`;
+}
+
+/** Featured tiles span the row. An odd remainder spans the last cell so the grid has no hole. */
+function serviceGrid(tiles: ServiceTile[]): string {
+  const featured = tiles.filter((t) => t.featured);
+  const rest = tiles.filter((t) => !t.featured);
+  const lastWide = rest.length % 2 === 1;
+  const html = [
+    ...featured.map((t) => serviceTile(t, true)),
+    ...rest.map((t, i) => serviceTile(t, lastWide && i === rest.length - 1)),
+  ].join('');
+  return `<section class="svc" aria-labelledby="svc-heading">
+    <h3 id="svc-heading" class="clan-group-label">Services</h3>
+    <div class="svc-grid">${html}</div>
+  </section>`;
 }
 
 function renderClanTownPane(ctx: UIContext): string {
@@ -938,33 +982,70 @@ function renderClanTownPane(ctx: UIContext): string {
   const remain = fmtSeasonRemain(g.seasonRemainingMs);
   const tokens = g.save.clanTokens;
   const simplified = g.simplifiedMenus;
-
+  const kits = g.gearPresets.filter(Boolean).length;
   const shopLeft = DAILY_SHOP_SIZE - g.save.shop.purchased.length;
-  const gearCards = simplified
-    ? `<button type="button" class="town-card clickable arsenal-featured" data-action="gear-hub">
-        ${safeImg(asset('icons/gear-a/chest.webp'))}
-        <b>Arsenal</b>
-        <span>Kits, craft, and set progress — one forge.</span>
-        <span class="live">${g.gearPresets.filter(Boolean).length}/3 kits · ${nightscarTrackerLive(g)} · <i class="dust"></i>${fmt(g.save.dust)}</span>
-      </button>`
-    : `<button type="button" class="town-card clickable" data-action="blacksmith">
-        ${safeImg(asset('icons/gear-a/weapon.webp'))}
-        <b>Blacksmith</b>
-        <span>Spend dust to forge missing or chosen class set pieces.</span>
-        <span class="live"><i class="dust"></i>${fmt(g.save.dust)} dust</span>
-      </button>
-      <button type="button" class="town-card clickable" data-action="gear-loadouts">
-        ${safeImg(asset('icons/gear-a/chest.webp'))}
-        <b>Gear Loadouts</b>
-        <span>Save 3 kits; swap before Acts or clan 4v4.</span>
-        <span class="live">${g.gearPresets.filter(Boolean).length}/3 saved</span>
-      </button>
-      <button type="button" class="town-card clickable" data-action="set-progress">
-        ${safeImg(asset('icons/gear-j/chest.webp'))}
-        <b>Set Tracker</b>
-        <span>Owned pieces, set bonuses, and Fortune (out of combat).</span>
-        <span class="live">${nightscarTrackerLive(g)}</span>
-      </button>`;
+  const ready = g.dailySlots().filter((s) => s.ready).length + (g.questReady() ? 1 : 0);
+  const questStatus = ready > 0 ? `${ready} ready · Day ${day}/30` : `Day ${day}/30`;
+  const nightscar = `Nightscar ${nightscarPieces(g)}/6`;
+
+  const gearTiles: ServiceTile[] = simplified
+    ? [
+        {
+          action: 'gear-hub',
+          title: 'Arsenal',
+          status: `${kits}/3 kits · ${nightscar} · ${fmt(g.save.dust)} dust`,
+          icon: serviceIcon(asset('icons/gear-a/chest.webp'), 'glyph'),
+          featured: true,
+        },
+      ]
+    : [
+        {
+          action: 'blacksmith',
+          title: 'Blacksmith',
+          status: `${fmt(g.save.dust)} dust`,
+          icon: serviceIcon(asset('icons/gear-a/weapon.webp'), 'slim'),
+        },
+        {
+          action: 'gear-loadouts',
+          title: 'Gear Loadouts',
+          status: `${kits}/3 kits`,
+          icon: serviceIcon(asset('icons/gear-a/chest.webp'), 'glyph'),
+        },
+        {
+          action: 'set-progress',
+          title: 'Set Tracker',
+          status: nightscar,
+          icon: serviceIcon(asset('icons/gear-j/chest.webp'), 'glyph'),
+        },
+      ];
+
+  const tiles: ServiceTile[] = [
+    ...gearTiles,
+    {
+      action: 'open-daily-shop',
+      title: 'Daily Shop',
+      status: `${shopLeft} left · ${fmt(g.save.gold)} gold`,
+      icon: serviceIcon(navIcon('gold'), 'glyph'),
+    },
+    {
+      action: 'season-board',
+      title: 'Season Board',
+      status: `Day ${day}/30 · ${remain}`,
+      icon: serviceIcon(asset('ui/season-board.webp'), 'glyph'),
+    },
+    {
+      action: 'clan-armorer',
+      title: 'Clan Armorer',
+      status: `${fmt(tokens)} tokens`,
+      icon: serviceIcon(asset('icons/gear-k/weapon.webp'), 'slim'),
+    },
+    {
+      action: 'quest-hub',
+      title: 'Quest Hub',
+      status: questStatus,
+      icon: serviceIcon(asset('ui/quest-hub.webp'), 'plate'),
+    },
+  ];
 
   const boardBlock = simplified
     ? `<h3 class="pane-h">Leaderboard</h3>${renderClanBoardPane(ctx, { embed: true })}`
@@ -973,35 +1054,9 @@ function renderClanTownPane(ctx: UIContext): string {
   return `<div class="clan-panel">
     ${currencyStrip(ctx, { dust: false, keyTimer: false })}
     ${boardBlock}
-    <div class="town-grid">
-      <button type="button" class="town-card clickable shop-featured" data-action="open-daily-shop">
-        ${safeImg(navIcon('gold'), { width: 160, height: 118 })}
-        <b>Daily Shop</b>
-        <span>Fresh gear and set pieces for Gold each day.</span>
-        <span class="live">${shopLeft} left · ${fmt(g.save.gold)} gold</span>
-      </button>
-      ${gearCards}
-      <button type="button" class="town-card clickable" data-action="season-board">
-        ${safeImg(asset('ui/season-board.webp'), { fallback: 'crest', width: 220, height: 220 })}
-        <b>Season Board</b>
-        <span>One 30-day season for everyone. Milestones reset together.</span>
-        <span class="live">Day ${day}/30 · ${remain}</span>
-      </button>
-      <button type="button" class="town-card clickable" data-action="clan-armorer">
-        ${safeImg(asset('icons/gear-k/weapon.webp'))}
-        <b>Clan Armorer</b>
-        <span>Trade Clan Tokens for Clanforged gear.</span>
-        <span class="live">${fmt(tokens)} tokens</span>
-      </button>
-      <button type="button" class="town-card clickable" data-action="quest-hub">
-        ${safeImg(asset('ui/quest-hub.webp'), { fallback: 'crest', width: 220, height: 220 })}
-        <b>Quest Hub</b>
-        <span>Daily goals, campaign quests, and season milestones.</span>
-        <span class="live">Day ${day}/30 · open from any menu</span>
-      </button>
-    </div>
+    ${serviceGrid(tiles)}
     <button type="button" class="chip" data-action="settings" style="align-self:flex-start">Settings</button>
-    <div class="tagline">Class locked this season: ${g.save.heroClass}. Everyone re-picks when the season ends.</div>
+    <div class="tagline">Class locked: ${escapeHtml(g.save.heroClass)}</div>
   </div>`;
 }
 
