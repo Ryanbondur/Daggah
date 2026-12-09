@@ -27,7 +27,7 @@ npm run art        # re-slice generated art from art-src/ into public/assets/ (n
 - **Class pick**: on a new save (or after Reset / season reset), choose Warrior / Mage / Ranger / Rogue. Class is locked for the season.
 - **Camp**: 12-slot gear pane, HP and Energy orbs, level/XP track, speed toggle, onboarding quest strip, bag, hero stats and settings.
 - **Battle**: auto-combat west→east through stage nodes. Skills fire from the equipped 4-bar; center **Battle** starts a run and force-casts Primary mid-fight.
-- **Skill**: each class has 2 playstyles × 4 skills (8 total). Equip freely within class out of combat.
+- **Skill**: each class has 3 playstyles × 4 skills (12 total). Equip freely within class out of combat. Ranger's third style is Wildhunt (mark, detonate, killing shot).
 - **Adventure**: Acts 1–10 (through Voidgate and Nightscar Depths), 5 stages each. Dungeons through Gate Reliquary and **Nightscar Apex** (endgame, stingy drops).
 - **Sets**: Ember Raider through Nightscar Regalia, plus vendor-only **Clanforged** (2pc +8% PvP CP, 4pc +10% token gains).
 - **Town**: Clan Hall (create/join, roster, 4v4 queue), Season Board (30-day timer + local reset), Clan Armorer (token shop). Blacksmith / Quartermaster still stubbed.

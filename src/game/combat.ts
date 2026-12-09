@@ -17,6 +17,8 @@ import {
   leyBoltMul,
   ruinHitMul,
   singularityMul,
+  springMul,
+  wildhuntMul,
 } from '../data/skillTuning';
 import type { HeroClass, SkillId, Stats } from '../data/types';
 import { maxEnergy } from '../data/xp';
@@ -143,6 +145,9 @@ export interface Enemy {
   /** Expose damage-taken amp (fraction, e.g. 0.2). */
   exposeT: number;
   exposeAmp: number;
+  /** Hunt marks (Scent / Bait). Spring and Wildhunt spend them. */
+  hunt: number;
+  huntT: number;
   hitFlash: number;
   attackAnim: number;
   dead: boolean;
@@ -189,6 +194,8 @@ interface Buffs {
   leyT: number;
   combo: number;
   comboT: number;
+  /** Spring's killing window (seconds). */
+  huntWindowT: number;
 }
 
 function freshBuffs(): Buffs {
@@ -226,6 +233,7 @@ function freshBuffs(): Buffs {
     leyT: 0,
     combo: 0,
     comboT: 0,
+    huntWindowT: 0,
   };
 }
 
@@ -462,6 +470,7 @@ export class Battle {
       b.comboT -= dt;
       if (b.comboT <= 0) b.combo = 0;
     }
+    if (b.huntWindowT > 0) b.huntWindowT = Math.max(0, b.huntWindowT - dt);
     if (b.rallyT > 0) {
       const slice = Math.min(dt, b.rallyT);
       b.rallyT -= dt;
@@ -585,6 +594,8 @@ export class Battle {
       sunderT: 0,
       exposeT: 0,
       exposeAmp: 0,
+      hunt: 0,
+      huntT: 0,
       hitFlash: 0,
       attackAnim: 0,
       dead: false,
@@ -681,6 +692,11 @@ export class Battle {
     this.buffs.comboT = TUNE.comboDur;
   }
 
+  private applyHunt(e: Enemy, stacks = 1): void {
+    e.hunt = Math.min(TUNE.huntMax, e.hunt + stacks);
+    e.huntT = TUNE.huntDur;
+  }
+
   private updateEnemies(dt: number): void {
     const alive = this.enemies.filter((e) => !e.dead).sort((a, b) => a.x - b.x);
     let offset = 0;
@@ -699,6 +715,8 @@ export class Battle {
       if (e.sunderT <= 0) e.sunder = 0;
       e.exposeT = Math.max(0, e.exposeT - dt);
       if (e.exposeT <= 0) e.exposeAmp = 0;
+      e.huntT = Math.max(0, e.huntT - dt);
+      if (e.huntT <= 0) e.hunt = 0;
       const frozen = e.stunT > 0 || e.rootT > 0;
       if (e.stunT > 0) {
         e.stunT -= dt;
@@ -883,7 +901,7 @@ export class Battle {
     }
     if (load.includes('breaker')) this.applySunder(front, 1);
     if (load.includes('attune')) this.addLey(1);
-    if (load.includes('snare')) this.applySlow(front, TUNE.snareDur, TUNE.snareMul);
+    if (load.includes('scent')) this.applyHunt(front, 1);
     if (load.includes('poise')) this.addCombo(1);
     this.gainEnergy(ENERGY_ON_BASIC, true);
   }
@@ -920,6 +938,10 @@ export class Battle {
     if (e.markT > 0) dmg *= 1.2;
     if (e.vulnT > 0) dmg *= 1.25;
     if (e.exposeT > 0) dmg *= 1 + e.exposeAmp;
+    if (this.buffs.huntWindowT > 0) dmg *= 1 + TUNE.springWindowAmp;
+    if (e.hunt > 0 && opts.skill !== 'spring' && opts.skill !== 'wildhunt') {
+      dmg *= 1 + TUNE.huntHitAmp * e.hunt;
+    }
     if (
       opts.skill &&
       e.sunder > 0 &&
@@ -1076,15 +1098,15 @@ export class Battle {
       'shield-bash',
       'ruination',
       'singularity',
-      'killzone',
+      'wildhunt',
       'coup',
       'expose',
       'arc-burst',
       'eviscerate',
-      'caltrops',
+      'spring',
       'maul',
       'ley-bolt',
-      'pin',
+      'bait',
       'jab',
     ];
     for (const id of order) {
@@ -1153,8 +1175,8 @@ export class Battle {
         case 'singularity':
           if (inReach && (b.ley >= TUNE.singChargeNeed || n >= 2 || hasBoss)) return id;
           break;
-        case 'killzone':
-          if (inReach && (n >= 2 || hasBoss || alive.some((e) => e.slowT > 0 || e.rootT > 0))) return id;
+        case 'wildhunt':
+          if (inReach && ((front?.hunt ?? 0) >= 1 || hasBoss || n >= 2)) return id;
           break;
         case 'coup':
           if (inReach && front && b.combo >= TUNE.coupStunNeed) return id;
@@ -1168,12 +1190,18 @@ export class Battle {
         case 'eviscerate':
           if (inReach && front && b.combo >= TUNE.evisRated) return id;
           break;
-        case 'caltrops':
-          if (inReach && n >= 2) return id;
+        case 'spring':
+          if (
+            inReach &&
+            front &&
+            front.hunt >= 1 &&
+            (front.hunt >= TUNE.springRated || n >= 2)
+          )
+            return id;
           break;
         case 'maul':
         case 'ley-bolt':
-        case 'pin':
+        case 'bait':
           if (inReach && front) return id;
           break;
         case 'jab':
@@ -1461,33 +1489,37 @@ export class Battle {
         }
         break;
       }
-      case 'caltrops': {
-        for (const e of this.alive) {
-          this.hitEnemy(e, TUNE.caltropMul, { skill: id, aoe: true, sp: true });
-          if (!e.dead) this.applySlow(e, TUNE.caltropSlowDur, TUNE.caltropSlowMul);
-        }
-        break;
-      }
-      case 'pin': {
+      case 'bait': {
         if (front) {
-          this.hitEnemy(front, TUNE.pinMul, { skill: id, sp: true });
-          if (!front.dead) {
-            front.rootT = Math.max(
-              front.rootT,
-              front.def.role === 'trash' ? TUNE.pinRootTrash : TUNE.pinRootOther,
-            );
-          }
+          this.hitEnemy(front, TUNE.baitMul, { skill: id, sp: true });
+          if (!front.dead) this.applyHunt(front, 1);
         }
         break;
       }
-      case 'killzone': {
+      case 'spring': {
+        const marks = front?.hunt ?? 0;
+        const mul = springMul(marks);
+        for (const e of this.alive) this.hitEnemy(e, mul, { skill: id, aoe: true, sp: true });
+        if (front && !front.dead) {
+          front.hunt = 0;
+          front.huntT = 0;
+        }
+        if (marks >= TUNE.springWindowNeed) this.buffs.huntWindowT = TUNE.springWindowDur;
+        break;
+      }
+      case 'wildhunt': {
+        const marks = front?.hunt ?? 0;
+        const mul = wildhuntMul(marks);
         for (const e of this.alive) {
-          const controlled = e.slowT > 0 || e.rootT > 0;
-          const mul = TUNE.killBase * (controlled ? TUNE.killPunish : 1);
           this.hitEnemy(e, mul, { skill: id, aoe: true, sp: true });
-          if (!e.dead && controlled && e.def.role === 'trash') {
-            e.rootT = Math.max(e.rootT, TUNE.killExtraRoot);
+          if (!e.dead && e.def.role === 'trash') {
+            e.stunT = Math.max(e.stunT, TUNE.wildStunTrash);
+            this.events.push({ t: 'stun', enemyId: e.id });
           }
+        }
+        if (front) {
+          front.hunt = 0;
+          front.huntT = 0;
         }
         break;
       }

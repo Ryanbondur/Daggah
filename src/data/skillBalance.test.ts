@@ -2,15 +2,23 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { SETS, computeHero, rollItem, starterGear } from './gear';
-import { CLASS_PLAYSTYLES, PLAYSTYLES, SKILLS, SKILL_BY_ID, skillsForPlaystyle } from './skills';
-import { peakCastMul, ratedCastMul } from './skillTuning';
+import {
+  CLASS_PLAYSTYLES,
+  PLAYSTYLES,
+  SKILLS,
+  SKILL_BY_ID,
+  migrateSkillBar,
+  migrateSkillId,
+  skillsForPlaystyle,
+} from './skills';
+import { peakCastMul, ratedCastMul, springMul, wildhuntMul } from './skillTuning';
 import type { HeroClass, PlaystyleId, SkillId } from './types';
 import { HERO_CLASSES } from './types';
 import { PVP_ULT_MUL } from '../game/pvp';
-import { loadoutForLevel, buildAiMember } from '../game/clan';
+import { loadoutForLevel, buildAiMember, normalizeClanMember } from '../game/clan';
 import { Game } from '../game/game';
 import { mulberry32 } from '../game/rng';
-import { defaultSave, loadSave, type Storage } from '../game/state';
+import { sanitizeItem, defaultSave, loadSave, type Storage } from '../game/state';
 
 /**
  * One-target cast multipliers already in combat.ts for the original kits.
@@ -39,7 +47,7 @@ const PEER_MUL: Partial<Record<SkillId, number>> = {
   flurry: 3.4,
 };
 
-const NEW_STYLES: PlaystyleId[] = ['sunder', 'leyline', 'trailcraft', 'vendetta'];
+const NEW_STYLES: PlaystyleId[] = ['sunder', 'leyline', 'wildhunt', 'vendetta'];
 const TOLERANCE = 0.35;
 
 function memoryStorage(): Storage {
@@ -247,11 +255,102 @@ describe('third playstyle in saves and AI', () => {
     expect(seen.has('sunder')).toBe(true);
   });
 
+  it('migrates a Trailcraft bar and Springjaw item names', () => {
+    expect(migrateSkillId('snare')).toBe('scent');
+    expect(migrateSkillId('killzone')).toBe('wildhunt');
+    expect(migrateSkillBar(['snare', 'caltrops', 'pin', 'killzone'])).toEqual([
+      'scent',
+      'bait',
+      'spring',
+      'wildhunt',
+    ]);
+    expect(springMul(2)).toBeCloseTo(1.8, 5);
+    expect(springMul(3)).toBeCloseTo(2.2, 5);
+    expect(wildhuntMul(2)).toBeCloseTo(3.9, 5);
+    expect(wildhuntMul(3)).toBeCloseTo(4.55, 5);
+
+    const store = memoryStorage();
+    const save = defaultSave();
+    save.classPicked = true;
+    save.heroClass = 'Ranger';
+    save.level = 14;
+    save.loadout = ['snare', 'caltrops', 'pin', 'killzone'] as unknown as typeof save.loadout;
+    save.primary = 'killzone' as unknown as typeof save.primary;
+    save.seenSkills = ['snare', 'piercing-shot'] as unknown as typeof save.seenSkills;
+    store.setItem('daggah.save', JSON.stringify(save));
+    const loaded = loadSave(store);
+    expect(loaded.loadout).toEqual(['scent', 'bait', 'spring', 'wildhunt']);
+    expect(loaded.primary).toBe('wildhunt');
+    expect(loaded.seenSkills).toContain('scent');
+    expect(loaded.seenSkills).not.toContain('snare');
+
+    const renamed = sanitizeItem(
+      {
+        id: 'it_old',
+        name: 'Trailmark Longbow',
+        slot: 'weapon',
+        rarity: 'rare',
+        gearLevel: 5,
+        icon: 'e',
+        stats: { atk: 12 },
+        setId: 'trailmark',
+        weaponType: 'bow',
+      },
+      'Ranger',
+    );
+    expect(renamed.name.startsWith('Springjaw ')).toBe(true);
+    expect(renamed.setId).toBe('trailmark');
+
+    const member = normalizeClanMember({
+      id: 'ai_r',
+      name: 'Rival',
+      heroClass: 'Ranger',
+      role: 'member',
+      isPlayer: false,
+      isAi: true,
+      level: 14,
+      cp: 100,
+      loadout: ['snare', 'caltrops', 'pin', 'killzone'] as unknown as SkillId[],
+      primary: 'pin' as unknown as SkillId,
+    });
+    expect(member.loadout).toEqual(['scent', 'bait', 'spring', 'wildhunt']);
+    expect(member.primary).toBe('spring');
+  });
+
+  it('keys Springjaw to Wildhunt and stays under Quillstorm', () => {
+    expect(SETS.trailmark.name).toBe('Springjaw');
+    expect(SETS.trailmark.favorsPlaystyle).toBe('wildhunt');
+    const gear = starterGear('Ranger');
+    const rng = mulberry32(4);
+    for (const slot of ['weapon', 'chest', 'belt', 'helmet', 'gloves', 'bracers'] as const) {
+      gear[slot] = rollItem(rng, { gearLevel: 8, rarity: 'rare', slot, setId: 'trailmark', heroClass: 'Ranger' });
+    }
+    const mixed = computeHero(14, gear, 'Ranger', ['piercing-shot', 'arrow-rain', 'scent']).effects;
+    expect(mixed.atkPct).toBe(8);
+    expect(mixed.skillPowerPct).toBe(0);
+    expect(mixed.skillCdMinus.spring ?? 0).toBe(0);
+    expect(mixed.skillDmgPct.wildhunt ?? 0).toBe(0);
+    expect(mixed.slowPct).toBe(0);
+    const committed = computeHero(14, gear, 'Ranger', ['scent', 'bait', 'spring', 'wildhunt']).effects;
+    expect(committed.skillPowerPct).toBe(8);
+    expect(committed.skillCdMinus.spring).toBe(2);
+    expect(committed.skillDmgPct.spring).toBe(15);
+    expect(committed.skillDmgPct.wildhunt).toBe(25);
+    expect(committed.ultimateDmgPct).toBe(0);
+    const quill = starterGear('Ranger');
+    for (const slot of ['weapon', 'chest', 'belt', 'helmet', 'gloves', 'bracers'] as const) {
+      quill[slot] = rollItem(rng, { gearLevel: 8, rarity: 'rare', slot, setId: 'quillstorm', heroClass: 'Ranger' });
+    }
+    const quillAtk = computeHero(14, quill, 'Ranger', ['piercing-shot', 'arrow-rain', 'multishot', 'storm-of-quills'])
+      .effects.atkPct;
+    expect(quillAtk).toBeGreaterThan(committed.atkPct);
+  });
+
   it('casts the new bars in a stage fight', () => {
     const kits: Record<HeroClass, { loadout: SkillId[]; primary: SkillId }> = {
       Warrior: { loadout: ['breaker', 'maul', 'expose', 'ruination'], primary: 'maul' },
       Mage: { loadout: ['attune', 'ley-bolt', 'arc-burst', 'singularity'], primary: 'ley-bolt' },
-      Ranger: { loadout: ['snare', 'caltrops', 'pin', 'killzone'], primary: 'caltrops' },
+      Ranger: { loadout: ['scent', 'bait', 'spring', 'wildhunt'], primary: 'bait' },
       Rogue: { loadout: ['poise', 'jab', 'eviscerate', 'coup'], primary: 'jab' },
     };
     for (const cls of HERO_CLASSES) {
@@ -268,5 +367,47 @@ describe('third playstyle in saves and AI', () => {
       }
       expect(dealt, cls).toBeGreaterThan(0);
     }
+  });
+
+  it('keeps Wildhunt stage damage in range of the other Ranger styles', () => {
+    const styles: { name: string; loadout: SkillId[]; primary: SkillId }[] = [
+      {
+        name: 'volley',
+        loadout: ['piercing-shot', 'arrow-rain', 'multishot', 'storm-of-quills'],
+        primary: 'arrow-rain',
+      },
+      {
+        name: 'marksmanship',
+        loadout: ['deadeye', 'aimed-shot', 'hunters-mark', 'explosive-trap'],
+        primary: 'aimed-shot',
+      },
+      {
+        name: 'wildhunt',
+        loadout: ['scent', 'bait', 'spring', 'wildhunt'],
+        primary: 'bait',
+      },
+    ];
+    const totals: Record<string, number> = {};
+    for (const style of styles) {
+      let sum = 0;
+      for (const seed of [3, 11, 19]) {
+        const game = new Game(memoryStorage(), mulberry32(seed));
+        game.pickClass('Ranger');
+        game.save.level = 20;
+        game.save.currentStage = 4;
+        game.save.stagesCleared = 10;
+        game.save.loadout = [...style.loadout];
+        game.save.primary = style.primary;
+        game.startBattle();
+        for (let i = 0; i < 900 && game.battle && game.battle.state !== 'cleared' && game.battle.state !== 'defeat'; i++) {
+          game.tick(0.25);
+        }
+        sum += game.battle?.heroDamageDealt ?? 0;
+      }
+      totals[style.name] = sum / 3;
+    }
+    const peers = (totals.volley! + totals.marksmanship!) / 2;
+    expect(totals.wildhunt, JSON.stringify(totals)).toBeGreaterThan(peers * 0.7);
+    expect(totals.wildhunt, JSON.stringify(totals)).toBeLessThan(peers * 1.25);
   });
 });

@@ -386,15 +386,15 @@ export const SETS: Record<SetId, SetDef> = {
   },
   trailmark: {
     id: 'trailmark',
-    name: 'Trailmark',
+    name: 'Springjaw',
     act: 5,
-    favors: 'Ranger Trailcraft (requires loadout)',
-    favorsPlaystyle: 'trailcraft',
+    favors: 'Ranger Wildhunt (requires loadout)',
+    favorsPlaystyle: 'wildhunt',
     icon: 'e',
     bonuses: [
-      { pieces: 2, text: '+8% ATK (+8% slow when Trailcraft bar)' },
-      { pieces: 4, text: 'Pin CD -2s (Trailcraft bar)' },
-      { pieces: 6, text: 'Killzone +25% dmg (Trailcraft bar)' },
+      { pieces: 2, text: '+8% ATK (+8% Skill Power when Wildhunt bar)' },
+      { pieces: 4, text: 'Spring CD -2s · +15% dmg (Wildhunt bar)' },
+      { pieces: 6, text: 'Wildhunt +25% dmg (Wildhunt bar)' },
     ],
   },
   cinderstride: {
@@ -703,10 +703,13 @@ export function computeSetEffects(gear: Gear, loadout?: SkillId[]): SetEffects {
 
   if (n('trailmark') >= 2) {
     fx.atkPct += 8;
-    if (styleOn('trailmark')) fx.slowPct += 8;
+    if (styleOn('trailmark')) fx.skillPowerPct += 8;
   }
-  if (n('trailmark') >= 4 && styleOn('trailmark')) fx.skillCdMinus.pin = 2;
-  if (n('trailmark') >= 6 && styleOn('trailmark')) fx.skillDmgPct.killzone = 25;
+  if (n('trailmark') >= 4 && styleOn('trailmark')) {
+    fx.skillCdMinus.spring = 2;
+    fx.skillDmgPct.spring = (fx.skillDmgPct.spring ?? 0) + 15;
+  }
+  if (n('trailmark') >= 6 && styleOn('trailmark')) fx.skillDmgPct.wildhunt = 25;
 
   if (n('cinderstride') >= 2) fx.hastePct += 6;
   if (n('cinderstride') >= 4) fx.energyRegenPct += 8;

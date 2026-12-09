@@ -189,10 +189,10 @@ export type SkillId =
   | 'hunters-mark'
   | 'explosive-trap'
   | 'kill-shot'
-  | 'snare'
-  | 'caltrops'
-  | 'pin'
-  | 'killzone'
+  | 'scent'
+  | 'bait'
+  | 'spring'
+  | 'wildhunt'
   // Rogue
   | 'backstab'
   | 'garrote'
@@ -217,7 +217,7 @@ export type PlaystyleId =
   | 'leyline'
   | 'volley'
   | 'marksmanship'
-  | 'trailcraft'
+  | 'wildhunt'
   | 'assassination'
   | 'shadowdance'
   | 'vendetta';

@@ -382,7 +382,7 @@ describe('skill loadout passives', () => {
     const expected: Record<string, string[]> = {
       Warrior: ['cleave', 'bulwark', 'breaker'],
       Mage: ['firebolt', 'frostbite', 'attune'],
-      Ranger: ['piercing-shot', 'deadeye', 'snare'],
+      Ranger: ['piercing-shot', 'deadeye', 'scent'],
       Rogue: ['backstab', 'shadow-veil', 'poise'],
     };
     for (const cls of HERO_CLASSES) {
