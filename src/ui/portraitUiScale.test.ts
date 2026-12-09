@@ -57,6 +57,15 @@ describe('portrait / landscape pane UI scale', () => {
     expect(css).toMatch(/@container\s+pane\s*\(max-width:\s*360px\)/);
   });
 
+  it('hides wide-pane HUD chrome so orb rims cannot poke above the parchment', () => {
+    expect(css).toMatch(
+      /#frame:has\(#pane\.wide\)\s+\.orb,[\s\S]*?\.speed-btn\s*\{[^}]*visibility:\s*hidden/s,
+    );
+    expect(css).toMatch(
+      /#frame\.landscape-phone:has\(#pane\.wide\)\s+\.orb,[\s\S]*?\.speed-btn\s*\{[^}]*visibility:\s*visible/s,
+    );
+  });
+
   it('keeps cinema nav tabs under the stage, not the parchment', () => {
     expect(css).toMatch(
       /#frame\.landscape-phone\s*#nav\s*\{[^}]*padding-right:\s*calc\(100%\s*-\s*var\(--ls-stage-pct\)\)/s,
