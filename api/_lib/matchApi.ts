@@ -7,7 +7,8 @@
  */
 import { HERO_CLASSES, PVP_LANE_ORDER, type HeroClass, type SkillId } from '../../src/data/types';
 import { isValidBracket, LIVE_QUEUE_FALLBACK_S } from '../../src/game/matchmaking';
-import { sanitizeClanCode, sanitizeClanName, sanitizeMemberName } from '../../src/game/clanAdmit';
+import { humanIdForUser, sanitizeClanCode, sanitizeClanName, sanitizeMemberName } from '../../src/game/clanAdmit';
+import { getHallByCode } from './clanHallStore';
 import { bracketTokenReward, type ClanBracketId } from '../../src/game/clanBrackets';
 import { applyVerifiedMatchOutcome } from './clanBoard';
 import { extractSessionToken, resolveSessionToken, clientIp } from './auth';
@@ -168,6 +169,64 @@ function publicMatch(m: FormedMatch) {
   };
 }
 
+const ROSTER_COUNT_CAP = 25;
+
+/** Members include AI fillers. Humans are real seats only (`isPlayer` or `isAi === false`). */
+export function countsFromRoster(roster: unknown): { members: number; humans: number } {
+  const list = Array.isArray(roster) ? roster : [];
+  const capped = list.slice(0, ROSTER_COUNT_CAP);
+  let humans = 0;
+  for (const row of capped) {
+    if (!row || typeof row !== 'object') continue;
+    const m = row as { isAi?: unknown; isPlayer?: unknown };
+    if (m.isPlayer === true || m.isAi === false) humans += 1;
+  }
+  return { members: capped.length, humans: Math.min(ROSTER_COUNT_CAP, humans) };
+}
+
+/**
+ * Season-board roster size comes from the server roster.
+ * Client `members` / `humans` that disagree are discarded (not stored).
+ */
+export function resolveReportRosterCounts(
+  serverRoster: unknown,
+  client: { members?: unknown; humans?: unknown },
+): { members: number; humans: number; rejectedClient: boolean } {
+  const derived = countsFromRoster(serverRoster);
+  const membersSent = client.members !== undefined && client.members !== null && client.members !== '';
+  const humansSent = client.humans !== undefined && client.humans !== null && client.humans !== '';
+  const membersNum = Number(client.members);
+  const humansNum = Number(client.humans);
+  const membersBad =
+    membersSent && (!Number.isFinite(membersNum) || Math.floor(membersNum) !== derived.members);
+  const humansBad =
+    humansSent && (!Number.isFinite(humansNum) || Math.floor(humansNum) !== derived.humans);
+  return { ...derived, rejectedClient: membersBad || humansBad };
+}
+
+async function rosterCountsForReport(
+  userId: string,
+  clanCode: string,
+  fightRosterJson: string,
+  client: { members?: unknown; humans?: unknown },
+): Promise<{ members: number; humans: number; rejectedClient: boolean }> {
+  let serverRoster: unknown = [];
+  if (clanCode) {
+    const hall = await getHallByCode(clanCode);
+    const humanId = humanIdForUser(userId);
+    if (hall?.clan.members.some((m) => m.id === humanId && m.isAi === false)) {
+      serverRoster = hall.clan.members;
+      return resolveReportRosterCounts(serverRoster, client);
+    }
+  }
+  try {
+    serverRoster = JSON.parse(fightRosterJson);
+  } catch {
+    serverRoster = [];
+  }
+  return resolveReportRosterCounts(serverRoster, client);
+}
+
 function waitFromTicket(createdAt: string | Date): number {
   const t = createdAt instanceof Date ? createdAt.getTime() : new Date(createdAt).getTime();
   return Math.max(0, (Date.now() - t) / 1000);
@@ -297,8 +356,16 @@ export async function POST(request: Request): Promise<Response> {
       // Clan identity comes from the formed match, not the client payload.
       const clanCode = sanitizeClanCode(isA ? match.team_a_clan_code : match.team_b_clan_code);
       const clanName = sanitizeClanName(isA ? match.team_a_clan_name : match.team_b_clan_name);
-      const members = Math.max(0, Math.min(25, Math.floor(Number(obj.members) || 0)));
-      const humans = Math.max(0, Math.min(25, Math.floor(Number(obj.humans) || 0)));
+      // Roster size is the stored hall (AI fillers included) or, with no hall,
+      // the fight roster already saved on the match. Client counts are not stored.
+      const rosterCounts = await rosterCountsForReport(
+        user.id,
+        clanCode,
+        isA ? match.team_a_roster : match.team_b_roster,
+        { members: obj.members, humans: obj.humans },
+      );
+      const members = rosterCounts.members;
+      const humans = rosterCounts.humans;
 
       const { firstReport, reportCount } = await recordMatchReport({
         matchId,

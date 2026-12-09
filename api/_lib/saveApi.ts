@@ -20,6 +20,10 @@ import {
 } from './saves';
 
 const SAVE_BODY_MAX_BYTES = 300_000;
+/** Same 10-minute window as other authenticated API budgets. Reads and writes use separate keys. */
+const SAVE_WINDOW_MS = 10 * 60 * 1000;
+const SAVE_WRITE_LIMIT = 60;
+const SAVE_READ_LIMIT = 60;
 
 function rateLimited(retryAfterSec: number): Response {
   return Response.json(
@@ -71,6 +75,9 @@ export async function GET(request: Request): Promise<Response> {
     const owner = await resolveOwner(request);
     if (owner instanceof Response) return owner;
 
+    const readHit = await hitRateLimit(`save:get:${owner.ownerKey}`, SAVE_READ_LIMIT, SAVE_WINDOW_MS);
+    if (!readHit.ok) return rateLimited(readHit.retryAfterSec);
+
     const row = await getSave(owner.ownerKey);
     if (!row) return json({ error: 'not_found' }, 404);
 
@@ -93,7 +100,7 @@ export async function PUT(request: Request): Promise<Response> {
     const owner = await resolveOwner(request);
     if (owner instanceof Response) return owner;
 
-    const writeHit = await hitRateLimit(`save:put:${owner.ownerKey}`, 60, 10 * 60 * 1000);
+    const writeHit = await hitRateLimit(`save:put:${owner.ownerKey}`, SAVE_WRITE_LIMIT, SAVE_WINDOW_MS);
     if (!writeHit.ok) return rateLimited(writeHit.retryAfterSec);
 
     let body: unknown;

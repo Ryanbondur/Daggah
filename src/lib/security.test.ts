@@ -94,6 +94,27 @@ describe('save endpoint abuse limits', () => {
     expect((await put(code)).status).toBe(429);
   });
 
+  it('rate-limits save reads per owner', async () => {
+    const code = generateAccountCode();
+    expect((await put(code)).status).toBe(204);
+    const read = (account: string) =>
+      saveGet(
+        new Request('http://localhost/api/daggah-save', {
+          headers: {
+            'x-daggah-account-code': account,
+            'x-forwarded-for': '9.9.9.9',
+          },
+        }),
+      );
+    for (let i = 0; i < 60; i++) expect((await read(code)).status).toBe(200);
+    const limited = await read(code);
+    expect(limited.status).toBe(429);
+    expect(((await limited.json()) as { error: string }).error).toBe('rate_limited');
+    const other = generateAccountCode();
+    expect((await put(other, '8.8.8.8')).status).toBe(204);
+    expect((await read(other)).status).toBe(200);
+  });
+
   it('rejects oversized guest saves but not their size-compliant neighbours', async () => {
     const big = savePut(
       new Request('http://localhost/api/daggah-save', {

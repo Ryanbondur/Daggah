@@ -30,6 +30,9 @@ function globalSeasonAt(now = Date.now()) {
 
 // src/game/clanAdmit.ts
 var CLAN_MAX_SIZE = 25;
+function canPublishHall(role) {
+  return role === "leader" || role === "officer";
+}
 function readClanSeasonRecord(clan) {
   const asInt = (n) => {
     const v = typeof n === "number" ? n : Number(n);
@@ -1004,11 +1007,45 @@ async function POST(request) {
       if (sanitizeClanCode(parsed.code) !== seat.clanCode) {
         return json({ error: "code_mismatch" }, 403);
       }
+      const current = await getHallByCode(seat.clanCode);
+      if (!current) return json({ error: "not_found" }, 404);
+      const publisher = current.clan.members.find((m) => m.id === humanId && m.isAi === false);
+      if (!publisher) {
+        return json({ error: "forbidden", hint: "Publisher is not a real member of this hall." }, 403);
+      }
+      if (!canPublishHall(publisher.role)) {
+        const record = mergeClanSeasonRecords(current.clan, parsed);
+        const self = parsed.members.find((m) => m.id === humanId);
+        const members = current.clan.members.map((m) => {
+          if (!self || m.id !== humanId) return m;
+          return {
+            ...m,
+            name: self.name,
+            heroClass: self.heroClass,
+            level: self.level,
+            cp: self.cp,
+            loadout: self.loadout,
+            primary: self.primary,
+            gear: self.gear,
+            isAi: false,
+            isPlayer: false,
+            role: m.role
+          };
+        });
+        const saved2 = await upsertHall({
+          ...current.clan,
+          wins: record.wins,
+          losses: record.losses,
+          tokens: record.tokens,
+          members
+        });
+        await setSeat(user.id, saved2.code, humanId);
+        await syncSeatsFromClan(saved2);
+        return hallResponse(saved2, { published: true, rosterLocked: true });
+      }
       if (!parsed.members.some((m) => m.id === humanId && m.isAi === false)) {
         return json({ error: "missing_self" }, 403);
       }
-      const current = await getHallByCode(seat.clanCode);
-      if (!current) return json({ error: "not_found" }, 404);
       const otherReals = current.clan.members.filter(
         (m) => m.isAi === false && m.id !== humanId
       );

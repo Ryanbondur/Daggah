@@ -887,6 +887,9 @@ function toIso(value) {
 
 // api/_lib/saveApi.ts
 var SAVE_BODY_MAX_BYTES = 3e5;
+var SAVE_WINDOW_MS = 10 * 60 * 1e3;
+var SAVE_WRITE_LIMIT = 60;
+var SAVE_READ_LIMIT = 60;
 function rateLimited(retryAfterSec) {
   return Response.json(
     { error: "rate_limited", retryAfterSec },
@@ -932,6 +935,8 @@ async function GET(request) {
   try {
     const owner = await resolveOwner(request);
     if (owner instanceof Response) return owner;
+    const readHit = await hitRateLimit(`save:get:${owner.ownerKey}`, SAVE_READ_LIMIT, SAVE_WINDOW_MS);
+    if (!readHit.ok) return rateLimited(readHit.retryAfterSec);
     const row = await getSave(owner.ownerKey);
     if (!row) return json({ error: "not_found" }, 404);
     const save = parseStoredPayload(row.payload);
@@ -950,7 +955,7 @@ async function PUT(request) {
   try {
     const owner = await resolveOwner(request);
     if (owner instanceof Response) return owner;
-    const writeHit = await hitRateLimit(`save:put:${owner.ownerKey}`, 60, 10 * 60 * 1e3);
+    const writeHit = await hitRateLimit(`save:put:${owner.ownerKey}`, SAVE_WRITE_LIMIT, SAVE_WINDOW_MS);
     if (!writeHit.ok) return rateLimited(writeHit.retryAfterSec);
     let body;
     try {

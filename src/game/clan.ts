@@ -93,6 +93,7 @@ export interface ClanData {
 export {
   readClanSeasonRecord,
   mergeClanSeasonRecords,
+  canPublishHall,
 } from './clanAdmit';
 
 function asAdmitClan(clan: ClanData): AdmitClanData {
