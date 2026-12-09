@@ -79,6 +79,7 @@ async function boot(): Promise<void> {
 
   (window as unknown as { __daggah: unknown }).__daggah = { game, phaser: null };
 
+  // While the app is open, the season end (timer at zero) uses the same rollover as boot.
   window.setInterval(() => {
     game.syncGlobalSeason();
     game.persist();
@@ -94,6 +95,7 @@ async function boot(): Promise<void> {
     if (backgroundedAt == null) return;
     const elapsed = Date.now() - backgroundedAt;
     backgroundedAt = null;
+    game.syncGlobalSeason();
     game.applyOffline(elapsed);
   };
   document.addEventListener('visibilitychange', () => {

@@ -3,7 +3,7 @@ import type { RarityId, SetId, SlotId } from '../data/types';
 import { DEFAULT_LOADOUT, defaultPrimary, skillsForPlaystyle, CLASS_PLAYSTYLES, isUnlocked } from '../data/skills';
 import type { HeroClass, SkillId } from '../data/types';
 import { HERO_CLASSES, PVP_LANE_ORDER } from '../data/types';
-import type { Rng } from './rng';
+import { mulberry32, type Rng } from './rng';
 import { globalSeasonAt } from './seasonClock';
 import type { ClanData as AdmitClanData, ClanMember as AdmitClanMember, ClanRole } from './clanAdmit';
 import {
@@ -250,6 +250,33 @@ export function buildMockMember(
 /** Normalize older saves that lack `isAi`; sanitize display strings. */
 export function normalizeClanMember(m: ClanMember): ClanMember {
   return fromAdmitMember(normalizeClanMemberCore(asAdmitMember(m)));
+}
+
+function aiRescaleSeed(id: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) {
+    h ^= id.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0) || 1;
+}
+
+/**
+ * Rebuild an AI teammate at the post-reset level band.
+ * Identity (id, name, class, role) stays. Gear, loadout, and CP match `level`.
+ */
+export function scaleAiMemberToLevel(member: ClanMember, level: number): ClanMember {
+  const lvl = Math.max(1, Math.min(20, Math.floor(level) || 1));
+  const role = member.role === 'leader' || member.role === 'officer' ? member.role : 'member';
+  const rebuilt = buildAiMember(mulberry32(aiRescaleSeed(member.id)), member.heroClass, lvl, role, 'scaled');
+  return normalizeClanMember({
+    ...rebuilt,
+    id: member.id,
+    name: member.name,
+    role: member.role,
+    isAi: true,
+    isPlayer: false,
+  });
 }
 
 /** Build a real (non-AI) clan member. `isPlayer` is set by the local save view. */

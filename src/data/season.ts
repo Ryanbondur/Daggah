@@ -3,6 +3,8 @@
 export interface SeasonMilestoneDef {
   id: string;
   text: string;
+  /** Cosmetic title kept after the season wipe. */
+  title?: string;
   /** Rough day band for free track pacing (~every 3 days). */
   dayHint: number;
   reward: { crystals?: number; dust?: number; seasonMarks?: number };
@@ -23,6 +25,7 @@ export const SEASON_MILESTONES: SeasonMilestoneDef[] = [
   {
     id: 'login-5',
     text: 'Recruit: play on 5 different days',
+    title: 'Recruit',
     dayHint: 5,
     goal: 5,
     progress: (s) => Math.min(5, s.loginDays),
@@ -39,6 +42,7 @@ export const SEASON_MILESTONES: SeasonMilestoneDef[] = [
   {
     id: 'clear-act-5',
     text: 'Campaigner: Clear Act 5',
+    title: 'Campaigner',
     dayHint: 12,
     goal: 25,
     progress: (s) => Math.min(25, s.stagesCleared),
@@ -55,6 +59,7 @@ export const SEASON_MILESTONES: SeasonMilestoneDef[] = [
   {
     id: 'wins-10',
     text: 'Warlord: Win 10 clan battles',
+    title: 'Warlord',
     dayHint: 21,
     goal: 10,
     progress: (s) => Math.min(10, s.clanWins),
