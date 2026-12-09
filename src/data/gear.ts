@@ -294,6 +294,19 @@ export const SETS: Record<SetId, SetDef> = {
       { pieces: 6, text: 'Rally heals +25% · +12% DEF (Ironclad bar)' },
     ],
   },
+  'cavern-sunder': {
+    id: 'cavern-sunder',
+    name: 'Cavern Sunder',
+    act: 2,
+    favors: 'Warrior Sunder (requires loadout)',
+    favorsPlaystyle: 'sunder',
+    icon: 'b',
+    bonuses: [
+      { pieces: 2, text: '+8% ATK (+10% Skill Power when Sunder bar)' },
+      { pieces: 4, text: 'Maul CD -2s · +20% Maul dmg (Sunder bar)' },
+      { pieces: 6, text: 'Ruination cost -15% · +20% dmg (Sunder bar)' },
+    ],
+  },
   gravemarch: {
     id: 'gravemarch',
     name: 'Gravemarch',
@@ -332,6 +345,19 @@ export const SETS: Record<SetId, SetDef> = {
       { pieces: 6, text: 'Absolute Zero +1.5s freeze (Frostbind bar)' },
     ],
   },
+  'ley-codex': {
+    id: 'ley-codex',
+    name: 'Ley Codex',
+    act: 4,
+    favors: 'Mage Leyline (requires loadout)',
+    favorsPlaystyle: 'leyline',
+    icon: 'd',
+    bonuses: [
+      { pieces: 2, text: '+8% Skill Power (+8% Energy Regen when Leyline bar)' },
+      { pieces: 4, text: 'Ley Bolt CD -1s · +15% dmg (Leyline bar)' },
+      { pieces: 6, text: 'Singularity cost -15% (Leyline bar)' },
+    ],
+  },
   quillstorm: {
     id: 'quillstorm',
     name: 'Quillstorm',
@@ -356,6 +382,19 @@ export const SETS: Record<SetId, SetDef> = {
       { pieces: 2, text: '+8% Crit Rate (+12% Crit Dmg when Marksman bar)' },
       { pieces: 4, text: 'Mark duration +4s (Marksman bar)' },
       { pieces: 6, text: 'Kill Shot threshold 40% (Marksman bar)' },
+    ],
+  },
+  trailmark: {
+    id: 'trailmark',
+    name: 'Trailmark',
+    act: 5,
+    favors: 'Ranger Trailcraft (requires loadout)',
+    favorsPlaystyle: 'trailcraft',
+    icon: 'e',
+    bonuses: [
+      { pieces: 2, text: '+8% ATK (+8% slow when Trailcraft bar)' },
+      { pieces: 4, text: 'Pin CD -2s (Trailcraft bar)' },
+      { pieces: 6, text: 'Killzone +25% dmg (Trailcraft bar)' },
     ],
   },
   cinderstride: {
@@ -394,6 +433,19 @@ export const SETS: Record<SetId, SetDef> = {
       { pieces: 2, text: '+12% Haste (+10% Energy Regen when Shadowdance bar)' },
       { pieces: 4, text: 'Shadowstep +1 charge (Shadowdance bar)' },
       { pieces: 6, text: 'Cloak +1.0s (Shadowdance bar)' },
+    ],
+  },
+  'crimson-ledger': {
+    id: 'crimson-ledger',
+    name: 'Crimson Ledger',
+    act: 7,
+    favors: 'Rogue Vendetta (requires loadout)',
+    favorsPlaystyle: 'vendetta',
+    icon: 'g',
+    bonuses: [
+      { pieces: 2, text: '+8% Crit Dmg (+8% ATK when Vendetta bar)' },
+      { pieces: 4, text: 'Eviscerate +20% (Vendetta bar)' },
+      { pieces: 6, text: 'Coup cost -15% (Vendetta bar)' },
     ],
   },
   echoplate: {
@@ -582,6 +634,19 @@ export function computeSetEffects(gear: Gear, loadout?: SkillId[]): SetEffects {
     fx.defPct += 12;
   }
 
+  if (n('cavern-sunder') >= 2) {
+    fx.atkPct += 8;
+    if (styleOn('cavern-sunder')) fx.skillPowerPct += 10;
+  }
+  if (n('cavern-sunder') >= 4 && styleOn('cavern-sunder')) {
+    fx.skillCdMinus.maul = 2;
+    fx.skillDmgPct.maul = (fx.skillDmgPct.maul ?? 0) + 20;
+  }
+  if (n('cavern-sunder') >= 6 && styleOn('cavern-sunder')) {
+    fx.skillCostPct.ruination = 15;
+    fx.skillDmgPct.ruination = (fx.skillDmgPct.ruination ?? 0) + 20;
+  }
+
   if (n('gravemarch') >= 2) fx.defPct += 6;
   if (n('gravemarch') >= 4) fx.hpPct += 8;
   if (n('gravemarch') >= 6) fx.onKillHealPct += 2;
@@ -606,6 +671,16 @@ export function computeSetEffects(gear: Gear, loadout?: SkillId[]): SetEffects {
   if (n('rime-circlet') >= 4 && styleOn('rime-circlet')) fx.skillCdMinus['frost-nova'] = 3;
   if (n('rime-circlet') >= 6 && styleOn('rime-circlet')) fx.freezeBonus += 1.5;
 
+  if (n('ley-codex') >= 2) {
+    fx.skillPowerPct += 8;
+    if (styleOn('ley-codex')) fx.energyRegenPct += 8;
+  }
+  if (n('ley-codex') >= 4 && styleOn('ley-codex')) {
+    fx.skillCdMinus['ley-bolt'] = 1;
+    fx.skillDmgPct['ley-bolt'] = (fx.skillDmgPct['ley-bolt'] ?? 0) + 15;
+  }
+  if (n('ley-codex') >= 6 && styleOn('ley-codex')) fx.skillCostPct.singularity = 15;
+
   if (n('quillstorm') >= 2) {
     fx.aoePct += 8;
     if (styleOn('quillstorm')) {
@@ -625,6 +700,13 @@ export function computeSetEffects(gear: Gear, loadout?: SkillId[]): SetEffects {
   }
   if (n('deadeye') >= 4 && styleOn('deadeye')) fx.markDurationBonus += 4;
   if (n('deadeye') >= 6 && styleOn('deadeye')) fx.executeThreshold = Math.max(fx.executeThreshold, 0.4);
+
+  if (n('trailmark') >= 2) {
+    fx.atkPct += 8;
+    if (styleOn('trailmark')) fx.slowPct += 8;
+  }
+  if (n('trailmark') >= 4 && styleOn('trailmark')) fx.skillCdMinus.pin = 2;
+  if (n('trailmark') >= 6 && styleOn('trailmark')) fx.skillDmgPct.killzone = 25;
 
   if (n('cinderstride') >= 2) fx.hastePct += 6;
   if (n('cinderstride') >= 4) fx.energyRegenPct += 8;
@@ -649,6 +731,13 @@ export function computeSetEffects(gear: Gear, loadout?: SkillId[]): SetEffects {
   }
   if (n('gloomveil') >= 4 && styleOn('gloomveil')) fx.shadowstepCharges += 1;
   if (n('gloomveil') >= 6 && styleOn('gloomveil')) fx.cloakDurationBonus += 1;
+
+  if (n('crimson-ledger') >= 2) {
+    fx.critDmgPct += 8;
+    if (styleOn('crimson-ledger')) fx.atkPct += 8;
+  }
+  if (n('crimson-ledger') >= 4 && styleOn('crimson-ledger')) fx.skillDmgPct.eviscerate = 20;
+  if (n('crimson-ledger') >= 6 && styleOn('crimson-ledger')) fx.skillCostPct.coup = 15;
 
   if (n('echoplate') >= 2) fx.atkPct += 7;
   if (n('echoplate') >= 4) fx.skillPowerPct += 7;

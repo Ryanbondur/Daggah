@@ -3,7 +3,7 @@ import type { Gear } from '../data/gear';
 import { cpFromStats, SETS, SLOTS, starterGear } from '../data/gear';
 import { isArmorSlot, isArmorType, migrateLegacyArmor } from '../data/armor';
 import { isWeaponType, migrateLegacyWeapon } from '../data/weapons';
-import { DEFAULT_LOADOUT } from '../data/skills';
+import { BAR_SIZE, DEFAULT_LOADOUT, skillsForClass } from '../data/skills';
 import { defaultTutorial, TUTORIAL_STEPS, type TutorialState } from '../data/tutorial';
 import { APP_CONTENT_VERSION } from '../data/whatsNew';
 import type { CapeId, HeroClass, IconPack, Item, RarityId, SetId, SkillId, SlotId, Stats } from '../data/types';
@@ -651,6 +651,40 @@ function migrateFootwearSlots(parsed: Partial<SaveData>, heroClass: HeroClass | 
   };
 }
 
+function allowedSkillIds(heroClass: HeroClass): Set<string> {
+  return new Set(skillsForClass(heroClass).map((s) => s.id));
+}
+
+/** Keep known skills for this class. Drop ids the catalog no longer has. Empty loadouts fall back. */
+function sanitizeLoadout(raw: unknown, heroClass: HeroClass, fallback: SkillId[]): SkillId[] {
+  const allowed = allowedSkillIds(heroClass);
+  const out: SkillId[] = [];
+  if (Array.isArray(raw)) {
+    for (const id of raw) {
+      if (typeof id !== 'string' || !allowed.has(id) || out.includes(id as SkillId)) continue;
+      out.push(id as SkillId);
+      if (out.length >= BAR_SIZE) break;
+    }
+  }
+  return out.length ? out : [...fallback];
+}
+
+function sanitizeSeen(raw: unknown, heroClass: HeroClass): SkillId[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const allowed = allowedSkillIds(heroClass);
+  const out: SkillId[] = [];
+  for (const id of raw) {
+    if (typeof id !== 'string' || !allowed.has(id) || out.includes(id as SkillId)) continue;
+    out.push(id as SkillId);
+  }
+  return out;
+}
+
+function sanitizePrimary(raw: unknown, loadout: SkillId[]): SkillId | null {
+  if (typeof raw !== 'string') return null;
+  return loadout.includes(raw as SkillId) ? (raw as SkillId) : null;
+}
+
 /** Normalize a parsed partial save blob, or null if unusable. */
 export function normalizeParsedSave(
   parsed: Partial<SaveData> & { version?: number },
@@ -662,6 +696,7 @@ export function normalizeParsedSave(
   // Warrior-only v1 era.
   if (parsed.version === 1 && parsed.heroClass === 'Warrior') {
     const footwear = migrateFootwearSlots(parsed, 'Warrior');
+    const loadout = sanitizeLoadout(parsed.loadout, 'Warrior', fresh.loadout);
     return {
       ...fresh,
       ...parsed,
@@ -673,8 +708,9 @@ export function normalizeParsedSave(
       dungeons: parsed.dungeons ?? {},
       bag: footwear.bag,
       pending: footwear.pending,
-      loadout: parsed.loadout?.length ? parsed.loadout : fresh.loadout,
-      seenSkills: parsed.seenSkills ?? fresh.seenSkills,
+      loadout,
+      primary: sanitizePrimary(parsed.primary, loadout),
+      seenSkills: sanitizeSeen(parsed.seenSkills, 'Warrior') ?? fresh.seenSkills,
       ...migrateClanFields(parsed, fresh, now),
       savedAt: typeof parsed.savedAt === 'number' ? parsed.savedAt : now,
       nightscarPity: normalizeNightscarPity(parsed.nightscarPity),
@@ -686,6 +722,9 @@ export function normalizeParsedSave(
   if (typeof parsed.version === 'number' && parsed.version >= 2 && isHeroClass(parsed.heroClass)) {
     const footwear = migrateFootwearSlots(parsed, parsed.heroClass);
     const classStarter = starterGear(parsed.heroClass);
+    const loadout = sanitizeLoadout(parsed.loadout, parsed.heroClass, [
+      ...DEFAULT_LOADOUT[parsed.heroClass],
+    ]);
     return {
       ...fresh,
       ...parsed,
@@ -697,8 +736,11 @@ export function normalizeParsedSave(
       dungeons: parsed.dungeons ?? {},
       bag: footwear.bag,
       pending: footwear.pending,
-      loadout: parsed.loadout?.length ? parsed.loadout : [...DEFAULT_LOADOUT[parsed.heroClass]],
-      seenSkills: parsed.seenSkills ?? [...DEFAULT_LOADOUT[parsed.heroClass]],
+      loadout,
+      primary: sanitizePrimary(parsed.primary, loadout),
+      seenSkills: sanitizeSeen(parsed.seenSkills, parsed.heroClass) ?? [
+        ...DEFAULT_LOADOUT[parsed.heroClass],
+      ],
       ...migrateClanFields(parsed, fresh, now),
       savedAt: typeof parsed.savedAt === 'number' ? parsed.savedAt : now,
       nightscarPity: normalizeNightscarPity(parsed.nightscarPity),

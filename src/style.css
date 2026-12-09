@@ -2521,6 +2521,12 @@ button {
   hyphens: auto;
   overflow: visible;
 }
+.tabs.tabs-3 .tb {
+  font-size: clamp(8px, 2.4cqi, 12px);
+  padding: clamp(5px, 1.2cqw, 10px) 1px;
+  line-height: 1.05;
+  letter-spacing: 0;
+}
 .tabs .tb.on {
   background: linear-gradient(180deg, #6a6576, #5b5667 42%, #3a3644);
   color: #ffe9a8;
@@ -5329,6 +5335,11 @@ button.lb-row.tap:focus-visible {
     padding: 7px 3px;
     min-height: 36px;
     letter-spacing: -0.01em;
+  }
+  #frame.landscape-phone .tabs.tabs-3 .tb {
+    font-size: 9px;
+    padding: 6px 1px;
+    line-height: 1.05;
   }
   #frame.landscape-phone .tabs .tb .tb-label {
     display: block;

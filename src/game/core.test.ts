@@ -378,19 +378,19 @@ describe('skill loadout passives', () => {
     return game;
   }
 
-  it('gives every class exactly two passives (one per playstyle)', () => {
+  it('gives every class one passive per playstyle', () => {
     const expected: Record<string, string[]> = {
-      Warrior: ['cleave', 'bulwark'],
-      Mage: ['firebolt', 'frostbite'],
-      Ranger: ['piercing-shot', 'deadeye'],
-      Rogue: ['backstab', 'shadow-veil'],
+      Warrior: ['cleave', 'bulwark', 'breaker'],
+      Mage: ['firebolt', 'frostbite', 'attune'],
+      Ranger: ['piercing-shot', 'deadeye', 'snare'],
+      Rogue: ['backstab', 'shadow-veil', 'poise'],
     };
     for (const cls of HERO_CLASSES) {
       const ids = passivesForClass(cls).map((s) => s.id);
-      expect(ids).toHaveLength(2);
+      expect(ids).toHaveLength(3);
       expect(ids).toEqual(expected[cls]);
       const styles = new Set(passivesForClass(cls).map((s) => s.playstyle));
-      expect(styles.size).toBe(2);
+      expect(styles.size).toBe(3);
     }
   });
 
@@ -434,6 +434,17 @@ describe('skill loadout passives', () => {
     // Round-trip save keeps the swapped passive.
     const back = loadSave(store);
     expect(back.loadout).toEqual(['cleave', 'iron-skin', 'rally', 'executioners-guard']);
+  });
+
+  it('swaps the third playstyle passive over the one equipped', () => {
+    const game = leveledWarrior(14);
+    expect(game.toggleSkill('breaker')).toBeNull();
+    expect(game.save.loadout).toContain('breaker');
+    expect(game.save.loadout).not.toContain('cleave');
+    expect(game.save.loadout).not.toContain('bulwark');
+    expect(game.toggleSkill('cleave')).toBeNull();
+    expect(game.save.loadout).toContain('cleave');
+    expect(game.save.loadout).not.toContain('breaker');
   });
 
   it('bar-swaps the second playstyle passive onto a full active bar', () => {
