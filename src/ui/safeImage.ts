@@ -129,7 +129,6 @@ function fallbackUri(opts: SafeImgOptions): string {
  */
 export function safeImg(src: string, opts: SafeImgOptions = {}): string {
   const clean = cleanImageUrl(src);
-  const initial = preferredImageSrc(clean);
   const fallback = fallbackUri(opts);
   const width = opts.width ?? 64;
   const height = opts.height ?? 64;
@@ -137,8 +136,18 @@ export function safeImg(src: string, opts: SafeImgOptions = {}): string {
   const id = opts.id ? ` id="${escapeHtml(opts.id)}"` : '';
   const style = opts.style ? ` style="${escapeHtml(opts.style)}"` : '';
   const priority = opts.fetchPriority ? ` fetchpriority="${opts.fetchPriority}"` : '';
-  const retry = initial !== clean ? '1' : '';
-  return `<img class="${escapeHtml(cls)}"${id} src="${escapeHtml(initial)}" data-src="${escapeHtml(clean)}" data-fallback="${escapeHtml(fallback)}" data-retry="${retry}" width="${width}" height="${height}" alt="${escapeHtml(opts.alt ?? '')}"${style}${priority} draggable="false" />`;
+  // Start the decode on a retained Image before any DOM node can abort it.
+  if (clean && !clean.startsWith('data:')) void preloadOne(clean);
+  const knownFail = !!clean && !clean.startsWith('data:') && failedUrls.has(clean);
+  const initial = knownFail
+    ? fallback
+    : !clean || clean.startsWith('data:') || ready.has(clean)
+      ? preferredImageSrc(clean)
+      : '';
+  const srcAttr = initial ? ` src="${escapeHtml(initial)}"` : '';
+  const retry = initial && initial !== clean && !knownFail ? ' data-retry="1"' : '';
+  const gaveUp = knownFail ? ' data-gave-up="1"' : '';
+  return `<img class="${escapeHtml(cls)}"${id}${srcAttr} data-src="${escapeHtml(clean)}" data-fallback="${escapeHtml(fallback)}"${retry}${gaveUp} width="${width}" height="${height}" alt="${escapeHtml(opts.alt ?? '')}"${style}${priority} draggable="false" onload="this.dataset.ok='1'" />`;
 }
 
 /** Circular class portrait: head-framed sprite, reserved aspect, class silhouette behind it. */
@@ -161,24 +170,35 @@ export function portraitFallbackStyle(heroClass: HeroClass): string {
   return `--portrait-fallback:url('${portraitFallbackUri(heroClass)}')`;
 }
 
-export function handleSafeImgError(img: HTMLImageElement): void {
-  const clean = img.dataset.src || cleanImageUrl(img.currentSrc || img.src);
+function applyImgFallback(img: HTMLImageElement): void {
   const fallback = img.dataset.fallback || crestFallbackUri();
-  if (img.dataset.gaveUp === '1') return;
-  if (img.dataset.retry !== '1' && clean && !clean.startsWith('data:')) {
-    img.dataset.retry = '1';
-    needsRetry.add(clean);
-    delete img.dataset.ok;
-    img.src = retryImageUrl(clean);
-    return;
-  }
-  if (clean) failedUrls.add(clean);
   img.dataset.gaveUp = '1';
   img.onerror = null;
   if ((img.currentSrc || img.src) !== fallback) {
     delete img.dataset.ok;
     img.src = fallback;
   }
+}
+
+export function handleSafeImgError(img: HTMLImageElement): void {
+  // A re-render removes the node mid-fetch. That abort is not a missing file,
+  // and recording it poisons the URL for every later portrait and item icon.
+  if (img.isConnected === false) return;
+  if (img.dataset.gaveUp === '1') return;
+  const clean = img.dataset.src || cleanImageUrl(img.currentSrc || img.src);
+  if (img.dataset.retry !== '1' && clean && !clean.startsWith('data:')) {
+    img.dataset.retry = '1';
+    needsRetry.add(clean);
+    ready.delete(clean);
+    delete img.dataset.ok;
+    img.src = retryImageUrl(clean);
+    return;
+  }
+  if (clean && !clean.startsWith('data:')) {
+    failedUrls.add(clean);
+    ready.delete(clean);
+  }
+  applyImgFallback(img);
 }
 
 /** Capture load/error for every `.safe-img`, including ones parsed before a listener on the node. */
@@ -197,22 +217,54 @@ export function installSafeImageHandler(): void {
     'load',
     (ev) => {
       const t = ev.target;
-      if (t instanceof HTMLImageElement && t.classList.contains('safe-img')) t.dataset.ok = '1';
+      if (!(t instanceof HTMLImageElement) || !t.classList.contains('safe-img')) return;
+      const clean = t.dataset.src || '';
+      const shown = t.currentSrc || t.src;
+      if (clean && !clean.startsWith('data:') && !shown.startsWith('data:') && t.naturalWidth > 0) {
+        ready.add(clean);
+        failedUrls.delete(clean);
+      }
+      t.dataset.ok = '1';
     },
     true,
   );
+  const mo = new MutationObserver((records) => {
+    for (const rec of records) {
+      rec.addedNodes.forEach((node) => {
+        if (node instanceof HTMLImageElement) hydrateSafeImg(node);
+        else if (node instanceof Element) node.querySelectorAll('img.safe-img').forEach((img) => hydrateSafeImg(img as HTMLImageElement));
+      });
+    }
+  });
+  mo.observe(document.documentElement, { childList: true, subtree: true });
+  document.querySelectorAll('img.safe-img').forEach((img) => hydrateSafeImg(img as HTMLImageElement));
 }
 
 /** Point an existing safe image at a new URL without restarting a load that already settled. */
 export function assignSafeSrc(img: HTMLImageElement, src: string, fallback: string): void {
   const clean = cleanImageUrl(src);
-  if (img.dataset.src === clean) return;
+  if (
+    img.dataset.src === clean &&
+    (img.dataset.ok === '1' || img.dataset.hydrating === '1' || img.dataset.gaveUp === '1')
+  ) {
+    return;
+  }
   img.dataset.src = clean;
   img.dataset.fallback = fallback;
   delete img.dataset.retry;
   delete img.dataset.ok;
   delete img.dataset.gaveUp;
-  img.src = preferredImageSrc(clean);
+  delete img.dataset.hydrating;
+  if (!clean || clean.startsWith('data:') || ready.has(clean)) {
+    img.src = preferredImageSrc(clean);
+    return;
+  }
+  if (failedUrls.has(clean)) {
+    applyImgFallback(img);
+    return;
+  }
+  img.removeAttribute('src');
+  hydrateSafeImg(img);
 }
 
 const ready = new Set<string>();
@@ -231,8 +283,10 @@ function preloadOne(url: string): Promise<void> {
     const img = new Image();
     let retried = false;
     const finish = (ok: boolean) => {
-      if (ok) ready.add(clean);
-      else failedUrls.add(clean);
+      if (ok) {
+        ready.add(clean);
+        failedUrls.delete(clean);
+      } else failedUrls.add(clean);
       inflight.delete(clean);
       resolve();
     };
@@ -257,6 +311,33 @@ function preloadOne(url: string): Promise<void> {
  * DOM node removed mid-fetch cannot abort the only request for that URL.
  * Resolves even when a URL fails — the safe `<img>` still has a fallback.
  */
+/** Drop session load state. Tests only. */
+export function clearImageLoadState(): void {
+  needsRetry.clear();
+  failedUrls.clear();
+  ready.clear();
+  inflight.clear();
+}
+
+function hydrateSafeImg(img: HTMLImageElement): void {
+  if (!img.classList.contains('safe-img')) return;
+  if (img.dataset.ok === '1' || img.dataset.gaveUp === '1' || img.dataset.hydrating === '1') return;
+  if (img.getAttribute('src')) return;
+  const clean = img.dataset.src || '';
+  if (!clean || clean.startsWith('data:')) return;
+  img.dataset.hydrating = '1';
+  void preloadOne(clean).then(() => {
+    delete img.dataset.hydrating;
+    if (img.isConnected === false || img.dataset.src !== clean) return;
+    if (img.getAttribute('src')) return;
+    if (failedUrls.has(clean)) {
+      applyImgFallback(img);
+      return;
+    }
+    img.src = preferredImageSrc(clean);
+  });
+}
+
 export function preloadImages(urls: Iterable<string>): Promise<void> {
   return Promise.all([...urls].map((url) => preloadOne(url))).then(() => undefined);
 }
