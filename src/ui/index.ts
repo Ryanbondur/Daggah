@@ -500,6 +500,7 @@ export function mountUI(
       fightLabel = game.canSkipPvpPlayback ? 'Skip to end' : 'Skip locked';
       fightIcon = ICON.skip;
     } else if (inBattle) {
+      // Stage and dungeon share this control: leave the run and return to camp.
       fightLabel = 'Retreat';
       fightIcon = ICON.retreat;
     }

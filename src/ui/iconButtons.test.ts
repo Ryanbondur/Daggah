@@ -82,6 +82,9 @@ describe('icon glyphs', () => {
     expect(ICON.anvil).toContain('path');
     expect(ICON.swords).toContain('rotate');
     expect(ICON.quest).not.toContain('#c4281c');
+    expect(ICON.retreat).toContain('M16 5.6');
+    expect(ICON.retreat).toContain('<rect');
+    expect(ICON.retreat).not.toContain('M22.5');
   });
 });
 
