@@ -95,11 +95,14 @@ button {
   --band-pane: 40%;
   --band-nav: 11%;
   /*
-    Mid-chrome (DG-89): chat + fight/retreat float into the stage/HUD seam.
-    --mid-chrome-clearance pushes #pane.wide below those 44px controls;
-    --z-mid-chrome keeps them (and the crystal wallet) tappable above the parchment.
+    Mid-chrome (DG-89): chat + fight float into the stage/HUD seam.
+    --mid-chrome-clearance is the reserved band under the stage (44px disc,
+    lifted by at most 28px, plus the outer ring). On short HUD bands the orb
+    rims still crest above that line; wide panes hide that covered chrome so
+    it cannot poke out. --z-mid-chrome keeps chat/fight and the crystal wallet
+    tappable.
+    #app already pads env(safe-area-inset-*), so this band sits inside it.
   */
-  /* Covers .hud-btn dip into the HUD band (worst on SE: ~23px) plus a small gap */
   --mid-chrome-clearance: max(36px, 8cqw);
   --z-mid-chrome: 12;
   grid-template-rows: var(--band-stage) var(--band-hud) var(--band-pane) var(--band-nav);
@@ -816,6 +819,20 @@ button {
   top: calc(var(--band-stage) + var(--mid-chrome-clearance));
   bottom: var(--band-nav);
   z-index: 7;
+}
+/*
+  Skill / Adventure / Clan cover the HUD from --mid-chrome-clearance down.
+  On short bands (360×640 and similar) the orb stone rims, speed disc, XP bar,
+  and level badge still rise above that line. #hud's container-type traps them
+  under the parchment, so only a grey half-circle shows between the chat/fight
+  buttons and the torn edge. Hide that covered chrome. Chat and fight stay in
+  the reserved band. Safe-area insets live on #app.
+*/
+#frame:has(#pane.wide) .orb,
+#frame:has(#pane.wide) .xpbar,
+#frame:has(#pane.wide) .lvl-badge,
+#frame:has(#pane.wide) .speed-btn {
+  visibility: hidden;
 }
 /* Wide panes used to cover the HUD log; keep it hidden in the clearance strip. */
 #frame:has(#pane.wide) .chat-log {
@@ -5216,6 +5233,13 @@ img.safe-img:not([data-ok]) {
   }
   #frame.landscape-phone #hud::before {
     display: none;
+  }
+  /* Cinema HUD sits on the stage, beside the parchment — orbs stay visible. */
+  #frame.landscape-phone:has(#pane.wide) .orb,
+  #frame.landscape-phone:has(#pane.wide) .xpbar,
+  #frame.landscape-phone:has(#pane.wide) .lvl-badge,
+  #frame.landscape-phone:has(#pane.wide) .speed-btn {
+    visibility: visible;
   }
 
   /* ---- Menu plane ---- */
