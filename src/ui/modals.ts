@@ -1968,19 +1968,24 @@ export function showClanHall(ctx: UIContext): void {
     const hallBanner = asset(g.clanBannerPath({ code: clan.code, rank: hallRank, isPlayer: true }));
     body = `<div class="clan-banner${hallForged ? ' clanforged' : ''}">${safeImg(hallBanner, { fallback: 'crest', width: 168, height: 220 })}<div><b>${escapeHtml(clan.name)}</b><span>Code ${escapeHtml(clan.code)} · Humans ${humans} · ${clan.members.length}/${CLAN_MAX_SIZE} · ${escapeHtml(role)}${hallForged ? ' · Crest' : ''}</span><div class="class-pips">${classCheck}</div></div></div>
       <div class="clan-bracket-card"><span class="clan-bracket-pill ${bracket.bracket}">${escapeHtml(bracket.label)}</span><div><b>Team CP ${fmt(bracket.teamCp)}</b><span>${escapeHtml(bracketRangeLabel(bracket.bracket))} · Challenge-up ${bracket.challengeUpLeft}/1 today${mmrNote}</span><span class="clan-token-line">+${win} win / +${loss} loss · ${TOKEN_DAY_CAP}/day · ${g.save.clanScoreWinsToday}/${SEASON_WIN_DAY_CAP} score</span></div></div>
+      <p class="clan-kicker">Roster</p>
       <div class="body-scroll">${rows}</div>
       ${pendingBlock}
       ${missing.length ? `<p class="warn">Missing ${missing.join(', ')}</p>` : '<p>Roster ready</p>'}
+      <button type="button" class="btn stone clan-fill-ai" data-action="clan-recruit">Fill with AI</button>
       ${floorBlock}
+      <p class="clan-kicker">Clan</p>
       <div class="btns" style="flex-wrap:wrap">
         ${inviteBtn}
         <button class="btn stone" data-action="clan-copy-code">Copy code</button>
+        <button class="btn tan" data-action="clan-leave">Leave</button>
+      </div>
+      <p class="clan-kicker">Queue</p>
+      <div class="btns" style="flex-wrap:wrap">
         <button class="btn red ${g.clanRosterReady() && bracket.floorMet ? '' : 'disabled'}" data-action="clan-queue">Queue 4v4</button>
         ${challengeBtn}
         <button class="btn stone" data-action="clan-practice">Queue vs AI</button>
-        <button class="btn tan" data-action="clan-leave">Leave</button>
-      </div>
-      <button class="chip clan-fill-ai" data-action="clan-recruit">Fill AI</button>`;
+      </div>`;
   }
   const el = ctx.openModal(
     `<div class="sheet clan-sheet">
