@@ -9,6 +9,7 @@ import { ENEMY_SPRITES, SKILL_IDS, asset, heroSprite, skillIcon } from '../ui/as
 import type { HeroClass } from '../data/types';
 import { footOriginY, groundLineY, spriteTopY } from './ground';
 import { heroSpriteAspect } from '../ui/portrait';
+import { paintFallbackMedallion } from './textureFallback';
 import { campHeroVisual, enemyFaceTowardX, enemyFlipX } from './visual';
 
 /** Where the backdrop's floor edge (BG_GROUND_LINE of the art) sits; independent of the actor ground line. */
@@ -65,6 +66,17 @@ export class StageScene extends Phaser.Scene {
   }
 
   preload(): void {
+    this.load.on('loaderror', (file: { key?: string; type?: string }) => {
+      const key = file.key;
+      if (!key || (file.type && file.type !== 'image') || this.textures.exists(key)) return;
+      const canvas = document.createElement('canvas');
+      canvas.width = 96;
+      canvas.height = 96;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      paintFallbackMedallion(ctx, 96);
+      this.textures.addCanvas(key, canvas);
+    });
     this.load.image('bg-cavern', asset('bg/bg-deep-cavern.jpg'));
     this.load.image('bg-ember', asset('bg/bg-ember-hollow.jpg'));
     this.load.image('bg-bone', asset('bg/bg-bone-gallery.jpg'));

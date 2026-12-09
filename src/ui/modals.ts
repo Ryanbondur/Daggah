@@ -80,6 +80,15 @@ import type { UIContext } from './context';
 import { fmt } from './context';
 import { CHECK_SVG, cardHtml, slotHtml } from './items';
 import { asset, heroSprite, itemIcon, navIcon } from './assets';
+import { HERO_SPRITE_SIZE } from './portrait';
+import {
+  battleResultImageUrls,
+  cssImageUrl,
+  portraitFallbackStyle,
+  portraitImg,
+  preloadImages,
+  safeImg,
+} from './safeImage';
 import { CLASS_ARMOR_TYPE } from '../data/armor';
 import { CLASS_WEAPON_TYPE } from '../data/weapons';
 import { escapeHtml } from './escape';
@@ -94,7 +103,6 @@ import { hallOfFameHtml, seasonTitleLabel } from './seasonCeremonyModal';
 import { TUTORIAL_STEPS } from '../data/tutorial';
 import { WHATS_NEW } from '../data/whatsNew';
 import { playstyleCommitted } from '../data/skills';
-import { portraitImgStyle } from './portrait';
 import {
   SET_BONUS_TARGET,
   buildSetProgressSnapshot,
@@ -347,10 +355,11 @@ export function maybeShowLoginGate(ctx: UIContext): boolean {
 }
 
 export function showClassPick(ctx: UIContext): void {
+  void preloadImages(HERO_CLASSES.map((c) => heroSprite(c)));
   const cards = HERO_CLASSES.map((c: HeroClass) => {
     const styles = CLASS_PLAYSTYLES[c].join(' / ');
     return `<button class="class-card" data-action="pick-class" data-id="${c}">
-      <img src="${heroSprite(c)}" alt="" draggable="false" />
+      ${safeImg(heroSprite(c), { heroClass: c, width: HERO_SPRITE_SIZE[c].w, height: HERO_SPRITE_SIZE[c].h, fetchPriority: 'high' })}
       <b>${c}</b>
       <span>${CLASS_BLURB[c]}</span>
       <small>${styles}</small>
@@ -1341,9 +1350,9 @@ export function showDungeonKeyBuy(
       <div class="body">
         <p class="key-buy-lead"><b>This spends Crystals.</b> ${escapeHtml(actionLabel)} is not free — you are buying Keys for <b>${escapeHtml(d.name)}</b>.</p>
         <div class="row"><span>${escapeHtml(actionLabel)} cost</span><b>${escapeHtml(formatDungeonKeyCost(keysNeeded))} <small>(${fmt(runCrystalCost)} Crystals / run)</small></b></div>
-        <div class="row"><span>Your Keys</span><b><img class="inline-ico" src="${navIcon('key')}" alt="" /> ${s.keys}/${KEY_CAP}</b></div>
+        <div class="row"><span>Your Keys</span><b>${safeImg(navIcon('key'), { className: 'inline-ico', width: 160, height: 118 })} ${s.keys}/${KEY_CAP}</b></div>
         <div class="row"><span>Bought today</span><b>${boughtToday}/${CRYSTAL_KEY_DAY_CAP}</b></div>
-        <div class="row"><span>Your Crystals</span><b><img class="inline-ico" src="${navIcon('crystal')}" alt="" /> ${fmt(s.crystals)}</b></div>
+        <div class="row"><span>Your Crystals</span><b>${safeImg(navIcon('crystal'), { className: 'inline-ico', width: 160, height: 118 })} ${fmt(s.crystals)}</b></div>
         <h3>How many Keys?</h3>
         <div class="key-buy-stepper">
           <button type="button" class="btn stone key-buy-step" data-action="qty-dec" ${q <= 1 ? 'disabled' : ''} aria-label="Fewer keys">−</button>
@@ -1351,7 +1360,7 @@ export function showDungeonKeyBuy(
           <button type="button" class="btn stone key-buy-step" data-action="qty-inc" ${q >= qtyMax ? 'disabled' : ''} aria-label="More keys">+</button>
         </div>
         <div class="key-buy-presets">${presetChips}</div>
-        <div class="row on"><span>Total Crystal cost</span><b><img class="inline-ico" src="${navIcon('crystal')}" alt="" /> ${fmt(cost)}</b></div>
+        <div class="row on"><span>Total Crystal cost</span><b>${safeImg(navIcon('crystal'), { className: 'inline-ico', width: 160, height: 118 })} ${fmt(cost)}</b></div>
         <div class="row"><span>After purchase</span><b>${afterPreview}/${KEY_CAP} Keys · ${runsAfter} ${actionLabel}${runsAfter === 1 ? '' : 's'}</b></div>
         <p class="tagline">${DUNGEON_CRYSTAL_COST_PER_KEY} Crystals per Key. Bulk buys fill the pouch; ${escapeHtml(actionLabel)} still spends Keys after Confirm.</p>
         ${warn}
@@ -1650,7 +1659,8 @@ export function showClanQueueWait(
       ? queueRosterBlockHtml('Your clan', ally.clanName, ally.teamCp, ally.roster)
       : '<p class="tagline">Lineup locked.</p>';
 
-    el.innerHTML = `<div class="sheet clan-sheet queue-wait-sheet queue-found-sheet">
+    const paintFound = () => {
+      el.innerHTML = `<div class="sheet clan-sheet queue-wait-sheet queue-found-sheet">
       <h2>${title}</h2>
       <div class="body">
         <p class="ai-banner">${banner}</p>
@@ -1661,28 +1671,41 @@ export function showClanQueueWait(
       </div>
     </div>`;
 
-    let startedFight = false;
-    let auto = 0;
-    const go = () => {
-      if (startedFight) return;
-      startedFight = true;
-      startFoundFight = null;
-      window.clearTimeout(auto);
-      ctx.closeModal();
-      if (kind === 'live' && match) startLiveFight(waitS, match);
-      else startAiFight(waitS, reason, seededAi, livingMeta);
+      let startedFight = false;
+      let auto = 0;
+      const go = () => {
+        if (startedFight) return;
+        startedFight = true;
+        startFoundFight = null;
+        window.clearTimeout(auto);
+        ctx.closeModal();
+        if (kind === 'live' && match) startLiveFight(waitS, match);
+        else startAiFight(waitS, reason, seededAi, livingMeta);
+      };
+      // Auto-continue so a missed tap still starts the match.
+      auto = window.setTimeout(go, 2800);
+      startFoundFight = go;
+      el.querySelector('[data-action="queue-fight"]')?.addEventListener(
+        'pointerdown',
+        (ev) => {
+          ev.preventDefault();
+          go();
+        },
+        { once: true },
+      );
     };
-    // Auto-continue so a missed tap still starts the match.
-    auto = window.setTimeout(go, 2800);
-    startFoundFight = go;
-    el.querySelector('[data-action="queue-fight"]')?.addEventListener(
-      'pointerdown',
-      (ev) => {
-        ev.preventDefault();
-        go();
-      },
-      { once: true },
-    );
+    void Promise.race([
+      preloadImages(
+        battleResultImageUrls(
+          [...(ally?.roster ?? []), ...(enemy?.roster ?? [])].map((m) => m.heroClass),
+          asset('bg/bg-clan-arena.jpg'),
+        ),
+      ),
+      new Promise<void>((resolve) => setTimeout(resolve, 4000)),
+    ]).then(() => {
+      if (!el.isConnected) return;
+      paintFound();
+    });
   };
 
   const finishAi = (waitS: number, reason: string) => {
@@ -1943,7 +1966,7 @@ export function showClanHall(ctx: UIContext): void {
       isPlayer: true,
     });
     const hallBanner = asset(g.clanBannerPath({ code: clan.code, rank: hallRank, isPlayer: true }));
-    body = `<div class="clan-banner${hallForged ? ' clanforged' : ''}"><img src="${hallBanner}" alt="" /><div><b>${escapeHtml(clan.name)}</b><span>Code ${escapeHtml(clan.code)} · Humans ${humans} · ${clan.members.length}/${CLAN_MAX_SIZE} · ${escapeHtml(role)}${hallForged ? ' · Crest' : ''}</span><div class="class-pips">${classCheck}</div></div></div>
+    body = `<div class="clan-banner${hallForged ? ' clanforged' : ''}">${safeImg(hallBanner, { fallback: 'crest', width: 168, height: 220 })}<div><b>${escapeHtml(clan.name)}</b><span>Code ${escapeHtml(clan.code)} · Humans ${humans} · ${clan.members.length}/${CLAN_MAX_SIZE} · ${escapeHtml(role)}${hallForged ? ' · Crest' : ''}</span><div class="class-pips">${classCheck}</div></div></div>
       <div class="clan-bracket-card"><span class="clan-bracket-pill ${bracket.bracket}">${escapeHtml(bracket.label)}</span><div><b>Team CP ${fmt(bracket.teamCp)}</b><span>${escapeHtml(bracketRangeLabel(bracket.bracket))} · Challenge-up ${bracket.challengeUpLeft}/1 today${mmrNote}</span><span class="clan-token-line">+${win} win / +${loss} loss · ${TOKEN_DAY_CAP}/day · ${g.save.clanScoreWinsToday}/${SEASON_WIN_DAY_CAP} score</span></div></div>
       <div class="body-scroll">${rows}</div>
       ${pendingBlock}
@@ -2106,11 +2129,11 @@ function formatQuestRewardBits(reward: {
   const bits: string[] = [];
   if (reward.crystals)
     bits.push(
-      `<span class="qh-reward"><img src="${navIcon('crystal')}" alt="" /><b>${fmt(reward.crystals)}</b></span>`,
+      `<span class="qh-reward">${safeImg(navIcon('crystal'), { width: 64, height: 64 })}<b>${fmt(reward.crystals)}</b></span>`,
     );
   if (reward.keys)
     bits.push(
-      `<span class="qh-reward"><img src="${navIcon('key')}" alt="" /><b>${fmt(reward.keys)}</b></span>`,
+      `<span class="qh-reward">${safeImg(navIcon('key'), { width: 64, height: 64 })}<b>${fmt(reward.keys)}</b></span>`,
     );
   if (reward.dust) bits.push(`<span class="qh-reward dust"><i class="dust"></i><b>${fmt(reward.dust)}</b></span>`);
   if (reward.seasonMarks)
@@ -2156,7 +2179,7 @@ export function showQuestHub(ctx: UIContext, tab: 'daily' | 'season' = 'daily'):
         </button>
         <button type="button" class="btn stone qh-reroll" data-action="reroll-daily" data-index="${slot.index}" ${canReroll ? '' : 'disabled'}
           title="Reroll this daily for ${rerollCost} crystals (${DAILY_REROLL_LIMIT}/day, shared)">
-          Reroll · ${rerollCost}<img class="inline-ico" src="${navIcon('crystal')}" alt="" />
+          Reroll · ${rerollCost}${safeImg(navIcon('crystal'), { className: 'inline-ico', width: 64, height: 64 })}
           <small>${rerollsLeft}/${DAILY_REROLL_LIMIT}</small>
         </button>
       </div>
@@ -2214,7 +2237,7 @@ export function showQuestHub(ctx: UIContext, tab: 'daily' | 'season' = 'daily'):
       <p class="qh-text">${escapeHtml(weekly.text)}</p>
       <div class="qh-rewards">
         <span class="qh-reward dust"><i class="dust"></i><b>${fmt(weekly.dust)}</b></span>
-        <span class="qh-reward"><img src="${asset('ui/clan-token.webp')}" alt="" /><b>${fmt(weekly.tokens)}</b></span>
+        <span class="qh-reward">${safeImg(asset('ui/clan-token.webp'))}<b>${fmt(weekly.tokens)}</b></span>
       </div>
       <div class="qh-actions">
         <button type="button" class="btn ${weekly.ready ? 'gold' : 'stone'}" data-action="claim-weekly" ${weekly.ready ? '' : 'disabled'}>
@@ -2344,7 +2367,7 @@ export function showSeasonBoard(ctx: UIContext): void {
     `<div class="sheet">
       <h2>Season ${g.seasonNumber}</h2>
       <div class="body">
-        <div class="season-hero"><img src="${asset('ui/season-board.webp')}" alt="" />
+        <div class="season-hero">${safeImg(asset('ui/season-board.webp'), { fallback: 'crest', width: 220, height: 220 })}
           <div><b>Day ${day} / 30</b><span>${remainD}d ${remainH}h remaining</span>
           <div class="season-timer"><i style="width:${Math.min(100, (day / 30) * 100)}%"></i></div></div>
         </div>
@@ -2457,7 +2480,7 @@ export function showClanInspect(
       <h2>Clan Inspect</h2>
       <div class="body">
         <div class="clan-banner${view.hasClanforged ? ' clanforged' : ''}">
-          <img src="${asset(view.bannerPath)}" alt="" />
+          ${safeImg(asset(view.bannerPath), { fallback: 'crest', width: 168, height: 220 })}
           <div>
             <b>${escapeHtml(view.name)}</b>
             <span>${escapeHtml(kind)}${view.code ? ` · ${escapeHtml(view.code)}` : ''} · #${view.rank}</span>
@@ -2528,9 +2551,9 @@ export function showClanArmorer(ctx: UIContext): void {
     // Avoid class "dim" (modal overlay). Use is-dim for unaffordable rows.
     return `<div class="vendor-row${afford ? '' : ' is-dim'}${locked ? ' locked' : ''}" role="button" tabindex="${locked || bought ? '-1' : '0'}"
       data-action="buy" data-i="${i}" ${locked || bought ? 'aria-disabled="true"' : ''}>
-      <img src="${itemIcon({ slot: o.slot, icon: 'k', weaponType: CLASS_WEAPON_TYPE[g.save.heroClass], armorType: CLASS_ARMOR_TYPE[g.save.heroClass] })}" alt="" />
+      ${safeImg(itemIcon({ slot: o.slot, icon: 'k', weaponType: CLASS_WEAPON_TYPE[g.save.heroClass], armorType: CLASS_ARMOR_TYPE[g.save.heroClass] }))}
       <span><b>${escapeHtml(o.label)}</b>${note ? `<small>${escapeHtml(note)}</small>` : ''}</span>
-      <b class="price"><img src="${asset('ui/clan-token.webp')}" alt="" />${o.cost}</b>
+      <b class="price">${safeImg(asset('ui/clan-token.webp'))}${o.cost}</b>
     </div>`;
   }).join('');
   const el = ctx.openModal(
@@ -2614,7 +2637,7 @@ export function showBlacksmith(
               const owned = SET_SLOTS.length - missingSlotsForSet(id, g.save.gear, g.save.bag).length;
               const on = id === activeSet ? ' on' : '';
               return `<button type="button" class="craft-set-tab${on}" role="tab" aria-selected="${id === activeSet}" data-action="craft-set" data-id="${id}">
-              <img src="${itemIcon({ slot: 'chest', icon: def.icon, armorType: at })}" alt="" />
+              ${safeImg(itemIcon({ slot: 'chest', icon: def.icon, armorType: at }))}
               <b>${escapeHtml(def.name)}</b>
               <small>${owned}/${SET_SLOTS.length}</small>
             </button>`;
@@ -2658,7 +2681,7 @@ export function showBlacksmith(
             const disabled = !can;
             return `<div class="vendor-row craft-row${can ? '' : ' is-dim'}" role="button" tabindex="${disabled ? '-1' : '0'}"
               data-action="craft-piece" data-set="${o.setId}" data-slot="${o.slot}" ${disabled ? 'aria-disabled="true"' : ''}>
-              <img src="${itemIcon({ slot: o.slot, icon: def.icon, weaponType: wt, armorType: at })}" alt="" />
+              ${safeImg(itemIcon({ slot: o.slot, icon: def.icon, weaponType: wt, armorType: at }))}
               <span><b>${escapeHtml(SLOT_LABEL[o.slot])}</b><small>${ownedLabel}</small></span>
               <b class="price"><i class="dust"></i>${fmt(o.dustCost)}</b>
             </div>`;
@@ -2684,7 +2707,7 @@ export function showBlacksmith(
               const rarity = RARITIES[o.rarity];
               return `<div class="vendor-row craft-row craft-cape-row${can ? '' : ' is-dim'}" role="button" tabindex="${can ? '0' : '-1'}"
                 data-action="craft-cape" data-cape="${o.capeId}" ${can ? '' : 'aria-disabled="true"'}>
-                <img src="${itemIcon({ slot: 'cape', capeId: o.capeId, icon: CAPES[o.capeId].icon })}" alt="" />
+                ${safeImg(itemIcon({ slot: 'cape', capeId: o.capeId, icon: CAPES[o.capeId].icon }))}
                 <span><b style="color:${rarity.color}">${escapeHtml(o.name)}</b><small>${ownedLabel}${lock}</small><em class="craft-cape-fx">${escapeHtml(o.effectText)}</em></span>
                 <b class="price"><i class="dust"></i>${fmt(o.dustCost)}</b>
               </div>`;
@@ -2937,14 +2960,26 @@ export function showPvpResult(ctx: UIContext, result: PvpResult, tokens: number)
   const allyMvp = result.mvp ?? result.dpsBoard.find((e) => e.team === 'ally' && e.damage > 0) ?? null;
   const enemyMvp =
     result.enemyMvp ?? result.dpsBoard.find((e) => e.team === 'enemy' && e.damage > 0) ?? null;
+  const portraitUrls = battleResultImageUrls(
+    [allyMvp?.heroClass, enemyMvp?.heroClass, ...result.dpsBoard.map((e) => e.heroClass)].filter(
+      (c): c is HeroClass => !!c,
+    ),
+    asset('bg/bg-clan-arena.jpg'),
+  );
+  // Open the sheet only after portraits have settled (or a short cap), so the
+  // first paint uses a decoded image or the retry URL — never a cancelled fetch.
+  void Promise.race([
+    preloadImages(portraitUrls),
+    new Promise<void>((resolve) => setTimeout(resolve, 4000)),
+  ]).then(() => {
   const arenaMvpCard = (entry: PvpDpsEntry | null, side: 'ally' | 'enemy') => {
     if (!entry) {
       return `<div class="pvp-arena-mvp ${side} empty" aria-hidden="true"></div>`;
     }
     const who = entry.isPlayer ? 'you' : entry.isAi ? 'AI' : entry.heroClass;
     return `<div class="pvp-arena-mvp ${side}" role="status">
-      <div class="pvp-arena-mvp-face">
-        <img src="${heroSprite(entry.heroClass)}" style="${portraitImgStyle(entry.heroClass)}" alt="" draggable="false" />
+      <div class="pvp-arena-mvp-face" style="${portraitFallbackStyle(entry.heroClass)}">
+        ${portraitImg(entry.heroClass)}
       </div>
       <div class="pvp-arena-mvp-meta">
         <span class="pvp-arena-mvp-tag">MVP</span>
@@ -2958,7 +2993,7 @@ export function showPvpResult(ctx: UIContext, result: PvpResult, tokens: number)
     `<div class="sheet pvp-sheet">
       <h2>${result.won ? 'Clan Victory' : 'Clan Defeat'}</h2>
       <div class="body">
-        <div class="pvp-arena" style="background-image:url('${asset('bg/bg-clan-arena.jpg')}')">
+        <div class="pvp-arena" style="background-image:${cssImageUrl(asset('bg/bg-clan-arena.jpg'))}">
           <div class="pvp-arena-mvps">
             ${arenaMvpCard(allyMvp, 'ally')}
             ${arenaMvpCard(enemyMvp, 'enemy')}
@@ -2981,6 +3016,7 @@ export function showPvpResult(ctx: UIContext, result: PvpResult, tokens: number)
   );
   el.addEventListener('click', (ev) => {
     if ((ev.target as HTMLElement).closest('[data-action="close"]')) ctx.closeModal();
+  });
   });
 }
 

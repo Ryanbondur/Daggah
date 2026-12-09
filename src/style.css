@@ -152,12 +152,17 @@ button {
   border-radius: 50%;
   overflow: hidden;
   border: 0.7cqw solid #2d2a35;
-  background: radial-gradient(circle at 40% 35%, #8f6a52, #3a2a2a);
+  background-color: #3a2a2a;
+  background-image: var(--portrait-fallback, none), radial-gradient(circle at 40% 35%, #8f6a52, #3a2a2a);
+  background-repeat: no-repeat;
+  background-size: cover, cover;
+  background-position: center 18%, center;
   box-shadow: 0 0 0 0.3cqw #14110f;
 }
 .plate .avatar img {
   position: absolute;
   max-width: none;
+  height: auto;
 }
 .plate .name {
   position: absolute;
@@ -527,6 +532,7 @@ button {
   bottom: -2.8cqw;
   /* Slightly tighter so sprites stay beside the orb face, not over the number */
   width: 14.2cqw;
+  height: auto;
   z-index: 3;
   pointer-events: none;
   filter: drop-shadow(0 0.6cqw 0.7cqw rgba(0, 0, 0, 0.8));
@@ -4342,12 +4348,21 @@ button.lb-row.tap:focus-visible {
   border-radius: 50%;
   overflow: hidden;
   border: 0.35cqw solid #d8b45a;
-  background: radial-gradient(circle at 40% 35%, #8f6a52, #3a2a2a);
+  background-color: #3a2a2a;
+  background-image: var(--portrait-fallback, none), radial-gradient(circle at 40% 35%, #8f6a52, #3a2a2a);
+  background-repeat: no-repeat;
+  background-size: cover, cover;
+  background-position: center 18%, center;
   box-shadow: 0 0 0 0.25cqw rgba(10, 8, 4, 0.85);
 }
 .pvp-arena-mvp-face img {
   position: absolute;
   max-width: none;
+  height: auto;
+}
+/* Hidden until decode so a failed fetch cannot paint the browser broken-image icon. */
+img.safe-img:not([data-ok]) {
+  visibility: hidden;
 }
 .pvp-arena-mvp-meta {
   display: flex;
