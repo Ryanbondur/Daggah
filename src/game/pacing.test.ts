@@ -99,7 +99,13 @@ describe('season win day cap', () => {
     const row = board.find((e) => e.isPlayer);
     expect(row?.wins).toBe(wins);
     expect(row?.score).toBe(
-      clanSeasonScore(SEASON_WIN_DAY_CAP, game.clan!.losses ?? 0, row?.tokens ?? 0, game.clan!.members.length),
+      clanSeasonScore(
+        SEASON_WIN_DAY_CAP,
+        game.clan!.losses ?? 0,
+        row?.tokens ?? 0,
+        game.clan!.members.length,
+        row?.humans ?? 0,
+      ),
     );
   });
 

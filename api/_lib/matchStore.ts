@@ -85,9 +85,10 @@ function waitSeconds(createdAt: string | Date, nowMs: number): number {
 
 function seedFromBytes(): number {
   const bytes = randomBytes(4);
-  return (
-    ((bytes[0]! << 24) | (bytes[1]! << 16) | (bytes[2]! << 8) | bytes[3]!) >>> 0
-  );
+  // Postgres integer is signed 32-bit. A full uint32 overflows the column.
+  const raw =
+    ((bytes[0]! << 24) | (bytes[1]! << 16) | (bytes[2]! << 8) | bytes[3]!) & 0x7fffffff;
+  return raw || 1;
 }
 
 function rowToSnap(row: QueueRow, nowMs: number): MatchTicketSnap {
@@ -292,12 +293,13 @@ export type MatchReportRow = {
   clan_name: string | null;
   tokens: number;
   members: number;
+  humans: number;
   created_at: string | Date;
 };
 
 export async function listMatchReports(matchId: string): Promise<MatchReportRow[]> {
   return sql<MatchReportRow>(
-    `select match_id, user_id, won, season_id, clan_code, clan_name, tokens, members, created_at
+    `select match_id, user_id, won, season_id, clan_code, clan_name, tokens, members, humans, created_at
      from match_reports where match_id = $1 order by created_at asc`,
     [matchId],
   );
@@ -312,6 +314,7 @@ export async function recordMatchReport(input: {
   clanName: string | null;
   tokens: number;
   members: number;
+  humans?: number;
 }): Promise<{ firstReport: boolean; reportCount: number }> {
   const existing = await sql<{ user_id: string }>(
     `select user_id from match_reports where match_id = $1 and user_id = $2`,
@@ -326,8 +329,8 @@ export async function recordMatchReport(input: {
   }
   await sql(
     `insert into match_reports
-       (match_id, user_id, won, season_id, clan_code, clan_name, tokens, members, created_at)
-     values ($1,$2,$3,$4,$5,$6,$7,$8, now())
+       (match_id, user_id, won, season_id, clan_code, clan_name, tokens, members, humans, created_at)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9, now())
      on conflict (match_id, user_id) do nothing`,
     [
       input.matchId,
@@ -338,6 +341,7 @@ export async function recordMatchReport(input: {
       input.clanName,
       input.tokens,
       input.members,
+      Math.max(0, Math.min(25, Math.floor(Number(input.humans) || 0))),
     ],
   );
   const count = await sql<{ n: number }>(

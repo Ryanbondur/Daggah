@@ -128,6 +128,9 @@ var INLINE_SCHEMA_STATEMENTS = [
   `alter table clan_results add column if not exists tokens integer not null default 0`,
   `alter table clan_results add column if not exists members integer not null default 0`,
   `alter table clan_results add column if not exists clan_name text`,
+  // Human seats on the season board (roster size stays in members).
+  `alter table season_stats add column if not exists humans integer not null default 0`,
+  `alter table clan_results add column if not exists humans integer not null default 0`,
   `create index if not exists clan_results_season_score_idx
     on clan_results (season_id, wins desc, tokens desc)`,
   `create table if not exists users (
@@ -218,9 +221,11 @@ var INLINE_SCHEMA_STATEMENTS = [
     clan_name text,
     tokens integer not null default 0,
     members integer not null default 0,
+    humans integer not null default 0,
     created_at timestamptz not null default now(),
     primary key (match_id, user_id)
   )`,
+  `alter table match_reports add column if not exists humans integer not null default 0`,
   `create index if not exists match_reports_season_idx on match_reports (season_id, created_at desc)`,
   `create table if not exists season_clock (
     id integer primary key,
@@ -248,8 +253,10 @@ function clientIp(request) {
 }
 
 // api/_lib/clanBoard.ts
-function clanSeasonScore(wins, losses, tokens, members) {
-  return Math.max(0, wins * 100 + tokens + members * 8 - losses * 12);
+var CLAN_SCORE_PER_HUMAN = 40;
+function clanSeasonScore(wins, losses, tokens, members, humans = 0) {
+  const people = Math.max(0, Math.floor(humans));
+  return Math.max(0, wins * 100 + tokens + members * 8 + people * CLAN_SCORE_PER_HUMAN - losses * 12);
 }
 function asInt(n, fallback = 0) {
   const v = typeof n === "number" ? n : Number(n);
@@ -258,10 +265,10 @@ function asInt(n, fallback = 0) {
 async function listClanResults(seasonId, limit = 100) {
   const cap = Math.min(100, Math.max(1, Math.floor(limit)));
   return sql(
-    `select season_id, clan_code, clan_name, wins, losses, tokens, members, updated_at
+    `select season_id, clan_code, clan_name, wins, losses, tokens, members, humans, updated_at
      from clan_results
      where season_id = $1
-     order by (wins * 100 + tokens + members * 8 - losses * 12) desc,
+     order by (wins * 100 + tokens + members * 8 + humans * ${CLAN_SCORE_PER_HUMAN} - losses * 12) desc,
               clan_name asc nulls last,
               clan_code asc
      limit $2`,
@@ -274,16 +281,18 @@ function rankClanRows(rows, playerCode = null) {
     const losses = asInt(row.losses);
     const tokens = asInt(row.tokens);
     const members = asInt(row.members);
+    const humans = asInt(row.humans);
     const code = String(row.clan_code ?? "");
     return {
       rank: 0,
       name: row.clan_name && String(row.clan_name).trim() || `Clan ${code.slice(0, 4)}`,
       code,
-      score: clanSeasonScore(wins, losses, tokens, members),
+      score: clanSeasonScore(wins, losses, tokens, members, humans),
       wins,
       losses,
       tokens,
       members,
+      humans,
       isPlayer: playerCode !== null && code === playerCode
     };
   });

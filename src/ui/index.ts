@@ -819,6 +819,7 @@ export function mountUI(
           else {
             ctx.clanPane = 'hall';
             ctx.render();
+            if (game.tutorialStep?.id === 'season' && !ctx.modalOpen) showTutorialCoach(ctx);
           }
         });
         break;
@@ -830,6 +831,7 @@ export function mountUI(
           else {
             ctx.clanPane = 'hall';
             ctx.render();
+            if (game.tutorialStep?.id === 'season' && !ctx.modalOpen) showTutorialCoach(ctx);
           }
         });
         break;
@@ -838,6 +840,14 @@ export function mountUI(
         const code = (pane.querySelector('#clan-code') as HTMLInputElement | null)?.value ?? '';
         const err = game.requestClanJoin(code);
         if (err) game.toast(err, 'bad');
+        break;
+      }
+      case 'clan-copy-code': {
+        const code = game.clan?.code ?? '';
+        if (!code) break;
+        void copyTextToClipboard(code).then((ok) => {
+          game.toast(ok ? `Code copied: ${code}` : `Code: ${code}`, ok ? 'good' : 'info');
+        });
         break;
       }
       case 'clan-invite': {
@@ -892,7 +902,7 @@ export function mountUI(
       }
       case 'clan-queue': {
         if (!game.clanRosterReady()) {
-          game.toast('Need one of each class — Fill AI roster', 'bad');
+          game.toast('Need one of each class', 'bad');
           break;
         }
         showClanQueueWait(ctx);
@@ -900,7 +910,7 @@ export function mountUI(
       }
       case 'clan-queue-challenge': {
         if (!game.clanRosterReady()) {
-          game.toast('Need one of each class — Fill AI roster', 'bad');
+          game.toast('Need one of each class', 'bad');
           break;
         }
         showClanQueueWait(ctx, { challengeUp: true });

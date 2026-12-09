@@ -69,6 +69,7 @@ describe('clan season leaderboard (DG-120)', () => {
   it('keeps client and server score formulas identical', () => {
     expect(clanSeasonScore(5, 2, 40, 8)).toBe(clientScore(5, 2, 40, 8));
     expect(clanSeasonScore(0, 10, 0, 4)).toBe(clientScore(0, 10, 0, 4));
+    expect(clanSeasonScore(2, 0, 0, 25, 3)).toBe(clientScore(2, 0, 0, 25, 3));
   });
 
   it('extracts season report from save payloads', () => {
@@ -81,6 +82,7 @@ describe('clan season leaderboard (DG-120)', () => {
       losses: 1,
       tokens: 85,
       members: 4,
+      humans: 1,
     });
     expect(extractSeasonReport(sampleSave({ clan: null }) as Record<string, unknown>)?.clanCode).toBeNull();
   });
@@ -109,9 +111,9 @@ describe('clan season leaderboard (DG-120)', () => {
       `select column_name from information_schema.columns
        where table_name = 'clan_results' and column_name = any($1)
        order by column_name`,
-      [['clan_name', 'members', 'tokens']],
+      [['clan_name', 'humans', 'members', 'tokens']],
     );
-    expect(cols.map((c) => c.column_name)).toEqual(['clan_name', 'members', 'tokens']);
+    expect(cols.map((c) => c.column_name)).toEqual(['clan_name', 'humans', 'members', 'tokens']);
 
     const rows = await listClanResults(1);
     expect(rows).toHaveLength(2);
@@ -120,6 +122,34 @@ describe('clan season leaderboard (DG-120)', () => {
     expect(ranked[0]!.rank).toBe(1);
     expect(ranked[1]!.isPlayer).toBe(true);
     expect(ranked[1]!.score).toBe(clanSeasonScore(4, 1, 85, 4));
+    expect(ranked[1]!.humans).toBe(0);
+  });
+
+  it('ranks a clan with more humans above the same record of fillers', async () => {
+    await upsertSeasonReport('ac:bots', {
+      seasonId: 3,
+      clanCode: 'BOTS1',
+      clanName: 'Bot Hall',
+      wins: 2,
+      losses: 0,
+      tokens: 0,
+      members: 25,
+      humans: 0,
+    });
+    await upsertSeasonReport('ac:reals', {
+      seasonId: 3,
+      clanCode: 'REAL1',
+      clanName: 'Real Hall',
+      wins: 2,
+      losses: 0,
+      tokens: 0,
+      members: 25,
+      humans: 4,
+    });
+    const ranked = rankClanRows(await listClanResults(3), null);
+    expect(ranked[0]!.name).toBe('Real Hall');
+    expect(ranked[0]!.humans).toBe(4);
+    expect(ranked[0]!.score - ranked[1]!.score).toBe(4 * 40);
   });
 
   it('GET /api/daggah-clan-board returns live standings', async () => {

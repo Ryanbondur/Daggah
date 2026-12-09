@@ -210,6 +210,9 @@ var INLINE_SCHEMA_STATEMENTS = [
   `alter table clan_results add column if not exists tokens integer not null default 0`,
   `alter table clan_results add column if not exists members integer not null default 0`,
   `alter table clan_results add column if not exists clan_name text`,
+  // Human seats on the season board (roster size stays in members).
+  `alter table season_stats add column if not exists humans integer not null default 0`,
+  `alter table clan_results add column if not exists humans integer not null default 0`,
   `create index if not exists clan_results_season_score_idx
     on clan_results (season_id, wins desc, tokens desc)`,
   `create table if not exists users (
@@ -300,9 +303,11 @@ var INLINE_SCHEMA_STATEMENTS = [
     clan_name text,
     tokens integer not null default 0,
     members integer not null default 0,
+    humans integer not null default 0,
     created_at timestamptz not null default now(),
     primary key (match_id, user_id)
   )`,
+  `alter table match_reports add column if not exists humans integer not null default 0`,
   `create index if not exists match_reports_season_idx on match_reports (season_id, created_at desc)`,
   `create table if not exists season_clock (
     id integer primary key,
@@ -336,6 +341,7 @@ async function applyVerifiedMatchOutcome(input) {
     Math.min(VERIFIED_MATCH_TOKEN_CAP, Math.floor(Number(input.tokenDelta) || 0))
   );
   const members = Math.max(0, Math.min(25, Math.floor(Number(input.members) || 0)));
+  const humans = Math.max(0, Math.min(25, Math.floor(Number(input.humans) || 0)));
   const clanCode = cleanCode(input.clanCode);
   if (!clanCode) return;
   const clanName = cleanName(input.clanName);
@@ -354,15 +360,16 @@ async function applyVerifiedMatchOutcome(input) {
          losses = $6,
          tokens = $7,
          members = $8,
+         humans = $9,
          updated_at = now()
        where season_id = $1 and owner_key = $2`,
-      [seasonId, input.ownerKey, clanCode, clanName, winInc, lossInc, tokenDelta, members]
+      [seasonId, input.ownerKey, clanCode, clanName, winInc, lossInc, tokenDelta, members, humans]
     );
   } else {
     await sql(
       `insert into season_stats
-         (season_id, owner_key, clan_code, clan_name, wins, losses, tokens, members, updated_at)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, now())
+         (season_id, owner_key, clan_code, clan_name, wins, losses, tokens, members, humans, updated_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, now())
        on conflict (season_id, owner_key) do update set
          clan_code = excluded.clan_code,
          clan_name = coalesce(nullif(excluded.clan_name, ''), season_stats.clan_name),
@@ -370,22 +377,24 @@ async function applyVerifiedMatchOutcome(input) {
          losses = season_stats.losses + excluded.losses,
          tokens = season_stats.tokens + excluded.tokens,
          members = greatest(season_stats.members, excluded.members),
+         humans = excluded.humans,
          updated_at = now()`,
-      [seasonId, input.ownerKey, clanCode, clanName, winInc, lossInc, tokenDelta, members]
+      [seasonId, input.ownerKey, clanCode, clanName, winInc, lossInc, tokenDelta, members, humans]
     );
   }
   await sql(
     `insert into clan_results
-       (season_id, clan_code, clan_name, wins, losses, tokens, members, updated_at)
-     values ($1, $2, $3, $4, $5, $6, $7, now())
+       (season_id, clan_code, clan_name, wins, losses, tokens, members, humans, updated_at)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, now())
      on conflict (season_id, clan_code) do update set
        clan_name = coalesce(nullif(excluded.clan_name, ''), clan_results.clan_name),
        wins = clan_results.wins + excluded.wins,
        losses = clan_results.losses + excluded.losses,
        tokens = clan_results.tokens + excluded.tokens,
        members = greatest(clan_results.members, excluded.members),
+       humans = excluded.humans,
        updated_at = now()`,
-    [seasonId, clanCode, clanName, winInc, lossInc, tokenDelta, members]
+    [seasonId, clanCode, clanName, winInc, lossInc, tokenDelta, members, humans]
   );
 }
 
@@ -526,7 +535,8 @@ function waitSeconds(createdAt, nowMs) {
 }
 function seedFromBytes() {
   const bytes = randomBytes(4);
-  return (bytes[0] << 24 | bytes[1] << 16 | bytes[2] << 8 | bytes[3]) >>> 0;
+  const raw = (bytes[0] << 24 | bytes[1] << 16 | bytes[2] << 8 | bytes[3]) & 2147483647;
+  return raw || 1;
 }
 function rowToSnap(row, nowMs) {
   return {
@@ -708,7 +718,7 @@ function matchForUser(row, userId) {
 }
 async function listMatchReports(matchId) {
   return sql(
-    `select match_id, user_id, won, season_id, clan_code, clan_name, tokens, members, created_at
+    `select match_id, user_id, won, season_id, clan_code, clan_name, tokens, members, humans, created_at
      from match_reports where match_id = $1 order by created_at asc`,
     [matchId]
   );
@@ -727,8 +737,8 @@ async function recordMatchReport(input) {
   }
   await sql(
     `insert into match_reports
-       (match_id, user_id, won, season_id, clan_code, clan_name, tokens, members, created_at)
-     values ($1,$2,$3,$4,$5,$6,$7,$8, now())
+       (match_id, user_id, won, season_id, clan_code, clan_name, tokens, members, humans, created_at)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9, now())
      on conflict (match_id, user_id) do nothing`,
     [
       input.matchId,
@@ -738,7 +748,8 @@ async function recordMatchReport(input) {
       input.clanCode,
       input.clanName,
       input.tokens,
-      input.members
+      input.members,
+      Math.max(0, Math.min(25, Math.floor(Number(input.humans) || 0)))
     ]
   );
   const count = await sql(
@@ -1001,6 +1012,7 @@ async function POST(request) {
       const clanCode = sanitizeClanCode(isA ? match.team_a_clan_code : match.team_b_clan_code);
       const clanName = sanitizeClanName(isA ? match.team_a_clan_name : match.team_b_clan_name);
       const members = Math.max(0, Math.min(25, Math.floor(Number(obj.members) || 0)));
+      const humans = Math.max(0, Math.min(25, Math.floor(Number(obj.humans) || 0)));
       const { firstReport, reportCount } = await recordMatchReport({
         matchId,
         userId: user.id,
@@ -1009,7 +1021,8 @@ async function POST(request) {
         clanCode: clanCode || null,
         clanName: clanName || null,
         tokens: 0,
-        members
+        members,
+        humans
       });
       let boardApplied = false;
       if (firstReport && reportCount >= 2) {
@@ -1034,7 +1047,8 @@ async function POST(request) {
                 clanName: row.clan_name,
                 won: Boolean(row.won),
                 tokenDelta,
-                members: Math.max(0, Math.min(25, Math.floor(Number(row.members) || 0)))
+                members: Math.max(0, Math.min(25, Math.floor(Number(row.members) || 0))),
+                humans: Math.max(0, Math.min(25, Math.floor(Number(row.humans) || 0)))
               }).catch((err) => {
                 console.error(
                   "verified match season apply failed",

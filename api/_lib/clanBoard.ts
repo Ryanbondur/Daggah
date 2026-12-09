@@ -1,6 +1,7 @@
 /**
  * Clan season leaderboard — read/write helpers for season_stats + clan_results.
- * Score formula matches client clanSeasonScore (wins×100 + tokens + members×8 − losses×12).
+ * Score formula matches client clanSeasonScore
+ * (wins×100 + tokens + members×8 + humans×40 − losses×12).
  */
 import { sql } from './db';
 
@@ -12,6 +13,7 @@ export interface ClanBoardRow {
   losses: number;
   tokens: number;
   members: number;
+  humans: number;
   updated_at: string | Date;
 }
 
@@ -24,6 +26,7 @@ export interface ClanBoardEntry {
   losses: number;
   tokens: number;
   members: number;
+  humans: number;
   isPlayer: boolean;
 }
 
@@ -35,11 +38,32 @@ export interface SeasonReport {
   losses: number;
   tokens: number;
   members: number;
+  /** Current human seats. Omitted reports write 0. */
+  humans?: number;
 }
 
 /** Same formula as src/game/clan.ts clanSeasonScore — keep in sync. */
-export function clanSeasonScore(wins: number, losses: number, tokens: number, members: number): number {
-  return Math.max(0, wins * 100 + tokens + members * 8 - losses * 12);
+export const CLAN_SCORE_PER_HUMAN = 40;
+
+export function clanSeasonScore(
+  wins: number,
+  losses: number,
+  tokens: number,
+  members: number,
+  humans = 0,
+): number {
+  const people = Math.max(0, Math.floor(humans));
+  return Math.max(0, wins * 100 + tokens + members * 8 + people * CLAN_SCORE_PER_HUMAN - losses * 12);
+}
+
+function countHumans(members: unknown[]): number {
+  let n = 0;
+  for (const m of members) {
+    if (!m || typeof m !== 'object') continue;
+    const row = m as { isAi?: unknown; isPlayer?: unknown };
+    if (row.isPlayer === true || row.isAi === false) n += 1;
+  }
+  return n;
 }
 
 function asInt(n: unknown, fallback = 0): number {
@@ -83,11 +107,13 @@ export function extractSeasonReport(save: Record<string, unknown>): SeasonReport
       losses: asInt(save.clanLosses),
       tokens: asInt(save.clanTokens),
       members: 0,
+      humans: 0,
     };
   }
 
   const c = clan as Record<string, unknown>;
-  const members = Array.isArray(c.members) ? c.members.length : 0;
+  const roster = Array.isArray(c.members) ? c.members : [];
+  const members = roster.length;
   return {
     seasonId,
     clanCode: cleanCode(c.code),
@@ -96,6 +122,7 @@ export function extractSeasonReport(save: Record<string, unknown>): SeasonReport
     losses: asInt(save.clanLosses),
     tokens: asInt(save.clanTokens),
     members: Math.min(64, Math.max(0, members)),
+    humans: Math.min(25, countHumans(roster)),
   };
 }
 
@@ -106,8 +133,8 @@ export function extractSeasonReport(save: Record<string, unknown>): SeasonReport
 export async function upsertSeasonReport(ownerKey: string, report: SeasonReport): Promise<void> {
   await sql(
     `insert into season_stats
-       (season_id, owner_key, clan_code, clan_name, wins, losses, tokens, members, updated_at)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, now())
+       (season_id, owner_key, clan_code, clan_name, wins, losses, tokens, members, humans, updated_at)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, now())
      on conflict (season_id, owner_key) do update set
        clan_code = excluded.clan_code,
        clan_name = excluded.clan_name,
@@ -115,6 +142,7 @@ export async function upsertSeasonReport(ownerKey: string, report: SeasonReport)
        losses = excluded.losses,
        tokens = excluded.tokens,
        members = excluded.members,
+       humans = excluded.humans,
        updated_at = now()`,
     [
       report.seasonId,
@@ -125,6 +153,7 @@ export async function upsertSeasonReport(ownerKey: string, report: SeasonReport)
       report.losses,
       report.tokens,
       report.members,
+      Math.max(0, Math.min(25, Math.floor(report.humans ?? 0))),
     ],
   );
 
@@ -132,14 +161,15 @@ export async function upsertSeasonReport(ownerKey: string, report: SeasonReport)
 
   await sql(
     `insert into clan_results
-       (season_id, clan_code, clan_name, wins, losses, tokens, members, updated_at)
-     values ($1, $2, $3, $4, $5, $6, $7, now())
+       (season_id, clan_code, clan_name, wins, losses, tokens, members, humans, updated_at)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, now())
      on conflict (season_id, clan_code) do update set
        clan_name = coalesce(nullif(excluded.clan_name, ''), clan_results.clan_name),
        wins = greatest(clan_results.wins, excluded.wins),
        losses = greatest(clan_results.losses, excluded.losses),
        tokens = greatest(clan_results.tokens, excluded.tokens),
        members = greatest(clan_results.members, excluded.members),
+       humans = excluded.humans,
        updated_at = now()`,
     [
       report.seasonId,
@@ -149,6 +179,7 @@ export async function upsertSeasonReport(ownerKey: string, report: SeasonReport)
       report.losses,
       report.tokens,
       report.members,
+      Math.max(0, Math.min(25, Math.floor(report.humans ?? 0))),
     ],
   );
 }
@@ -168,6 +199,7 @@ export async function applyVerifiedMatchOutcome(input: {
   won: boolean;
   tokenDelta: number;
   members: number;
+  humans?: number;
 }): Promise<void> {
   const seasonId = Math.max(1, Math.min(9999, Math.floor(input.seasonId) || 1));
   const winInc = input.won ? 1 : 0;
@@ -177,6 +209,7 @@ export async function applyVerifiedMatchOutcome(input: {
     Math.min(VERIFIED_MATCH_TOKEN_CAP, Math.floor(Number(input.tokenDelta) || 0)),
   );
   const members = Math.max(0, Math.min(25, Math.floor(Number(input.members) || 0)));
+  const humans = Math.max(0, Math.min(25, Math.floor(Number(input.humans) || 0)));
   const clanCode = cleanCode(input.clanCode);
   if (!clanCode) return;
   const clanName = cleanName(input.clanName);
@@ -199,15 +232,16 @@ export async function applyVerifiedMatchOutcome(input: {
          losses = $6,
          tokens = $7,
          members = $8,
+         humans = $9,
          updated_at = now()
        where season_id = $1 and owner_key = $2`,
-      [seasonId, input.ownerKey, clanCode, clanName, winInc, lossInc, tokenDelta, members],
+      [seasonId, input.ownerKey, clanCode, clanName, winInc, lossInc, tokenDelta, members, humans],
     );
   } else {
     await sql(
       `insert into season_stats
-         (season_id, owner_key, clan_code, clan_name, wins, losses, tokens, members, updated_at)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, now())
+         (season_id, owner_key, clan_code, clan_name, wins, losses, tokens, members, humans, updated_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, now())
        on conflict (season_id, owner_key) do update set
          clan_code = excluded.clan_code,
          clan_name = coalesce(nullif(excluded.clan_name, ''), season_stats.clan_name),
@@ -215,23 +249,25 @@ export async function applyVerifiedMatchOutcome(input: {
          losses = season_stats.losses + excluded.losses,
          tokens = season_stats.tokens + excluded.tokens,
          members = greatest(season_stats.members, excluded.members),
+         humans = excluded.humans,
          updated_at = now()`,
-      [seasonId, input.ownerKey, clanCode, clanName, winInc, lossInc, tokenDelta, members],
+      [seasonId, input.ownerKey, clanCode, clanName, winInc, lossInc, tokenDelta, members, humans],
     );
   }
 
   await sql(
     `insert into clan_results
-       (season_id, clan_code, clan_name, wins, losses, tokens, members, updated_at)
-     values ($1, $2, $3, $4, $5, $6, $7, now())
+       (season_id, clan_code, clan_name, wins, losses, tokens, members, humans, updated_at)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, now())
      on conflict (season_id, clan_code) do update set
        clan_name = coalesce(nullif(excluded.clan_name, ''), clan_results.clan_name),
        wins = clan_results.wins + excluded.wins,
        losses = clan_results.losses + excluded.losses,
        tokens = clan_results.tokens + excluded.tokens,
        members = greatest(clan_results.members, excluded.members),
+       humans = excluded.humans,
        updated_at = now()`,
-    [seasonId, clanCode, clanName, winInc, lossInc, tokenDelta, members],
+    [seasonId, clanCode, clanName, winInc, lossInc, tokenDelta, members, humans],
   );
 }
 
@@ -242,7 +278,7 @@ export async function applyVerifiedMatchOutcome(input: {
 export async function clearOwnerSeasonClanBinding(ownerKey: string): Promise<void> {
   await sql(
     `update season_stats
-     set clan_code = null, clan_name = null, members = 0, updated_at = now()
+     set clan_code = null, clan_name = null, members = 0, humans = 0, updated_at = now()
      where owner_key = $1 and clan_code is not null`,
     [ownerKey],
   );
@@ -251,10 +287,10 @@ export async function clearOwnerSeasonClanBinding(ownerKey: string): Promise<voi
 export async function listClanResults(seasonId: number, limit = 100): Promise<ClanBoardRow[]> {
   const cap = Math.min(100, Math.max(1, Math.floor(limit)));
   return sql<ClanBoardRow>(
-    `select season_id, clan_code, clan_name, wins, losses, tokens, members, updated_at
+    `select season_id, clan_code, clan_name, wins, losses, tokens, members, humans, updated_at
      from clan_results
      where season_id = $1
-     order by (wins * 100 + tokens + members * 8 - losses * 12) desc,
+     order by (wins * 100 + tokens + members * 8 + humans * ${CLAN_SCORE_PER_HUMAN} - losses * 12) desc,
               clan_name asc nulls last,
               clan_code asc
      limit $2`,
@@ -271,16 +307,18 @@ export function rankClanRows(
     const losses = asInt(row.losses);
     const tokens = asInt(row.tokens);
     const members = asInt(row.members);
+    const humans = asInt(row.humans);
     const code = String(row.clan_code ?? '');
     return {
       rank: 0,
       name: (row.clan_name && String(row.clan_name).trim()) || `Clan ${code.slice(0, 4)}`,
       code,
-      score: clanSeasonScore(wins, losses, tokens, members),
+      score: clanSeasonScore(wins, losses, tokens, members, humans),
       wins,
       losses,
       tokens,
       members,
+      humans,
       isPlayer: playerCode !== null && code === playerCode,
     };
   });

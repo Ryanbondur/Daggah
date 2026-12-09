@@ -555,6 +555,7 @@ export function applyTokenCap(earnedToday: number, gain: number): { awarded: num
 /**
  * First {@link SEASON_WIN_DAY_CAP} wins each day count toward season score.
  * Losses do not spend the cap. Further wins still update the W/L record.
+ * AI fights and live fights share this cap.
  */
 export function applySeasonWinCap(
   countedToday: number,
@@ -573,9 +574,50 @@ export function countedSeasonWins(wins: number, scoreWins?: number): number {
   return Math.max(0, Math.floor(wins) || 0);
 }
 
+/**
+ * Points per human seat on the season board.
+ * Roster size still adds a little (`members * 8`); humans are the growth term.
+ * Keep in sync with `api/_lib/clanBoard.ts`.
+ */
+export const CLAN_SCORE_PER_HUMAN = 40;
+
+/** Real players on a roster. AI fillers do not count. */
+export function countHumanMembers(
+  members: Array<{ isAi?: boolean; isPlayer?: boolean }>,
+): number {
+  return members.reduce((n, m) => (m.isPlayer || m.isAi === false ? n + 1 : n), 0);
+}
+
+/**
+ * Raise AI fillers that are behind the player up to the player's level.
+ * Keeps id, name, role, and class. Does not lower anyone already ahead.
+ */
+export function scaleAiRosterToPlayer(
+  members: ClanMember[],
+  rng: Rng,
+  playerLevel: number,
+): { members: ClanMember[]; scaled: number } {
+  const level = Math.max(1, Math.min(20, Math.floor(playerLevel) || 1));
+  let scaled = 0;
+  const next = members.map((m) => {
+    if (!m.isAi || m.isPlayer || m.level >= level) return m;
+    scaled += 1;
+    const rebuilt = buildAiMember(rng, m.heroClass, level, m.role, 'scaled');
+    return { ...rebuilt, id: m.id, name: m.name, role: m.role };
+  });
+  return { members: next, scaled };
+}
+
 /** Season ranking score shared by live board + local stub rivals. */
-export function clanSeasonScore(wins: number, losses: number, tokens: number, members: number): number {
-  return Math.max(0, wins * 100 + tokens + members * 8 - losses * 12);
+export function clanSeasonScore(
+  wins: number,
+  losses: number,
+  tokens: number,
+  members: number,
+  humans = 0,
+): number {
+  const people = Math.max(0, Math.floor(humans));
+  return Math.max(0, wins * 100 + tokens + members * 8 + people * CLAN_SCORE_PER_HUMAN - losses * 12);
 }
 
 export interface ClanLeaderboardEntry {
@@ -584,6 +626,8 @@ export interface ClanLeaderboardEntry {
   score: number;
   wins: number;
   members: number;
+  /** Human seats. Omitted on older rows; treat as 0. */
+  humans?: number;
   isPlayer: boolean;
   /** Present on live board rows (clan invite code). */
   code?: string;
@@ -615,6 +659,7 @@ export function buildClanLeaderboard(
     members: number;
     /** Wins that count in the score. Defaults to `wins`. */
     scoreWins?: number;
+    humans?: number;
   } | null,
 ): ClanLeaderboardEntry[] {
   const rivals: ClanLeaderboardEntry[] = RIVAL_CLANS.map((name, i) => {
@@ -626,13 +671,15 @@ export function buildClanLeaderboard(
     return {
       rank: 0,
       name,
-      score: clanSeasonScore(wins, losses, tokens, members),
+      score: clanSeasonScore(wins, losses, tokens, members, 0),
       wins,
       members,
+      humans: 0,
       isPlayer: false,
     };
   });
   if (player) {
+    const humans = player.humans ?? 0;
     rivals.push({
       rank: 0,
       name: player.name,
@@ -641,9 +688,11 @@ export function buildClanLeaderboard(
         player.losses,
         player.tokens,
         player.members,
+        humans,
       ),
       wins: player.wins,
       members: player.members,
+      humans,
       isPlayer: true,
     });
   }

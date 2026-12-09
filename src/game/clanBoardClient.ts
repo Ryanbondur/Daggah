@@ -28,6 +28,7 @@ type LiveEntry = {
   losses?: number;
   tokens?: number;
   members?: number;
+  humans?: number;
   isPlayer?: boolean;
 };
 
@@ -37,17 +38,19 @@ function asEntry(raw: LiveEntry, playerCode: string | null): ClanLeaderboardEntr
   const losses = typeof raw.losses === 'number' ? Math.max(0, Math.floor(raw.losses)) : 0;
   const tokens = typeof raw.tokens === 'number' ? Math.max(0, Math.floor(raw.tokens)) : 0;
   const members = typeof raw.members === 'number' ? Math.max(0, Math.floor(raw.members)) : 0;
+  const humans = typeof raw.humans === 'number' ? Math.max(0, Math.floor(raw.humans)) : 0;
   const code = typeof raw.code === 'string' ? raw.code.trim().toUpperCase() : '';
   const score =
     typeof raw.score === 'number' && Number.isFinite(raw.score)
       ? Math.max(0, Math.floor(raw.score))
-      : clanSeasonScore(wins, losses, tokens, members);
+      : clanSeasonScore(wins, losses, tokens, members, humans);
   return {
     rank: 0,
     name: raw.name.trim().slice(0, 32),
     score,
     wins,
     members,
+    humans,
     isPlayer: Boolean(raw.isPlayer) || (playerCode !== null && code === playerCode),
     code: code || undefined,
     losses,
@@ -70,6 +73,7 @@ export function mergePlayerOntoBoard(
     members: number;
     /** When set, season score uses this win count. Displayed wins stay the full record. */
     scoreWins?: number;
+    humans?: number;
   } | null,
 ): ClanLeaderboardEntry[] {
   const next = entries.map((e) => ({ ...e, isPlayer: false }));
@@ -78,11 +82,13 @@ export function mergePlayerOntoBoard(
     return next.map((e, i) => ({ ...e, rank: i + 1 }));
   }
   const code = player.code?.trim().toUpperCase() || '';
+  const humans = player.humans ?? 0;
   const score = clanSeasonScore(
     countedSeasonWins(player.wins, player.scoreWins),
     player.losses,
     player.tokens,
     player.members,
+    humans,
   );
   const existingIdx = next.findIndex(
     (e) => (code && e.code === code) || (!code && e.name === player.name),
@@ -93,6 +99,7 @@ export function mergePlayerOntoBoard(
     score,
     wins: player.wins,
     members: player.members,
+    humans,
     isPlayer: true,
     code: code || undefined,
     losses: player.losses,
@@ -104,16 +111,17 @@ export function mergePlayerOntoBoard(
     const members = Math.max(prev.members, mine.members);
     const tokens = Math.max(prev.tokens ?? 0, mine.tokens ?? 0);
     const losses = Math.max(prev.losses ?? 0, mine.losses ?? 0);
+    const mergedHumans = Math.max(prev.humans ?? 0, humans);
     // Capped score wins must not be replaced by an uncapped live win total.
-    const scored =
-      player.scoreWins == null
-        ? Math.max(prev.score, mine.score)
-        : clanSeasonScore(countedSeasonWins(wins, player.scoreWins), losses, tokens, members);
+    const scoredWins = countedSeasonWins(wins, player.scoreWins);
+    const rescored = clanSeasonScore(scoredWins, losses, tokens, members, mergedHumans);
+    const scored = player.scoreWins == null ? Math.max(prev.score, rescored) : rescored;
     next[existingIdx] = {
       ...mine,
       score: scored,
       wins,
       members,
+      humans: mergedHumans,
       tokens,
       losses,
     };
@@ -158,7 +166,14 @@ export function mergeLiveWithLivingAi(
 /** Local stub board (deterministic rivals) — used when API is down or empty. */
 export function localClanBoard(
   seasonId: number,
-  player: { name: string; wins: number; losses: number; tokens: number; members: number } | null,
+  player: {
+    name: string;
+    wins: number;
+    losses: number;
+    tokens: number;
+    members: number;
+    humans?: number;
+  } | null,
 ): ClanLeaderboardEntry[] {
   return buildClanLeaderboard(seasonId, player);
 }

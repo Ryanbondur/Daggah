@@ -581,9 +581,10 @@ export function livingAiClansToBoardEntries(clans: LivingAiClan[]): ClanLeaderbo
   return clans.map((c) => ({
     rank: 0,
     name: c.name,
-    score: clanSeasonScore(c.wins, c.losses, c.tokens, c.members.length),
+    score: clanSeasonScore(c.wins, c.losses, c.tokens, c.members.length, 0),
     wins: c.wins,
     members: c.members.length,
+    humans: 0,
     isPlayer: false,
     code: c.code,
     losses: c.losses,
@@ -690,12 +691,14 @@ export function buildLivingClanLeaderboard(
     losses: number;
     tokens: number;
     members: number;
+    humans?: number;
     code?: string;
     scoreWins?: number;
   } | null,
 ): ClanLeaderboardEntry[] {
   const rivals = livingAiClansToBoardEntries(world.clans);
   if (player) {
+    const humans = player.humans ?? 0;
     rivals.push({
       rank: 0,
       name: player.name,
@@ -704,9 +707,11 @@ export function buildLivingClanLeaderboard(
         player.losses,
         player.tokens,
         player.members,
+        humans,
       ),
       wins: player.wins,
       members: player.members,
+      humans,
       isPlayer: true,
       code: player.code,
       losses: player.losses,
