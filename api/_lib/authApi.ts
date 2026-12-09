@@ -16,7 +16,8 @@ import {
   revokeSession,
   resolveSessionToken,
   updatePassword,
-  validatePassword,
+  validateNewPassword,
+  validatePresentedPassword,
   verifyAgainstDummy,
   verifyPassword,
 } from './auth';
@@ -24,6 +25,7 @@ import { maxUsers, reclaimInactiveUsers } from './capacity';
 import { isDatabaseUnavailable, isUndefinedTable, sql } from './db';
 import { clearRateLimit, hitRateLimit, peekRateLimit } from './rateLimit';
 import { readJsonBody } from './readBody';
+import { TEN_MINUTES_MS, envLimit, guardIpAndGlobal } from './traffic';
 
 /** Failed logins tolerated per username+IP, and per username across all IPs (distributed guessing). */
 const LOGIN_FAILS_PER_IP = 8;
@@ -33,6 +35,20 @@ const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_PER_IP = 15;
 const REGISTER_PER_IP = 3;
 const AUTH_BODY_MAX_BYTES = 16_000;
+/** In front of session lookup and password hashing. Above the login-per-IP budget. */
+const AUTH_IP_LIMIT = 180;
+const AUTH_GLOBAL_LIMIT = 20_000;
+
+async function guardAuth(request: Request): Promise<Response | null> {
+  const guard = await guardIpAndGlobal(
+    request,
+    'auth:pre',
+    envLimit('DAGGAH_AUTH_IP_LIMIT', AUTH_IP_LIMIT),
+    envLimit('DAGGAH_AUTH_GLOBAL_LIMIT', AUTH_GLOBAL_LIMIT),
+    TEN_MINUTES_MS,
+  );
+  return guard.ok ? null : limited(guard);
+}
 
 function limited(result: { ok: false; retryAfterSec: number }): Response {
   return json({ error: 'rate_limited', retryAfterSec: result.retryAfterSec }, 429, {
@@ -85,6 +101,8 @@ async function requireUser(request: Request) {
 
 export async function GET(request: Request): Promise<Response> {
   try {
+    const guarded = await guardAuth(request);
+    if (guarded) return guarded;
     const auth = await requireUser(request);
     if ('error' in auth && auth.error) return auth.error;
     const { user } = auth as { user: { id: string; username: string } };
@@ -96,6 +114,9 @@ export async function GET(request: Request): Promise<Response> {
 
 export async function POST(request: Request): Promise<Response> {
   try {
+    const guarded = await guardAuth(request);
+    if (guarded) return guarded;
+
     let body: unknown;
     try {
       body = await readJsonBody(request, AUTH_BODY_MAX_BYTES);
@@ -126,7 +147,10 @@ export async function POST(request: Request): Promise<Response> {
         );
       }
       const password = typeof obj.password === 'string' ? obj.password : '';
-      const pwErr = validatePassword(password);
+      const pwErr =
+        action === 'register'
+          ? validateNewPassword(password, username)
+          : validatePresentedPassword(password);
       if (pwErr) return json({ error: 'weak_password', hint: pwErr }, 400);
 
       // Only well-formed requests reach the expensive paths (hashing / inserts).
@@ -216,7 +240,8 @@ export async function POST(request: Request): Promise<Response> {
 
       const currentPassword = typeof obj.currentPassword === 'string' ? obj.currentPassword : '';
       const nextPassword = typeof obj.newPassword === 'string' ? obj.newPassword : '';
-      const pwErr = validatePassword(nextPassword);
+      if (currentPassword.length > 128) return json({ error: 'invalid_credentials' }, 401);
+      const pwErr = validateNewPassword(nextPassword, user.username);
       if (pwErr) return json({ error: 'weak_password', hint: pwErr }, 400);
 
       const row = await findUserByUsername(user.username);

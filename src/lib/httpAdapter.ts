@@ -11,7 +11,7 @@ import {
   POST as clanPost,
 } from '../../api/_lib/clanApi';
 import { OPTIONS as matchOptions, POST as matchPost } from '../../api/_lib/matchApi';
-import { GET, OPTIONS, PUT } from '../../api/_lib/saveApi';
+import { GET, OPTIONS, POST, PUT } from '../../api/_lib/saveApi';
 import { GET as seasonGet, OPTIONS as seasonOptions } from '../../api/_lib/seasonApi';
 import { GET as pingGet } from '../../api/ping';
 
@@ -102,11 +102,12 @@ export async function handleDaggahSaveApi(
   }
 
   if (path === '/api/daggah-season') {
+    const request = await nodeToWebRequest(req);
     let response: Response;
     switch (req.method) {
       case 'GET':
       case 'HEAD':
-        response = await seasonGet();
+        response = await seasonGet(request);
         break;
       case 'OPTIONS':
         response = await seasonOptions();
@@ -211,13 +212,19 @@ export async function handleDaggahSaveApi(
     case 'PUT':
       response = await PUT(request);
       break;
+    case 'POST':
+      response = await POST(request);
+      break;
     case 'OPTIONS':
       response = await OPTIONS();
       break;
     default:
       response = Response.json(
         { error: 'method_not_allowed' },
-        { status: 405, headers: { allow: 'GET, PUT, OPTIONS', 'cache-control': 'private, no-store' } },
+        {
+          status: 405,
+          headers: { allow: 'GET, PUT, POST, OPTIONS', 'cache-control': 'private, no-store' },
+        },
       );
   }
   await writeWebResponse(res, response);

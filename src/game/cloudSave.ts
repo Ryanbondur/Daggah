@@ -5,11 +5,15 @@ import {
 } from './authSession';
 import {
   ACCOUNT_CODE_HEADER,
+  GUEST_SECRET_HEADER,
+  GUEST_SECRET_STORAGE_KEY,
   clearStoredAccountCode,
-  generateAccountCode,
   normalizeAccountCode,
+  parseAccountLink,
   readStoredAccountCode,
+  readStoredGuestSecret,
   writeStoredAccountCode,
+  writeStoredGuestSecret,
   type Storage as AccountStorage,
 } from './accountCode';
 import { alignSaveToGlobalSeason } from './seasonReset';
@@ -71,8 +75,11 @@ function authHeaders(storage?: Storage): HeadersInit {
     accept: 'application/json',
     ...sessionAuthHeaders(asAuthStorage(storage)),
   };
-  const code = readStoredAccountCode(storage as AccountStorage | undefined);
+  const store = storage as AccountStorage | undefined;
+  const code = readStoredAccountCode(store);
   if (code) headers[ACCOUNT_CODE_HEADER] = code;
+  const secret = readStoredGuestSecret(store);
+  if (secret) headers[GUEST_SECRET_HEADER] = secret;
   return headers;
 }
 
@@ -92,20 +99,72 @@ export function getCloudLinkStatus(storage?: Storage): CloudLinkStatus {
   };
 }
 
-/** Create or return the stored account code used for public-app sync. */
+/**
+ * Return the stored guest code. New codes are issued by {@link ensureGuestLink};
+ * this no longer mints a client-chosen code the server would reject.
+ */
 export function ensureAccountCode(storage?: Storage): string | null {
-  const existing = readStoredAccountCode(storage as AccountStorage | undefined);
-  if (existing) return existing;
-  if (!storage) return null;
-  const code = generateAccountCode();
-  return writeStoredAccountCode(storage as AccountStorage, code);
+  return readStoredAccountCode(storage as AccountStorage | undefined);
+}
+
+export type GuestLinkResult = { ok: true; link: string } | { ok: false; error: string };
+
+/**
+ * Stored code + secret, a legacy code that already syncs, or a new server-issued pair.
+ * The returned link is what the player copies: `DGAC…` or `DGAC…~secret`.
+ */
+export async function ensureGuestLink(storage?: Storage): Promise<GuestLinkResult> {
+  const store = storage as AccountStorage | undefined;
+  const existing = readStoredAccountCode(store);
+  const secret = readStoredGuestSecret(store);
+  if (existing && secret) return { ok: true, link: `${existing}~${secret}` };
+  if (existing) return { ok: true, link: existing };
+  if (!storage) return { ok: false, error: 'no_storage' };
+  try {
+    const res = await fetch(CLOUD_SAVE_PATH, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { accept: 'application/json', 'content-type': 'application/json' },
+      body: '{}',
+    });
+    let data: Record<string, unknown> = {};
+    try {
+      data = (await res.json()) as Record<string, unknown>;
+    } catch {
+      data = {};
+    }
+    if (!res.ok) {
+      const error = typeof data.error === 'string' ? data.error : `http_${res.status}`;
+      return { ok: false, error };
+    }
+    const code = normalizeAccountCode(typeof data.accountCode === 'string' ? data.accountCode : '');
+    const guestSecret = typeof data.guestSecret === 'string' ? data.guestSecret.trim() : '';
+    if (!code || !writeStoredAccountCode(store, code) || !writeStoredGuestSecret(store, guestSecret)) {
+      return { ok: false, error: 'invalid_response' };
+    }
+    return { ok: true, link: `${code}~${guestSecret}` };
+  } catch {
+    return { ok: false, error: 'unreachable' };
+  }
 }
 
 export function linkAccountCode(storage: Storage | undefined, raw: string): string | null {
   if (!storage) return null;
-  const code = normalizeAccountCode(raw);
+  const parsed = parseAccountLink(raw);
+  if (!parsed) return null;
+  const store = storage as AccountStorage;
+  const code = writeStoredAccountCode(store, parsed.code);
   if (!code) return null;
-  return writeStoredAccountCode(storage as AccountStorage, code);
+  if (parsed.secret) {
+    writeStoredGuestSecret(store, parsed.secret);
+    return `${code}~${parsed.secret}`;
+  }
+  try {
+    store.removeItem(GUEST_SECRET_STORAGE_KEY);
+  } catch {
+    /* ignore */
+  }
+  return code;
 }
 
 export function unlinkAccountCode(storage?: Storage): void {

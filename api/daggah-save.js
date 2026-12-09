@@ -216,17 +216,253 @@ var INLINE_SCHEMA_STATEMENTS = [
     started_at bigint not null,
     ends_at bigint not null,
     updated_at timestamptz not null default now()
-  )`
+  )`,
+  `create table if not exists guest_credentials (
+    owner_key text primary key,
+    secret_hash text not null,
+    created_at timestamptz not null default now()
+  )`,
+  `create index if not exists guest_credentials_created_at_idx
+    on guest_credentials (created_at)`
 ];
+
+// api/_lib/capacity.ts
+function envInt(name, fallback, min, max) {
+  const raw = process.env[name]?.trim();
+  if (!raw) return fallback;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, Math.floor(n)));
+}
+function maxAccountCodeSaves() {
+  return envInt("DAGGAH_MAX_ACCOUNT_CODE_SAVES", 5e3, 1, 2e6);
+}
+function guestSaveTtlDays() {
+  return envInt("DAGGAH_GUEST_SAVE_TTL_DAYS", 90, 7, 3650);
+}
+async function reclaimIdleGuestSaves() {
+  const days = guestSaveTtlDays();
+  await sql(
+    `delete from saves where owner_key like 'ac:%' and updated_at < now() - ($1::int * interval '1 day')`,
+    [days]
+  );
+}
+
+// api/_lib/commonPasswords.ts
+var COMMON_PASSWORDS = [
+  "password",
+  "password1",
+  "password12",
+  "password123",
+  "password1234",
+  "password12345",
+  "password!",
+  "password1!",
+  "passw0rd",
+  "passw0rd123",
+  "p@ssw0rd",
+  "p@ssword",
+  "p@ssw0rd1",
+  "qwerty",
+  "qwerty123",
+  "qwerty1234",
+  "qwerty12345",
+  "qwertyuiop",
+  "qwertyui",
+  "qwer1234",
+  "qwer12345",
+  "asdfghjkl",
+  "asdfghjkl;",
+  "zxcvbnm",
+  "1qaz2wsx",
+  "1q2w3e4r",
+  "1q2w3e4r5t",
+  "qazwsx",
+  "zaq12wsx",
+  "123456",
+  "1234567",
+  "12345678",
+  "123456789",
+  "1234567890",
+  "12345678910",
+  "123123123",
+  "1122334455",
+  "1020304050",
+  "0987654321",
+  "9876543210",
+  "1111111111",
+  "0000000000",
+  "aaaaaaaaaa",
+  "abcdefghij",
+  "abc123",
+  "abc123456",
+  "abcd1234",
+  "abcd12345",
+  "letmein",
+  "letmein1",
+  "letmein123",
+  "letmein!",
+  "letmeinnow",
+  "iloveyou",
+  "iloveyou1",
+  "iloveyou123",
+  "welcome",
+  "welcome1",
+  "welcome123",
+  "welcome1!",
+  "admin",
+  "admin123",
+  "admin1234",
+  "admin12345",
+  "adminadmin",
+  "changeme",
+  "changeme1",
+  "changeme123",
+  "trustno1",
+  "trustno1!",
+  "trustnoone",
+  "sunshine",
+  "sunshine1",
+  "princess",
+  "princess1",
+  "football",
+  "football1",
+  "football123",
+  "baseball",
+  "baseball1",
+  "baseball123",
+  "dragon",
+  "dragon123",
+  "master",
+  "master123",
+  "login",
+  "starwars",
+  "starwars1",
+  "whatever",
+  "whatever1",
+  "monkey",
+  "monkey123",
+  "shadow",
+  "shadow123",
+  "superman",
+  "superman1",
+  "batman",
+  "batman123",
+  "pokemon",
+  "soccer",
+  "soccer1",
+  "soccer123",
+  "hockey",
+  "hockey123",
+  "harley",
+  "harley1",
+  "hunter",
+  "hunter2",
+  "hunter22",
+  "hunter123",
+  "ranger",
+  "ranger1",
+  "ranger123",
+  "thomas",
+  "thomas123",
+  "jordan",
+  "jordan23",
+  "jordan123",
+  "michael",
+  "jennifer",
+  "ashley",
+  "andrew",
+  "andrew123",
+  "daniel",
+  "daniel123",
+  "joshua",
+  "joshua123",
+  "charlie",
+  "charlie1",
+  "maggie",
+  "maggie123",
+  "buster",
+  "buster1",
+  "buster123",
+  "tigger",
+  "tigger123",
+  "george",
+  "george1",
+  "secret",
+  "secret123",
+  "access",
+  "access123",
+  "default",
+  "default123",
+  "guest",
+  "guest123",
+  "guest1234",
+  "rootroot",
+  "passpass",
+  "testtest",
+  "test1234",
+  "test12345",
+  "pass1234",
+  "pass12345",
+  "love1234",
+  "hello123",
+  "hello1234",
+  "hello12345",
+  "freedom",
+  "freedom1",
+  "mustang",
+  "mustang1",
+  "mercedes",
+  "corvette",
+  "cheese",
+  "cheese123",
+  "pepper",
+  "pepper123",
+  "ginger",
+  "ginger123",
+  "assassin",
+  "winter2024",
+  "summer2024",
+  "spring2024",
+  "autumn2024",
+  "winter2025",
+  "summer2025",
+  "spring2025",
+  "winter2026",
+  "summer2026",
+  "password2024",
+  "password2025",
+  "password2026",
+  "qwerty2024",
+  "qwerty2025",
+  "qwerty2026"
+];
+var COMMON = new Set(COMMON_PASSWORDS);
 
 // api/_lib/webCrypto.ts
 var textEncoder = new TextEncoder();
+function bytesToBase64Url(bytes) {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
 function bytesToHex(bytes) {
   return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+function randomBytes(size) {
+  const out = new Uint8Array(size);
+  crypto.getRandomValues(out);
+  return out;
 }
 async function sha256Hex(text) {
   const digest = await crypto.subtle.digest("SHA-256", textEncoder.encode(text));
   return bytesToHex(new Uint8Array(digest));
+}
+function timingSafeEqual(a, b) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+  return diff === 0;
 }
 
 // api/_lib/auth.ts
@@ -274,27 +510,12 @@ function clientIp(request) {
   }
   return "local";
 }
-
-// api/_lib/capacity.ts
-function envInt(name, fallback, min, max) {
-  const raw = process.env[name]?.trim();
-  if (!raw) return fallback;
-  const n = Number(raw);
-  if (!Number.isFinite(n)) return fallback;
-  return Math.min(max, Math.max(min, Math.floor(n)));
-}
-function maxAccountCodeSaves() {
-  return envInt("DAGGAH_MAX_ACCOUNT_CODE_SAVES", 5e3, 1, 2e6);
-}
-function guestSaveTtlDays() {
-  return envInt("DAGGAH_GUEST_SAVE_TTL_DAYS", 90, 7, 3650);
-}
-async function reclaimIdleGuestSaves() {
-  const days = guestSaveTtlDays();
-  await sql(
-    `delete from saves where owner_key like 'ac:%' and updated_at < now() - ($1::int * interval '1 day')`,
-    [days]
-  );
+function isUniqueViolation(error) {
+  if (!error || typeof error !== "object") return false;
+  const code = error.code;
+  if (code === "23505") return true;
+  const msg = String(error.message ?? error).toLowerCase();
+  return msg.includes("unique") || msg.includes("duplicate");
 }
 
 // cursor/identity.dev.ts
@@ -692,6 +913,9 @@ function checksum32(text) {
   }
   return (h >>> 0).toString(36);
 }
+function formatAccountCode(body) {
+  return `${ACCOUNT_CODE_PREFIX}.${body}.${checksum32(body)}`;
+}
 function normalizeAccountCode(raw) {
   const trimmed2 = raw.trim().replace(/\s+/g, "");
   if (!trimmed2) return null;
@@ -746,6 +970,81 @@ async function resolveOwner(request) {
     ownerKey: `ac:${await hashAccountCode(code)}`,
     code
   };
+}
+
+// api/_lib/guestAuth.ts
+var GUEST_SECRET_HEADER = "x-daggah-guest-secret";
+var CODE_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+var CODE_BODY_LEN = 32;
+var SECRET_BYTES = 32;
+var MIN_SECRET_LEN = 32;
+var MAX_SECRET_LEN = 128;
+function randomCodeBody() {
+  const bytes = randomBytes(CODE_BODY_LEN);
+  let out = "";
+  for (let i = 0; i < bytes.length; i++) out += CODE_ALPHABET[bytes[i] % 64];
+  return out;
+}
+function timingSafeEqualText(a, b) {
+  const enc = new TextEncoder();
+  const left = enc.encode(a);
+  const right = enc.encode(b);
+  if (left.length !== right.length) return false;
+  return timingSafeEqual(left, right);
+}
+function readGuestSecret(request) {
+  const raw = request.headers.get(GUEST_SECRET_HEADER)?.trim() ?? "";
+  if (raw.length < MIN_SECRET_LEN || raw.length > MAX_SECRET_LEN) return "";
+  if (!/^[A-Za-z0-9_-]+$/.test(raw)) return "";
+  return raw;
+}
+async function countGuestCredentials() {
+  const rows = await sql(`select count(*) as n from guest_credentials`);
+  return Number(rows[0]?.n ?? 0);
+}
+async function reclaimAbandonedGuestCredentials() {
+  await sql(
+    `delete from guest_credentials g
+     where g.created_at < now() - interval '1 day'
+       and not exists (select 1 from saves s where s.owner_key = g.owner_key)`
+  );
+}
+async function issueGuestCredential() {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const accountCode = formatAccountCode(randomCodeBody());
+    const guestSecret = bytesToBase64Url(randomBytes(SECRET_BYTES));
+    const ownerKey = `ac:${await hashAccountCode(accountCode)}`;
+    const secretHash = await sha256Hex(guestSecret);
+    try {
+      await sql(
+        `insert into guest_credentials (owner_key, secret_hash, created_at)
+         values ($1, $2, now())`,
+        [ownerKey, secretHash]
+      );
+      return { accountCode, guestSecret, ownerKey };
+    } catch (error) {
+      if (!isUniqueViolation(error) || attempt === 1) throw error;
+    }
+  }
+  throw new Error("issueGuestCredential failed");
+}
+async function authorizeGuest(ownerKey, secret) {
+  const rows = await sql(
+    `select secret_hash from guest_credentials where owner_key = $1 limit 1`,
+    [ownerKey]
+  );
+  const row = rows[0];
+  if (row) {
+    if (!secret) return "deny";
+    const actual = await sha256Hex(secret);
+    if (!timingSafeEqualText(actual, row.secret_hash)) return "deny";
+    return "ok";
+  }
+  const saves = await sql(
+    `select owner_key from saves where owner_key = $1 limit 1`,
+    [ownerKey]
+  );
+  return saves[0] ? "legacy" : "deny";
 }
 
 // api/_lib/rateLimit.ts
@@ -813,6 +1112,22 @@ async function readJsonBody(request, maxBytes) {
   const text = new TextDecoder("utf-8", { fatal: false }).decode(merged);
   if (!text) return {};
   return JSON.parse(text);
+}
+
+// api/_lib/traffic.ts
+var TEN_MINUTES_MS = 10 * 60 * 1e3;
+var ONE_HOUR_MS = 60 * 60 * 1e3;
+function envLimit(name, fallback) {
+  const raw = process.env[name]?.trim();
+  if (!raw) return fallback;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(1e7, Math.max(1, Math.floor(n)));
+}
+async function guardIpAndGlobal(request, scope, ipLimit, globalLimit, windowMs) {
+  const ipHit = await hitRateLimit(`${scope}:ip:${clientIp(request)}`, ipLimit, windowMs);
+  if (!ipHit.ok) return ipHit;
+  return hitRateLimit(`${scope}:global`, globalLimit, windowMs);
 }
 
 // api/_lib/saves.ts
@@ -887,9 +1202,14 @@ function toIso(value) {
 
 // api/_lib/saveApi.ts
 var SAVE_BODY_MAX_BYTES = 3e5;
-var SAVE_WINDOW_MS = 10 * 60 * 1e3;
+var ISSUE_BODY_MAX_BYTES = 4e3;
+var SAVE_WINDOW_MS = TEN_MINUTES_MS;
 var SAVE_WRITE_LIMIT = 60;
 var SAVE_READ_LIMIT = 60;
+var SAVE_READ_IP_LIMIT = 120;
+var SAVE_READ_GLOBAL_LIMIT = 2e4;
+var SAVE_WRITE_IP_LIMIT = 180;
+var SAVE_WRITE_GLOBAL_LIMIT = 2e4;
 function rateLimited(retryAfterSec) {
   return Response.json(
     { error: "rate_limited", retryAfterSec },
@@ -902,6 +1222,38 @@ function rateLimited(retryAfterSec) {
 var NO_STORE = { "cache-control": "private, no-store" };
 function json(data, status = 200) {
   return Response.json(data, { status, headers: NO_STORE });
+}
+function guestDenied() {
+  return json(
+    {
+      error: "unauthorized",
+      reason: "guest_auth",
+      hint: "This guest code needs a server-issued sync secret. Create a new code, or keep using a code that already has a cloud save."
+    },
+    401
+  );
+}
+async function authorizeResolved(request, owner) {
+  if (owner.kind !== "account") return null;
+  const gate = await authorizeGuest(owner.ownerKey, readGuestSecret(request));
+  if (gate === "deny") return guestDenied();
+  return null;
+}
+async function guardSave(request, kind) {
+  const guard = await guardIpAndGlobal(
+    request,
+    kind === "get" ? "save:get" : "save:put",
+    envLimit(
+      kind === "get" ? "DAGGAH_SAVE_READ_IP_LIMIT" : "DAGGAH_SAVE_WRITE_IP_LIMIT",
+      kind === "get" ? SAVE_READ_IP_LIMIT : SAVE_WRITE_IP_LIMIT
+    ),
+    envLimit(
+      kind === "get" ? "DAGGAH_SAVE_READ_GLOBAL_LIMIT" : "DAGGAH_SAVE_WRITE_GLOBAL_LIMIT",
+      kind === "get" ? SAVE_READ_GLOBAL_LIMIT : SAVE_WRITE_GLOBAL_LIMIT
+    ),
+    SAVE_WINDOW_MS
+  );
+  return guard.ok ? null : rateLimited(guard.retryAfterSec);
 }
 function internalError(error, where) {
   console.error(`${where} failed`, error instanceof Error ? error.message : "unknown");
@@ -933,8 +1285,12 @@ function internalError(error, where) {
 }
 async function GET(request) {
   try {
+    const guarded = await guardSave(request, "get");
+    if (guarded) return guarded;
     const owner = await resolveOwner(request);
     if (owner instanceof Response) return owner;
+    const guestBlock = await authorizeResolved(request, owner);
+    if (guestBlock) return guestBlock;
     const readHit = await hitRateLimit(`save:get:${owner.ownerKey}`, SAVE_READ_LIMIT, SAVE_WINDOW_MS);
     if (!readHit.ok) return rateLimited(readHit.retryAfterSec);
     const row = await getSave(owner.ownerKey);
@@ -953,8 +1309,12 @@ async function GET(request) {
 }
 async function PUT(request) {
   try {
+    const guarded = await guardSave(request, "put");
+    if (guarded) return guarded;
     const owner = await resolveOwner(request);
     if (owner instanceof Response) return owner;
+    const guestBlock = await authorizeResolved(request, owner);
+    if (guestBlock) return guestBlock;
     const writeHit = await hitRateLimit(`save:put:${owner.ownerKey}`, SAVE_WRITE_LIMIT, SAVE_WINDOW_MS);
     if (!writeHit.ok) return rateLimited(writeHit.retryAfterSec);
     let body;
@@ -975,10 +1335,6 @@ async function PUT(request) {
     const force = url.searchParams.get("force") === "1";
     const existing = await getSave(owner.ownerKey);
     if (!existing && owner.kind === "account") {
-      const ipNew = await hitRateLimit(`save:new-account:ip:${clientIp(request)}`, 3, 60 * 60 * 1e3);
-      if (!ipNew.ok) return rateLimited(ipNew.retryAfterSec);
-      const globalNew = await hitRateLimit("save:new-account:global", 600, 60 * 60 * 1e3);
-      if (!globalNew.ok) return rateLimited(globalNew.retryAfterSec);
       await reclaimIdleGuestSaves();
       const cap = maxAccountCodeSaves();
       const rows = await sql(
@@ -1010,12 +1366,54 @@ async function PUT(request) {
     return internalError(error, "PUT /api/daggah-save");
   }
 }
+async function POST(request) {
+  try {
+    const ipLimit = envLimit("DAGGAH_GUEST_ISSUE_IP_LIMIT", 3);
+    const globalLimit = envLimit("DAGGAH_GUEST_ISSUE_GLOBAL_LIMIT", 600);
+    const guard = await guardIpAndGlobal(
+      request,
+      "save:new-account",
+      ipLimit,
+      globalLimit,
+      ONE_HOUR_MS
+    );
+    if (!guard.ok) return rateLimited(guard.retryAfterSec);
+    try {
+      await readJsonBody(request, ISSUE_BODY_MAX_BYTES);
+    } catch (error) {
+      if (error instanceof Error && error.message === "too_large") {
+        return json({ error: "payload_too_large" }, 413);
+      }
+      return json({ error: "invalid_json" }, 400);
+    }
+    const cap = maxAccountCodeSaves();
+    let used = await countGuestCredentials();
+    if (used >= cap) {
+      await reclaimAbandonedGuestCredentials();
+      used = await countGuestCredentials();
+    }
+    if (used >= cap) {
+      return json(
+        { error: "guest_saves_full", hint: "Guest cloud saves are full. Log in to sync." },
+        503
+      );
+    }
+    const issued = await issueGuestCredential();
+    return json({
+      ok: true,
+      accountCode: issued.accountCode,
+      guestSecret: issued.guestSecret
+    });
+  } catch (error) {
+    return internalError(error, "POST /api/daggah-save");
+  }
+}
 async function OPTIONS() {
   return new Response(null, {
     status: 204,
     headers: {
       ...NO_STORE,
-      allow: "GET, PUT, OPTIONS"
+      allow: "GET, PUT, POST, OPTIONS"
     }
   });
 }
@@ -1025,6 +1423,7 @@ var runtime = "nodejs";
 export {
   GET,
   OPTIONS,
+  POST,
   PUT,
   runtime
 };

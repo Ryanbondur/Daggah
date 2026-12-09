@@ -20,6 +20,197 @@ function globalSeasonAt(now = Date.now()) {
   };
 }
 
+// api/_lib/commonPasswords.ts
+var COMMON_PASSWORDS = [
+  "password",
+  "password1",
+  "password12",
+  "password123",
+  "password1234",
+  "password12345",
+  "password!",
+  "password1!",
+  "passw0rd",
+  "passw0rd123",
+  "p@ssw0rd",
+  "p@ssword",
+  "p@ssw0rd1",
+  "qwerty",
+  "qwerty123",
+  "qwerty1234",
+  "qwerty12345",
+  "qwertyuiop",
+  "qwertyui",
+  "qwer1234",
+  "qwer12345",
+  "asdfghjkl",
+  "asdfghjkl;",
+  "zxcvbnm",
+  "1qaz2wsx",
+  "1q2w3e4r",
+  "1q2w3e4r5t",
+  "qazwsx",
+  "zaq12wsx",
+  "123456",
+  "1234567",
+  "12345678",
+  "123456789",
+  "1234567890",
+  "12345678910",
+  "123123123",
+  "1122334455",
+  "1020304050",
+  "0987654321",
+  "9876543210",
+  "1111111111",
+  "0000000000",
+  "aaaaaaaaaa",
+  "abcdefghij",
+  "abc123",
+  "abc123456",
+  "abcd1234",
+  "abcd12345",
+  "letmein",
+  "letmein1",
+  "letmein123",
+  "letmein!",
+  "letmeinnow",
+  "iloveyou",
+  "iloveyou1",
+  "iloveyou123",
+  "welcome",
+  "welcome1",
+  "welcome123",
+  "welcome1!",
+  "admin",
+  "admin123",
+  "admin1234",
+  "admin12345",
+  "adminadmin",
+  "changeme",
+  "changeme1",
+  "changeme123",
+  "trustno1",
+  "trustno1!",
+  "trustnoone",
+  "sunshine",
+  "sunshine1",
+  "princess",
+  "princess1",
+  "football",
+  "football1",
+  "football123",
+  "baseball",
+  "baseball1",
+  "baseball123",
+  "dragon",
+  "dragon123",
+  "master",
+  "master123",
+  "login",
+  "starwars",
+  "starwars1",
+  "whatever",
+  "whatever1",
+  "monkey",
+  "monkey123",
+  "shadow",
+  "shadow123",
+  "superman",
+  "superman1",
+  "batman",
+  "batman123",
+  "pokemon",
+  "soccer",
+  "soccer1",
+  "soccer123",
+  "hockey",
+  "hockey123",
+  "harley",
+  "harley1",
+  "hunter",
+  "hunter2",
+  "hunter22",
+  "hunter123",
+  "ranger",
+  "ranger1",
+  "ranger123",
+  "thomas",
+  "thomas123",
+  "jordan",
+  "jordan23",
+  "jordan123",
+  "michael",
+  "jennifer",
+  "ashley",
+  "andrew",
+  "andrew123",
+  "daniel",
+  "daniel123",
+  "joshua",
+  "joshua123",
+  "charlie",
+  "charlie1",
+  "maggie",
+  "maggie123",
+  "buster",
+  "buster1",
+  "buster123",
+  "tigger",
+  "tigger123",
+  "george",
+  "george1",
+  "secret",
+  "secret123",
+  "access",
+  "access123",
+  "default",
+  "default123",
+  "guest",
+  "guest123",
+  "guest1234",
+  "rootroot",
+  "passpass",
+  "testtest",
+  "test1234",
+  "test12345",
+  "pass1234",
+  "pass12345",
+  "love1234",
+  "hello123",
+  "hello1234",
+  "hello12345",
+  "freedom",
+  "freedom1",
+  "mustang",
+  "mustang1",
+  "mercedes",
+  "corvette",
+  "cheese",
+  "cheese123",
+  "pepper",
+  "pepper123",
+  "ginger",
+  "ginger123",
+  "assassin",
+  "winter2024",
+  "summer2024",
+  "spring2024",
+  "autumn2024",
+  "winter2025",
+  "summer2025",
+  "spring2025",
+  "winter2026",
+  "summer2026",
+  "password2024",
+  "password2025",
+  "password2026",
+  "qwerty2024",
+  "qwerty2025",
+  "qwerty2026"
+];
+var COMMON = new Set(COMMON_PASSWORDS);
+
 // api/_lib/db.ts
 var databaseUrl = process.env.DATABASE_URL?.trim() ?? "";
 var hosted = Boolean(process.env.VERCEL || process.env.CURSOR_APP_ID);
@@ -235,7 +426,14 @@ var INLINE_SCHEMA_STATEMENTS = [
     started_at bigint not null,
     ends_at bigint not null,
     updated_at timestamptz not null default now()
-  )`
+  )`,
+  `create table if not exists guest_credentials (
+    owner_key text primary key,
+    secret_hash text not null,
+    created_at timestamptz not null default now()
+  )`,
+  `create index if not exists guest_credentials_created_at_idx
+    on guest_credentials (created_at)`
 ];
 
 // api/_lib/webCrypto.ts
@@ -329,6 +527,17 @@ async function hitRateLimit(key, limit, windowMs) {
   return Number(row.count) > limit ? { ok: false, retryAfterSec: retryAfter(row.reset_at) } : { ok: true };
 }
 
+// api/_lib/traffic.ts
+var TEN_MINUTES_MS = 10 * 60 * 1e3;
+var ONE_HOUR_MS = 60 * 60 * 1e3;
+function envLimit(name, fallback) {
+  const raw = process.env[name]?.trim();
+  if (!raw) return fallback;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(1e7, Math.max(1, Math.floor(n)));
+}
+
 // api/_lib/clanBoardApi.ts
 var NO_STORE = { "cache-control": "private, no-store" };
 function json(data, status = 200, extraHeaders = {}) {
@@ -370,12 +579,24 @@ function parsePlayerCode(url) {
 }
 async function GET(request) {
   try {
-    const hit = await hitRateLimit(`clan-board:get:${clientIp(request)}`, 60, 10 * 60 * 1e3);
+    const hit = await hitRateLimit(`clan-board:get:${clientIp(request)}`, 60, TEN_MINUTES_MS);
     if (!hit.ok) {
       return json(
         { error: "rate_limited", retryAfterSec: hit.retryAfterSec },
         429,
         { "retry-after": String(hit.retryAfterSec) }
+      );
+    }
+    const globalHit = await hitRateLimit(
+      "clan-board:get:global",
+      envLimit("DAGGAH_CLAN_BOARD_GLOBAL_LIMIT", 2e4),
+      TEN_MINUTES_MS
+    );
+    if (!globalHit.ok) {
+      return json(
+        { error: "rate_limited", retryAfterSec: globalHit.retryAfterSec },
+        429,
+        { "retry-after": String(globalHit.retryAfterSec) }
       );
     }
     const url = new URL(request.url);

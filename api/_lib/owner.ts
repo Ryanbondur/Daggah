@@ -31,6 +31,11 @@ function checksum32(text: string): string {
   return (h >>> 0).toString(36);
 }
 
+/** Build a checksum-valid account code. Body must already match the charset. */
+export function formatAccountCode(body: string): string {
+  return `${ACCOUNT_CODE_PREFIX}.${body}.${checksum32(body)}`;
+}
+
 export function normalizeAccountCode(raw: string): string | null {
   const trimmed = raw.trim().replace(/\s+/g, '');
   if (!trimmed) return null;

@@ -10,6 +10,7 @@ import { clientIp } from './auth';
 import { isDatabaseUnavailable, isUndefinedTable } from './db';
 import { listClanResults, rankClanRows } from './clanBoard';
 import { hitRateLimit } from './rateLimit';
+import { TEN_MINUTES_MS, envLimit } from './traffic';
 
 const NO_STORE = { 'cache-control': 'private, no-store' } as const;
 
@@ -56,12 +57,24 @@ function parsePlayerCode(url: URL): string | null {
 
 export async function GET(request: Request): Promise<Response> {
   try {
-    const hit = await hitRateLimit(`clan-board:get:${clientIp(request)}`, 60, 10 * 60 * 1000);
+    const hit = await hitRateLimit(`clan-board:get:${clientIp(request)}`, 60, TEN_MINUTES_MS);
     if (!hit.ok) {
       return json(
         { error: 'rate_limited', retryAfterSec: hit.retryAfterSec },
         429,
         { 'retry-after': String(hit.retryAfterSec) },
+      );
+    }
+    const globalHit = await hitRateLimit(
+      'clan-board:get:global',
+      envLimit('DAGGAH_CLAN_BOARD_GLOBAL_LIMIT', 20_000),
+      TEN_MINUTES_MS,
+    );
+    if (!globalHit.ok) {
+      return json(
+        { error: 'rate_limited', retryAfterSec: globalHit.retryAfterSec },
+        429,
+        { 'retry-after': String(globalHit.retryAfterSec) },
       );
     }
 

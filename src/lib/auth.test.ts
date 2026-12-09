@@ -3,10 +3,14 @@ import { GET as authGet, POST as authPost } from '../../api/_lib/authApi';
 import { GET as saveGet, PUT as savePut } from '../../api/_lib/saveApi';
 import {
   SESSION_HEADER,
+  PBKDF2_ITERS,
+  createUser,
   hashPassword,
   normalizeUsername,
   resetRateLimitsForTests,
+  validateNewPassword,
   validatePassword,
+  validatePresentedPassword,
   verifyPassword,
 } from './auth';
 import { dbMode, sql } from './db';
@@ -32,13 +36,20 @@ describe('auth helpers', () => {
     expect(normalizeUsername('bad name')).toBeNull();
     expect(validatePassword('')).toMatch(/empty/i);
     expect(validatePassword('   ')).toMatch(/empty/i);
-    expect(validatePassword('short')).toMatch(/8/);
-    expect(validatePassword('good-pass')).toBeNull();
+    expect(validatePassword('short')).toMatch(/10/);
+    expect(validatePassword('good-pass')).toMatch(/10/);
+    expect(validatePassword('good-pass-1')).toBeNull();
+    expect(validatePassword('password123')).toMatch(/common|breach/i);
+    expect(validatePassword('aaaaaaaaaa')).toMatch(/easy to guess/i);
+    expect(validateNewPassword('Nightscar99', 'Nightscar99')).toMatch(/username/i);
+    expect(validatePresentedPassword('short')).toBeNull();
+    expect(validatePresentedPassword('')).toMatch(/required/i);
   });
 
   it('hashes passwords with PBKDF2 and verifies', async () => {
     const hash = await hashPassword('correct-horse');
-    expect(hash.startsWith('pbkdf2$')).toBe(true);
+    expect(hash.startsWith(`pbkdf2$${PBKDF2_ITERS}$`)).toBe(true);
+    expect(PBKDF2_ITERS).toBeGreaterThanOrEqual(210_000);
     expect(hash.includes('correct-horse')).toBe(false);
     expect(await verifyPassword('correct-horse', hash)).toBe(true);
     expect(await verifyPassword('wrong-pass!!', hash)).toBe(false);
@@ -281,6 +292,101 @@ describe('register / login / save roundtrip (PGlite)', () => {
     expect(spaced.status).toBe(400);
     const spacedBody = (await spaced.json()) as { error?: string };
     expect(spacedBody.error).toBe('invalid_username');
+
+    const short = await authPost(
+      new Request('http://localhost/api/daggah-auth', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          action: 'register',
+          username: 'ShortPass',
+          password: 'hunter22',
+        }),
+      }),
+    );
+    expect(short.status).toBe(400);
+    expect(((await short.json()) as { error: string }).error).toBe('weak_password');
+
+    const common = await authPost(
+      new Request('http://localhost/api/daggah-auth', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          action: 'register',
+          username: 'CommonPass',
+          password: 'password123',
+        }),
+      }),
+    );
+    expect(common.status).toBe(400);
+    const commonBody = (await common.json()) as { error: string; hint: string };
+    expect(commonBody.error).toBe('weak_password');
+    expect(commonBody.hint).toMatch(/common|breach/i);
+  });
+
+  it('lets an existing short password log in and blocks it only when choosing a new one', async () => {
+    await createUser('LegacyHero', 'hunter22');
+    const login = await authPost(
+      new Request('http://localhost/api/daggah-auth', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-forwarded-for': '8.8.1.1' },
+        body: JSON.stringify({
+          action: 'login',
+          username: 'LegacyHero',
+          password: 'hunter22',
+        }),
+      }),
+    );
+    expect(login.status).toBe(200);
+    const { token } = (await login.json()) as { token: string };
+
+    const weakChange = await authPost(
+      new Request('http://localhost/api/daggah-auth', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-forwarded-for': '8.8.1.1',
+          [SESSION_HEADER]: token,
+        },
+        body: JSON.stringify({
+          action: 'change-password',
+          currentPassword: 'hunter22',
+          newPassword: 'password123',
+        }),
+      }),
+    );
+    expect(weakChange.status).toBe(400);
+    expect(((await weakChange.json()) as { hint: string }).hint).toMatch(/common|breach/i);
+
+    const still = await authPost(
+      new Request('http://localhost/api/daggah-auth', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-forwarded-for': '8.8.1.2' },
+        body: JSON.stringify({
+          action: 'login',
+          username: 'LegacyHero',
+          password: 'hunter22',
+        }),
+      }),
+    );
+    expect(still.status).toBe(200);
+
+    const changed = await authPost(
+      new Request('http://localhost/api/daggah-auth', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-forwarded-for': '8.8.1.2',
+          [SESSION_HEADER]: token,
+        },
+        body: JSON.stringify({
+          action: 'change-password',
+          currentPassword: 'hunter22',
+          newPassword: 'river-stone-42',
+        }),
+      }),
+    );
+    expect(changed.status).toBe(200);
   });
 
   it('logs out and rejects the old session token', async () => {

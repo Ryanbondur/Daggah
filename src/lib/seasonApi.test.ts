@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { GET as seasonGet } from '../../api/_lib/seasonApi';
 import { globalSeasonAt, seasonDayNumber, seasonWholeDaysLeft } from '../game/seasonClock';
 import { sql } from './db';
@@ -35,4 +35,25 @@ describe('GET /api/daggah-season', () => {
     expect(Number(rows[0]?.season_id)).toBe(window.seasonId);
     expect(Number(rows[0]?.started_at)).toBe(window.startedAt);
   });
+
+  it('rate-limits season reads per IP and globally before they pile onto the clock write', async () => {
+    process.env.DAGGAH_SEASON_IP_LIMIT = '2';
+    process.env.DAGGAH_SEASON_GLOBAL_LIMIT = '3';
+    const get = (xff: string) =>
+      seasonGet(
+        new Request('http://localhost/api/daggah-season', {
+          headers: { 'x-forwarded-for': xff },
+        }),
+      );
+    expect((await get('1.2.3.4')).status).toBe(200);
+    expect((await get('1.2.3.4')).status).toBe(200);
+    expect((await get('1.2.3.4')).status).toBe(429);
+    expect((await get('1.2.3.5')).status).toBe(200);
+    expect((await get('1.2.3.6')).status).toBe(429);
+  });
+});
+
+afterEach(() => {
+  delete process.env.DAGGAH_SEASON_IP_LIMIT;
+  delete process.env.DAGGAH_SEASON_GLOBAL_LIMIT;
 });
