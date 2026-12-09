@@ -92,6 +92,7 @@ import {
 import { CLASS_ARMOR_TYPE } from '../data/armor';
 import { CLASS_WEAPON_TYPE } from '../data/weapons';
 import { escapeHtml } from './escape';
+import { ICON } from './svg';
 import { copyTextToClipboard } from './clipboard';
 import {
   DAILY_REROLL_LIMIT,
@@ -755,8 +756,8 @@ export function showSetProgress(ctx: UIContext, opts: { hub?: boolean } = {}): v
     .join('');
 
   const el = ctx.openModal(
-    `<div class="sheet set-progress-sheet">
-      <h2>${hub ? 'Arsenal' : 'Set Progress'}</h2>
+    `<div class="sheet set-progress-sheet svc-sheet" aria-labelledby="sheet-title">
+      ${sheetHead(hub ? 'Arsenal' : 'Set Progress')}
       ${hub ? gearHubTabRow('sets') : ''}
       <div class="body">
         ${hub ? '<p class="hub-pane-label">Set progress &amp; fortune</p>' : ''}
@@ -2152,6 +2153,14 @@ function questClaimLabel(opts: { claimed: boolean; ready: boolean }): string {
   return 'In progress';
 }
 
+/** Shared sheet header: stone back control, centered title, matching side gutter. */
+function sheetHead(title: string): string {
+  return `<header class="sheet-head">
+    <button type="button" class="sheet-back" data-action="close" aria-label="Back">${ICON.chevronLeft}</button>
+    <h2 id="sheet-title">${escapeHtml(title)}</h2>
+  </header>`;
+}
+
 /** Daily + Season quest hub (persistent side icon). */
 export function showQuestHub(ctx: UIContext, tab: 'daily' | 'season' = 'daily'): void {
   const g = ctx.game;
@@ -2271,8 +2280,8 @@ export function showQuestHub(ctx: UIContext, tab: 'daily' | 'season' = 'daily'):
   </div>`;
 
   const el = ctx.openModal(
-    `<div class="sheet quest-hub">
-      <h2>Quest Hub</h2>
+    `<div class="sheet quest-hub svc-sheet" aria-labelledby="sheet-title">
+      ${sheetHead('Quest Hub')}
       <div class="qh-tabs" role="tablist">
         <button type="button" class="qh-tab ${tab === 'daily' ? 'on' : ''}" data-action="qh-tab" data-tab="daily" role="tab" aria-selected="${tab === 'daily'}">Daily</button>
         <button type="button" class="qh-tab ${tab === 'season' ? 'on' : ''}" data-action="qh-tab" data-tab="season" role="tab" aria-selected="${tab === 'season'}">Season</button>
@@ -2369,11 +2378,11 @@ export function showSeasonBoard(ctx: UIContext): void {
   }).join('');
   let armed = false;
   const el = ctx.openModal(
-    `<div class="sheet">
-      <h2>Season ${g.seasonNumber}</h2>
+    `<div class="sheet svc-sheet" aria-labelledby="sheet-title">
+      ${sheetHead('Season Board')}
       <div class="body">
         <div class="season-hero">${safeImg(asset('ui/season-board.webp'), { fallback: 'crest', width: 220, height: 220 })}
-          <div><b>Day ${day} / 30</b><span>${remainD}d ${remainH}h remaining</span>
+          <div><b>Season ${g.seasonNumber}</b><span>Day ${day}/30 · ${remainD}d ${remainH}h</span>
           <div class="season-timer"><i style="width:${Math.min(100, (day / 30) * 100)}%"></i></div></div>
         </div>
         <div class="row"><span>Clan record</span><b>${g.playerClanBoardStanding()?.wins ?? 0}W / ${g.playerClanBoardStanding()?.losses ?? 0}L</b></div>
@@ -2562,8 +2571,8 @@ export function showClanArmorer(ctx: UIContext): void {
     </div>`;
   }).join('');
   const el = ctx.openModal(
-    `<div class="sheet">
-      <h2>Clan Armorer</h2>
+    `<div class="sheet svc-sheet" aria-labelledby="sheet-title">
+      ${sheetHead('Clan Armorer')}
       <div class="body">
         <div class="row"><span>Your tokens</span><b>${fmt(g.save.clanTokens)}</b></div>
         <div class="row"><span>Today</span><b>${bought ? '1/1' : '0/1'}</b></div>
@@ -2751,8 +2760,8 @@ export function showBlacksmith(
   };
 
   const el = ctx.openModal(
-    `<div class="sheet craft-sheet">
-      <h2>${hub ? 'Arsenal' : 'Blacksmith'}</h2>
+    `<div class="sheet craft-sheet svc-sheet" aria-labelledby="sheet-title">
+      ${sheetHead(hub ? 'Arsenal' : 'Blacksmith')}
       ${hub ? gearHubTabRow('craft') : ''}
       <div class="body">
         ${hub ? '<p class="hub-pane-label">Blacksmith</p>' : ''}
@@ -3286,8 +3295,8 @@ export function showGearLoadouts(ctx: UIContext, opts: { hub?: boolean } = {}): 
     .join('');
 
   const el = ctx.openModal(
-    `<div class="sheet craft-sheet loadout-sheet">
-      <h2>${hub ? 'Arsenal' : 'Gear Loadouts'}</h2>
+    `<div class="sheet craft-sheet loadout-sheet svc-sheet" aria-labelledby="sheet-title">
+      ${sheetHead(hub ? 'Arsenal' : 'Gear Loadouts')}
       ${hub ? gearHubTabRow('loadouts') : ''}
       <div class="body">
         ${hub ? '<p class="hub-pane-label">Gear loadouts</p>' : ''}

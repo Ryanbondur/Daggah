@@ -1980,6 +1980,55 @@ button {
   text-align: center;
   color: #2a2420;
 }
+.sheet-head {
+  display: grid;
+  grid-template-columns: max(44px, 9cqw) minmax(0, 1fr) max(44px, 9cqw);
+  align-items: center;
+  gap: 0.6cqw;
+  margin: 0 0 1.5cqw;
+  min-height: max(44px, 9cqw);
+}
+.sheet-head h2 {
+  margin: 0;
+  grid-column: 2;
+}
+.sheet-back {
+  justify-self: start;
+  width: max(44px, 8.6cqw);
+  height: max(44px, 8.6cqw);
+  border-radius: 1.2cqw;
+  border: 0.4cqw solid #121016;
+  background:
+    radial-gradient(ellipse at 40% 22%, rgba(180, 175, 195, 0.28), transparent 55%),
+    linear-gradient(180deg, #6a6576 0%, #5b5667 45%, #2e2a36 100%);
+  box-shadow:
+    inset 0 0.4cqw 0 rgba(255, 255, 255, 0.3),
+    inset 0 -0.35cqw 0.5cqw rgba(0, 0, 0, 0.4),
+    0 0 0 0.28cqw #7a7266;
+  color: #f4e6c4;
+  display: grid;
+  place-items: center;
+}
+.sheet-back svg {
+  width: 46%;
+  height: 46%;
+}
+.sheet-back:active {
+  transform: translateY(0.25cqw);
+}
+.sheet.svc-sheet {
+  animation: svc-sheet-in 160ms ease-out;
+}
+@keyframes svc-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(2cqw);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
 .sheet h3 {
   margin: 2cqw 0 1cqw;
   font-family: var(--font-title);
@@ -2447,11 +2496,6 @@ button {
   color: #6b655a;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-}
-.town-card.shop-featured {
-  grid-column: 1 / -1;
-  background: linear-gradient(180deg, rgba(255, 236, 180, 0.5), rgba(232, 200, 120, 0.28));
-  border-color: #a87828;
 }
 .skillbar {
   display: grid;
@@ -3179,10 +3223,6 @@ button {
   flex-direction: column;
   gap: 1.2cqw;
 }
-.town-card.arsenal-featured {
-  border-color: rgba(168, 120, 40, 0.7);
-  grid-column: 1 / -1;
-}
 .clan-panel {
   display: flex;
   flex-direction: column;
@@ -3727,62 +3767,158 @@ button.lb-row.tap:focus-visible {
   font-weight: 700;
   text-transform: uppercase;
 }
-.town-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1.6cqw;
-}
-.town-card {
-  padding: 2cqw;
-  background: rgba(255, 255, 255, 0.2);
-  border: 0.35cqw solid rgba(60, 54, 44, 0.4);
-  text-align: left;
+/* Clan Services — stone tiles on the parchment, same slab as .btn.stone. */
+.svc {
   display: flex;
   flex-direction: column;
-  gap: 0.8cqw;
+  gap: 1.15cqw;
 }
-.town-card img {
-  width: 9cqw;
-  height: 9cqw;
-  object-fit: contain;
+.svc .clan-group-label {
+  margin: 0;
+  padding-bottom: 0.75cqw;
+  border-bottom: max(1px, 0.4cqw) solid rgba(90, 62, 28, 0.72);
 }
-.town-card b {
-  font-family: var(--font-title);
-  font-size: 3.5cqw;
-  font-weight: 800;
-  color: #2a2420;
+.svc-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.5cqw;
+  align-items: stretch;
 }
-.town-card span {
-  font-size: 2.7cqw;
-  color: #5d574d;
-  line-height: 1.3;
-}
-.town-card .soon {
-  color: #8a281f;
-  font-weight: 800;
-}
-.town-card.clickable {
-  cursor: pointer;
-  font: inherit;
-  color: inherit;
+.svc-tile.btn {
+  flex: none;
+  width: 100%;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1.5cqw;
+  padding: 1.45cqw 1.6cqw;
   text-align: left;
-  transition: border-color 0.15s ease, transform 0.15s ease;
+  text-shadow: none;
+  color: #f6efe2;
+  font-size: 3.1cqw;
+  min-height: max(68px, 15.5cqw);
+  border-radius: 1.2cqw;
+  transition: transform 0.12s ease, filter 0.12s ease, box-shadow 0.12s ease;
 }
-.town-card.clickable:hover,
-.town-card.clickable:focus-visible {
-  border-color: #a87828;
-  outline: none;
-  box-shadow: 0 0 0 0.4cqw rgba(168, 120, 40, 0.45);
-  transform: translateY(-0.3cqw);
+.svc-tile.svc-wide {
+  grid-column: 1 / -1;
 }
-.town-card .live {
-  color: #1a5c24;
+.svc-tile.svc-featured.btn {
+  box-shadow:
+    inset 0 0.55cqw 0 rgba(255, 255, 255, 0.34),
+    inset 0 -0.55cqw 0.85cqw rgba(0, 0, 0, 0.42),
+    0 0 0 0.4cqw var(--gold),
+    0 0.65cqw 0 rgba(0, 0, 0, 0.4);
+}
+.svc-tile.btn:hover,
+.svc-tile.btn:focus-visible {
+  filter: brightness(1.12);
+  transform: translateY(-0.22cqw);
+  box-shadow:
+    inset 0 0.55cqw 0 rgba(255, 255, 255, 0.4),
+    inset 0 -0.55cqw 0.85cqw rgba(0, 0, 0, 0.42),
+    0 0 0 0.4cqw var(--gold),
+    0 0.65cqw 0 rgba(0, 0, 0, 0.4);
+}
+.svc-tile.btn:active {
+  filter: brightness(0.9);
+  transform: translateY(0.32cqw);
+}
+.svc-tile.svc-featured.btn:active {
+  box-shadow:
+    inset 0 0.45cqw 0.8cqw rgba(0, 0, 0, 0.45),
+    0 0 0 0.35cqw #c4922a,
+    0 0.2cqw 0 rgba(0, 0, 0, 0.35);
+}
+.svc-medal {
+  position: relative;
+  width: 11cqw;
+  height: 11cqw;
+  min-width: 40px;
+  min-height: 40px;
+  border-radius: 50%;
+  overflow: hidden;
+  flex: none;
+  background: radial-gradient(circle at 40% 30%, #4a4552, #1d1b24);
+  border: 0.4cqw solid #121016;
+  box-shadow: 0 0 0 0.28cqw #7a7266, inset 0 0 1cqw rgba(0, 0, 0, 0.65);
+}
+.svc-medal img {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 86%;
+  height: 86%;
+  max-width: none;
+  object-fit: contain;
+  object-position: center;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.svc-medal img.svc-ico-slim {
+  width: 108%;
+  height: 108%;
+}
+.svc-medal img.svc-ico-plate {
+  width: 136%;
+  height: 136%;
+  object-fit: cover;
+}
+.svc-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.28cqw;
+}
+.svc-copy b {
+  font-family: var(--font-title);
   font-weight: 800;
-  font-size: 2.5cqw;
+  font-size: 3.35cqw;
+  line-height: 1.05;
+  color: #f6efe2;
+  text-shadow: 0 0.18cqw 0 rgba(0, 0, 0, 0.45);
 }
-/* Set Tracker card copy — darker secondary ink for AA on parchment. */
-.town-card[data-action='set-progress'] span:not(.live) {
-  color: #3a342c;
+.svc-status {
+  font-family: var(--font-ui);
+  font-weight: 700;
+  font-size: 2.45cqw;
+  line-height: 1.2;
+  color: var(--gold);
+}
+.svc-go {
+  width: 4.4cqw;
+  height: 4.4cqw;
+  min-width: 16px;
+  min-height: 16px;
+  color: #f4e6c4;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.svc-go svg {
+  width: 100%;
+  height: 100%;
+}
+@media (prefers-reduced-motion: reduce) {
+  .svc-tile.btn,
+  .sheet.svc-sheet {
+    transition: none;
+    animation: none;
+  }
+}
+/* Narrow parchment (landscape cinema, SE) — full-width rows so titles stay whole. */
+@container pane (max-width: 340px) {
+  .svc-grid {
+    grid-template-columns: 1fr;
+    gap: 1cqw;
+  }
+  .svc-copy b,
+  .svc-status {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
 
 /* Set progress + Fortune tracker (Town / Hero) */
@@ -4845,18 +4981,8 @@ img.safe-img:not([data-ok]) {
 }
 
 /* ---- Quest Hub modal ---- */
-.dim.quest-hub-dim .sheet.quest-hub {
-  animation: qh-open 0.28s ease-out;
-}
-@keyframes qh-open {
-  from {
-    opacity: 0;
-    transform: translateY(3cqw) scale(0.96);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
+.dim.quest-hub-dim .sheet.quest-hub.svc-sheet {
+  animation: svc-sheet-in 160ms ease-out;
 }
 .qh-tabs {
   display: grid;
@@ -5645,6 +5771,42 @@ img.safe-img:not([data-ok]) {
   #frame.landscape-phone .sheet h2 {
     font-size: clamp(15px, 4cqh, 20px);
     margin-bottom: 0.6cqh;
+  }
+  #frame.landscape-phone .sheet-head {
+    margin-bottom: 0.5cqh;
+    min-height: 40px;
+  }
+  #frame.landscape-phone .sheet-head h2 {
+    margin-bottom: 0;
+  }
+  #frame.landscape-phone .sheet-back {
+    width: 40px;
+    height: 40px;
+  }
+  #frame.landscape-phone .svc-grid {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  #frame.landscape-phone .svc-tile.btn {
+    min-height: 46px;
+    padding: 5px 8px;
+    gap: 8px;
+  }
+  #frame.landscape-phone .svc-medal {
+    width: 32px;
+    height: 32px;
+    min-width: 32px;
+    min-height: 32px;
+  }
+  #frame.landscape-phone .svc-copy b {
+    font-size: 13px;
+  }
+  #frame.landscape-phone .svc-status {
+    font-size: 11px;
+  }
+  #frame.landscape-phone .svc-go {
+    width: 16px;
+    height: 16px;
   }
   #frame.landscape-phone .sheet h3 {
     font-size: clamp(12px, 3cqh, 15px);
