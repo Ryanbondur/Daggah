@@ -27,6 +27,16 @@ export { CLAN_MAX_SIZE };
 export const TOKEN_WIN = 20;
 export const TOKEN_LOSS = 5;
 export const TOKEN_DAY_CAP = 200;
+/**
+ * Wins per calendar day that add to season score.
+ * Matches a Nightscar token-cap day (200 tokens / 25 per win).
+ * Queue vs AI and live fights share this cap.
+ */
+export const SEASON_WIN_DAY_CAP = 8;
+/** Weekly clan goal from the Act 3 queue floor. Dust + tokens, no crystals. */
+export const CLAN_WEEKLY_WINS = 3;
+export const CLAN_WEEKLY_DUST = 80;
+export const CLAN_WEEKLY_TOKENS = 40;
 export const SEASON_DAYS = 30;
 export const SEASON_MS = SEASON_DAYS * 86_400_000;
 /** Season board / leaderboard view — top N clans (no fake empty rows below). */
@@ -542,6 +552,27 @@ export function applyTokenCap(earnedToday: number, gain: number): { awarded: num
   return { awarded, earnedToday: earnedToday + awarded };
 }
 
+/**
+ * First {@link SEASON_WIN_DAY_CAP} wins each day count toward season score.
+ * Losses do not spend the cap. Further wins still update the W/L record.
+ */
+export function applySeasonWinCap(
+  countedToday: number,
+  won: boolean,
+): { counted: boolean; countedToday: number } {
+  const today = Math.max(0, Math.floor(countedToday) || 0);
+  if (!won || today >= SEASON_WIN_DAY_CAP) return { counted: false, countedToday: today };
+  return { counted: true, countedToday: today + 1 };
+}
+
+/** Wins that feed {@link clanSeasonScore}. Omit scoreWins to count every recorded win. */
+export function countedSeasonWins(wins: number, scoreWins?: number): number {
+  if (typeof scoreWins === 'number' && Number.isFinite(scoreWins)) {
+    return Math.max(0, Math.floor(scoreWins));
+  }
+  return Math.max(0, Math.floor(wins) || 0);
+}
+
 /** Season ranking score shared by live board + local stub rivals. */
 export function clanSeasonScore(wins: number, losses: number, tokens: number, members: number): number {
   return Math.max(0, wins * 100 + tokens + members * 8 - losses * 12);
@@ -576,7 +607,15 @@ const RIVAL_CLANS = [
 /** Deterministic local rival board for the current season + optional player clan. */
 export function buildClanLeaderboard(
   seasonId: number,
-  player: { name: string; wins: number; losses: number; tokens: number; members: number } | null,
+  player: {
+    name: string;
+    wins: number;
+    losses: number;
+    tokens: number;
+    members: number;
+    /** Wins that count in the score. Defaults to `wins`. */
+    scoreWins?: number;
+  } | null,
 ): ClanLeaderboardEntry[] {
   const rivals: ClanLeaderboardEntry[] = RIVAL_CLANS.map((name, i) => {
     const seed = (seasonId * 97 + i * 13) % 1000;
@@ -597,7 +636,12 @@ export function buildClanLeaderboard(
     rivals.push({
       rank: 0,
       name: player.name,
-      score: clanSeasonScore(player.wins, player.losses, player.tokens, player.members),
+      score: clanSeasonScore(
+        countedSeasonWins(player.wins, player.scoreWins),
+        player.losses,
+        player.tokens,
+        player.members,
+      ),
       wins: player.wins,
       members: player.members,
       isPlayer: true,

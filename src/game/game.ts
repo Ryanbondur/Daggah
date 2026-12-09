@@ -124,8 +124,13 @@ import {
 import {
   CLAN_CREATE_COST,
   CLAN_MAX_SIZE,
+  CLAN_WEEKLY_DUST,
+  CLAN_WEEKLY_TOKENS,
+  CLAN_WEEKLY_WINS,
+  SEASON_WIN_DAY_CAP,
   TOKEN_DAY_CAP,
   admitRealMember,
+  applySeasonWinCap,
   applyTokenCap,
   canApproveJoins,
   canKickAi,
@@ -266,6 +271,7 @@ import { sanitizePlainText } from '../util/text';
 import type { SaveData, Storage } from './state';
 import {
   BAG_CAP,
+  CRYSTAL_KEY_DAY_CAP,
   DUNGEON_CRYSTAL_COST_PER_KEY,
   KEY_CAP,
   KEY_REGEN_MS,
@@ -381,6 +387,19 @@ export const CLAN_VENDOR: {
     nightscarOnly: true,
   },
 ];
+
+/**
+ * One epic and one legendary per calendar day.
+ * A full set takes at least 7 buys (one per day), not two token-cap days.
+ */
+export function armorerOfferIndices(key: string): number[] {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(key);
+  if (!match) return [0, 4];
+  const utc = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  if (!Number.isFinite(utc)) return [0, 4];
+  const ordinal = Math.floor(utc / 86_400_000);
+  return [((ordinal % 4) + 4) % 4, 4 + (((ordinal % 3) + 3) % 3)];
+}
 
 /** How many strongest members the clan inspect sheet lists. */
 export const CLAN_INSPECT_TOP_MEMBERS = 3;
@@ -507,6 +526,9 @@ export class Game {
     this.refreshKeys();
     this.refreshDaily();
     this.refreshShop();
+    this.refreshClanTokenDay();
+    this.refreshCrystalKeyDay();
+    this.refreshClanWeekly();
     this.noteSeasonLogin();
     if (!availableSpeeds(this.save.level).includes(this.save.settings.speed)) {
       this.save.settings.speed = 1;
@@ -554,6 +576,7 @@ export class Game {
     losses: number;
     tokens: number;
     members: number;
+    scoreWins: number;
   } | null {
     const clan = this.save.clan;
     if (!clan) return null;
@@ -565,6 +588,7 @@ export class Game {
       losses: record.losses,
       tokens: record.tokens,
       members: clan.members.length,
+      scoreWins: this.save.clanScoreWins,
     };
   }
 
@@ -1476,10 +1500,14 @@ export class Game {
    * Buy dungeon keys with Crystals. Keys only — does not enter/sweep.
    * Returns an error string, or null on success.
    */
-  buyDungeonKeys(count: number): string | null {
-    this.refreshKeys();
+  buyDungeonKeys(count: number, now = Date.now()): string | null {
+    this.refreshKeys(now);
+    this.refreshCrystalKeyDay(now);
     const n = Math.floor(count);
     if (n < 1) return 'Pick at least 1 Key to buy.';
+    const left = CRYSTAL_KEY_DAY_CAP - this.save.crystalKeysBoughtToday;
+    if (left <= 0) return `Daily cap (${CRYSTAL_KEY_DAY_CAP}).`;
+    if (n > left) return `Daily cap (${left} left).`;
     const room = this.dungeonKeyRoom();
     if (n > room) return `Key pouch full (${this.save.keys}/${KEY_CAP}).`;
     const cost = this.crystalCostForDungeonKeys(n);
@@ -1488,6 +1516,7 @@ export class Game {
     }
     this.save.crystals -= cost;
     this.save.keys += n;
+    this.save.crystalKeysBoughtToday += n;
     this.toast(`Bought ${formatDungeonKeyCost(n)} for ${cost} Crystals`, 'good');
     this.changed();
     return null;
@@ -2787,6 +2816,85 @@ export class Game {
       this.save.clanTokensDayKey = key;
       this.save.clanTokensEarnedToday = 0;
     }
+    if (this.save.clanScoreWinsDayKey !== key) {
+      this.save.clanScoreWinsDayKey = key;
+      this.save.clanScoreWinsToday = 0;
+    }
+  }
+
+  refreshCrystalKeyDay(now = Date.now()): void {
+    const key = dayKey(now);
+    if (this.save.crystalKeysDayKey !== key) {
+      this.save.crystalKeysDayKey = key;
+      this.save.crystalKeysBoughtToday = 0;
+    }
+  }
+
+  refreshClanWeekly(now = Date.now()): void {
+    const week = clanRaidWeekKey(now);
+    if (this.save.clanWeeklyWeekKey !== week) {
+      this.save.clanWeeklyWeekKey = week;
+      this.save.clanWeeklyWins = 0;
+      this.save.clanWeeklyClaimed = false;
+    }
+  }
+
+  clanWeeklyUnlocked(): boolean {
+    return meetsClanQueueFloor(this.save.stagesCleared, this.cp);
+  }
+
+  clanWeeklyStatus(now = Date.now()): {
+    unlocked: boolean;
+    wins: number;
+    goal: number;
+    claimed: boolean;
+    ready: boolean;
+    dust: number;
+    tokens: number;
+    text: string;
+  } {
+    this.refreshClanWeekly(now);
+    const unlocked = this.clanWeeklyUnlocked();
+    const wins = this.save.clanWeeklyWins;
+    const claimed = this.save.clanWeeklyClaimed;
+    return {
+      unlocked,
+      wins: Math.min(CLAN_WEEKLY_WINS, wins),
+      goal: CLAN_WEEKLY_WINS,
+      claimed,
+      ready: unlocked && !claimed && wins >= CLAN_WEEKLY_WINS,
+      dust: CLAN_WEEKLY_DUST,
+      tokens: CLAN_WEEKLY_TOKENS,
+      text: `Win ${CLAN_WEEKLY_WINS} clan battles.`,
+    };
+  }
+
+  /** Claim the weekly clan goal. Dust plus tokens inside the day cap. */
+  claimClanWeekly(now = Date.now()): string | null {
+    const status = this.clanWeeklyStatus(now);
+    if (!status.unlocked) return 'Act 3.';
+    if (status.claimed) return 'Already claimed.';
+    if (!status.ready) return `${status.wins}/${status.goal}`;
+    this.save.clanWeeklyClaimed = true;
+    this.save.dust += CLAN_WEEKLY_DUST;
+    this.refreshClanTokenDay(now);
+    const { awarded, earnedToday } = applyTokenCap(this.save.clanTokensEarnedToday, CLAN_WEEKLY_TOKENS);
+    this.save.clanTokensEarnedToday = earnedToday;
+    this.save.clanTokens += awarded;
+    if (this.save.clan) {
+      const prev = readClanSeasonRecord(this.save.clan);
+      this.save.clan = { ...this.save.clan, tokens: prev.tokens + awarded };
+    }
+    const tokenNote = awarded > 0 ? `, +${awarded} tokens` : '';
+    this.toast(`Week: +${CLAN_WEEKLY_DUST} dust${tokenNote}`, 'good');
+    this.changed();
+    return null;
+  }
+
+  private noteClanWeeklyWin(now = Date.now()): void {
+    if (!this.clanWeeklyUnlocked()) return;
+    this.refreshClanWeekly(now);
+    this.save.clanWeeklyWins += 1;
   }
 
   get clan(): ClanData | null {
@@ -3776,6 +3884,9 @@ export class Game {
       liveMatch: !!live,
     });
     this.refreshClanTokenDay();
+    const scoreWin = applySeasonWinCap(this.save.clanScoreWinsToday, result.won);
+    this.save.clanScoreWinsToday = scoreWin.countedToday;
+    if (scoreWin.counted) this.save.clanScoreWins += 1;
     if (usedChallenge) this.save.clanChallengeUpDayKey = dayKey();
     if (matchBracket === 'nightscar') {
       this.save.clanNightscarUnlocked = true;
@@ -3791,9 +3902,11 @@ export class Game {
     const { awarded, earnedToday } = applyTokenCap(this.save.clanTokensEarnedToday, gain);
     this.save.clanTokensEarnedToday = earnedToday;
     this.save.clanTokens += awarded;
-    // Personal quest counters (milestones / dailies).
-    if (result.won) this.save.clanWins += 1;
-    else this.save.clanLosses += 1;
+    // Personal quest counters (milestones / dailies). AI and live share this path.
+    if (result.won) {
+      this.save.clanWins += 1;
+      this.noteClanWeeklyWin();
+    } else this.save.clanLosses += 1;
     // Hall-bound season record — what leave/join and the board bind to.
     if (this.save.clan) {
       const prev = readClanSeasonRecord(this.save.clan);
@@ -3821,6 +3934,8 @@ export class Game {
     const tierNote = ` [${CLAN_BRACKET_LABEL[matchBracket]}${usedChallenge ? '↑' : ''}]`;
     const capNote =
       awarded < gain ? ` (day cap ${TOKEN_DAY_CAP}; +${awarded})` : ` (+${awarded} tokens)`;
+    const scoreNote =
+      result.won && !scoreWin.counted ? ` (score ${SEASON_WIN_DAY_CAP}/day)` : '';
     const modeNote = live
       ? ` vs ${live.enemy.clanName}`
       : livingClanName
@@ -3828,8 +3943,11 @@ export class Game {
         : result.practiceAi || opts?.practiceFallback
           ? ' (AI practice)'
           : '';
-    this.say(`Clan 4v4 ${result.won ? 'WIN' : 'LOSS'}${tierNote}${capNote}${modeNote}.`);
-    this.toast(`${result.won ? 'Victory' : 'Defeat'}${tierNote}${capNote}`, result.won ? 'good' : 'bad');
+    this.say(`Clan 4v4 ${result.won ? 'WIN' : 'LOSS'}${tierNote}${capNote}${scoreNote}${modeNote}.`);
+    this.toast(
+      `${result.won ? 'Victory' : 'Defeat'}${tierNote}${capNote}${scoreNote}`,
+      result.won ? 'good' : 'bad',
+    );
     this.beginPvpPlayback(result, awarded);
     this.changed();
     if (live) {
@@ -3974,14 +4092,23 @@ export class Game {
     this.emit({ t: 'change' });
   }
 
-  buyClanVendor(index: number): string | null {
+  /** Today's Armorer indices into {@link CLAN_VENDOR}. */
+  armorerStock(now = Date.now()): number[] {
+    return armorerOfferIndices(dayKey(now));
+  }
+
+  buyClanVendor(index: number, now = Date.now()): string | null {
     const offer = CLAN_VENDOR[index];
     if (!offer) return 'Unknown offer.';
+    const key = dayKey(now);
+    if (!armorerOfferIndices(key).includes(index)) return 'Not in stock today.';
+    if (this.save.clanArmorerBoughtDayKey === key) return 'Already bought today.';
     if (offer.nightscarOnly && !this.save.clanNightscarUnlocked) {
       return 'Nightscar bracket unlock required for this piece.';
     }
     if (this.save.clanTokens < offer.cost) return `Need ${offer.cost} clan tokens.`;
     this.save.clanTokens -= offer.cost;
+    this.save.clanArmorerBoughtDayKey = key;
     const gl = Math.max(18, Math.min(20, this.save.level));
     const item = rollItem(this.rng, {
       gearLevel: gl,

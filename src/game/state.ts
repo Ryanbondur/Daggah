@@ -11,6 +11,7 @@ import { emptyStats, HERO_CLASSES, STAT_KEYS } from '../data/types';
 import { sanitizeDomId, sanitizePlainText } from '../util/text';
 import type { ClanData, SeasonData } from './clan';
 import {
+  SEASON_WIN_DAY_CAP,
   defaultSeason,
   normalizeClanMember,
   sanitizeClanCode,
@@ -51,6 +52,11 @@ export const KEY_CAP = 8;
 export const KEY_REGEN_MS = 30 * 60 * 1000;
 /** Crystal buy-in per dungeon key (act-scaled total = keys × this). */
 export const DUNGEON_CRYSTAL_COST_PER_KEY = 50;
+/**
+ * Crystal key buys per calendar day. Regen stays 1 / 30 min (cap 8).
+ * Four buys is one extra Nightscar run — a catch-up, not a second clock.
+ */
+export const CRYSTAL_KEY_DAY_CAP = 4;
 /** @deprecated Prefer `dungeonCrystalCost(actId)`. Early-act (1 key) crystal buy-in. */
 export const DUNGEON_CRYSTAL_COST = DUNGEON_CRYSTAL_COST_PER_KEY;
 
@@ -151,6 +157,19 @@ export interface SaveData {
   clanTokensDayKey: string;
   clanWins: number;
   clanLosses: number;
+  /** Season wins that have counted toward score (daily cap applied). */
+  clanScoreWins: number;
+  clanScoreWinsToday: number;
+  clanScoreWinsDayKey: string;
+  /** Crystal dungeon-key purchases on crystalKeysDayKey. */
+  crystalKeysBoughtToday: number;
+  crystalKeysDayKey: string;
+  /** Calendar day the Clan Armorer sale was used. Empty = not bought today. */
+  clanArmorerBoughtDayKey: string;
+  /** ISO week for the pre-Act-10 weekly clan goal. */
+  clanWeeklyWeekKey: string;
+  clanWeeklyWins: number;
+  clanWeeklyClaimed: boolean;
   /** Calendar day key when the free challenge-up was spent (empty = unused). */
   clanChallengeUpDayKey: string;
   /** Unlocks Nightscar-exclusive Clan Armorer legendaries after a Nightscar match. */
@@ -264,6 +283,15 @@ export function defaultSave(now = Date.now()): SaveData {
     clanTokensDayKey: new Date(now).toISOString().slice(0, 10),
     clanWins: 0,
     clanLosses: 0,
+    clanScoreWins: 0,
+    clanScoreWinsToday: 0,
+    clanScoreWinsDayKey: new Date(now).toISOString().slice(0, 10),
+    crystalKeysBoughtToday: 0,
+    crystalKeysDayKey: new Date(now).toISOString().slice(0, 10),
+    clanArmorerBoughtDayKey: '',
+    clanWeeklyWeekKey: clanRaidWeekKey(now),
+    clanWeeklyWins: 0,
+    clanWeeklyClaimed: false,
     clanChallengeUpDayKey: '',
     clanNightscarUnlocked: false,
     clanNightscarMmr: 0,
@@ -521,6 +549,15 @@ function migrateClanFields(parsed: Partial<SaveData>, fresh: SaveData, now: numb
   | 'clanTokensDayKey'
   | 'clanWins'
   | 'clanLosses'
+  | 'clanScoreWins'
+  | 'clanScoreWinsToday'
+  | 'clanScoreWinsDayKey'
+  | 'crystalKeysBoughtToday'
+  | 'crystalKeysDayKey'
+  | 'clanArmorerBoughtDayKey'
+  | 'clanWeeklyWeekKey'
+  | 'clanWeeklyWins'
+  | 'clanWeeklyClaimed'
   | 'clanChallengeUpDayKey'
   | 'clanNightscarUnlocked'
   | 'clanNightscarMmr'
@@ -544,6 +581,18 @@ function migrateClanFields(parsed: Partial<SaveData>, fresh: SaveData, now: numb
   | 'seasonLegacy'
 > {
   const day = new Date(now).toISOString().slice(0, 10);
+  const clan = parsed.clan
+    ? sanitizeClan(parsed.clan, {
+        wins: parsed.clanWins,
+        losses: parsed.clanLosses,
+        tokens: parsed.clanTokens,
+      })
+    : null;
+  const legacyScoreWins = clan
+    ? (clan.wins ?? 0)
+    : typeof parsed.clanWins === 'number' && Number.isFinite(parsed.clanWins)
+      ? Math.max(0, Math.floor(parsed.clanWins))
+      : 0;
   const tut = parsed.tutorial;
   let tutorial: TutorialState;
   if (tut && typeof tut.step === 'number') {
@@ -564,6 +613,28 @@ function migrateClanFields(parsed: Partial<SaveData>, fresh: SaveData, now: numb
       typeof parsed.clanTokensDayKey === 'string' ? parsed.clanTokensDayKey : fresh.clanTokensDayKey,
     clanWins: typeof parsed.clanWins === 'number' ? parsed.clanWins : 0,
     clanLosses: typeof parsed.clanLosses === 'number' ? parsed.clanLosses : 0,
+    clanScoreWins:
+      typeof parsed.clanScoreWins === 'number' && Number.isFinite(parsed.clanScoreWins)
+        ? Math.max(0, Math.floor(parsed.clanScoreWins))
+        : legacyScoreWins,
+    clanScoreWinsToday: normalizeNonNegInt(parsed.clanScoreWinsToday, SEASON_WIN_DAY_CAP),
+    clanScoreWinsDayKey:
+      typeof parsed.clanScoreWinsDayKey === 'string' && parsed.clanScoreWinsDayKey
+        ? parsed.clanScoreWinsDayKey
+        : day,
+    crystalKeysBoughtToday: normalizeNonNegInt(parsed.crystalKeysBoughtToday, CRYSTAL_KEY_DAY_CAP),
+    crystalKeysDayKey:
+      typeof parsed.crystalKeysDayKey === 'string' && parsed.crystalKeysDayKey
+        ? parsed.crystalKeysDayKey
+        : day,
+    clanArmorerBoughtDayKey:
+      typeof parsed.clanArmorerBoughtDayKey === 'string' ? parsed.clanArmorerBoughtDayKey : '',
+    clanWeeklyWeekKey:
+      typeof parsed.clanWeeklyWeekKey === 'string' && parsed.clanWeeklyWeekKey
+        ? parsed.clanWeeklyWeekKey
+        : clanRaidWeekKey(now),
+    clanWeeklyWins: normalizeNonNegInt(parsed.clanWeeklyWins, 99),
+    clanWeeklyClaimed: !!parsed.clanWeeklyClaimed,
     clanChallengeUpDayKey:
       typeof parsed.clanChallengeUpDayKey === 'string' ? parsed.clanChallengeUpDayKey : '',
     clanNightscarUnlocked: !!parsed.clanNightscarUnlocked,
@@ -571,13 +642,7 @@ function migrateClanFields(parsed: Partial<SaveData>, fresh: SaveData, now: numb
       typeof parsed.clanNightscarMmr === 'number' && Number.isFinite(parsed.clanNightscarMmr)
         ? Math.max(0, Math.round(parsed.clanNightscarMmr))
         : 0,
-    clan: parsed.clan
-      ? sanitizeClan(parsed.clan, {
-          wins: parsed.clanWins,
-          losses: parsed.clanLosses,
-          tokens: parsed.clanTokens,
-        })
-      : null,
+    clan,
     clanHumanId:
       typeof parsed.clanHumanId === 'string' && parsed.clanHumanId.trim()
         ? sanitizeDomId(parsed.clanHumanId, 48)

@@ -573,6 +573,8 @@ describe('dungeon key cost by act', () => {
 
     // Bulk remaining room toward Nightscar (needs 4) — still short until more buy
     expect(game.sweepDungeon('nightscar-apex')).toBe(false);
+    expect(game.buyDungeonKeys(2)).toMatch(/Daily cap/i);
+    game.save.crystalKeysDayKey = '1999-01-01';
     expect(game.buyDungeonKeys(2)).toBeNull();
     expect(game.save.keys).toBe(4);
     expect(game.save.crystals).toBe(150);

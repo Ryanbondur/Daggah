@@ -221,7 +221,8 @@ describe('class armor icons', () => {
         game.save.clanTokens = 9999;
         game.save.clanNightscarUnlocked = true;
         game.save.pending = [];
-        for (let i = 0; i < 12; i++) game.buyClanVendor(i);
+        // 1970-01-02 stocks the epic chest (armor) plus a legendary.
+        expect(game.buyClanVendor(1, Date.UTC(1970, 0, 2))).toBeNull();
         const bought = game.save.pending.filter((it) => isArmorSlot(it.slot));
         expect(bought.length).toBeGreaterThan(0);
         for (const a of bought) {

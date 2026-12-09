@@ -117,7 +117,8 @@ describe('clan CP brackets', () => {
     const game = await readyClanGame(7);
     game.save.clanTokens = 80;
     game.save.level = 18;
-    expect(game.buyClanVendor(4)).toMatch(/Nightscar/i);
+    const stockDay = Date.UTC(1970, 0, 1);
+    expect(game.buyClanVendor(4, stockDay)).toMatch(/Nightscar/i);
 
     for (const m of game.save.clan!.members) {
       if (!m.isPlayer) m.cp = 2200;
@@ -126,7 +127,7 @@ describe('clan CP brackets', () => {
     expect(game.queueClanPvp()).toBeNull();
     game.finishPvpPlayback({ force: true });
     expect(game.save.clanNightscarUnlocked).toBe(true);
-    expect(game.buyClanVendor(4)).toBeNull();
+    expect(game.buyClanVendor(4, stockDay)).toBeNull();
     expect(game.save.clanTokens).toBeLessThan(80);
   });
 

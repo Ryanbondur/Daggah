@@ -16,6 +16,7 @@ import {
   admitRealMember,
   buildAiMember,
   clanSeasonScore,
+  countedSeasonWins,
   pickQueueRoster,
   pickStrongestForClass,
   sanitizeClanCode,
@@ -690,6 +691,7 @@ export function buildLivingClanLeaderboard(
     tokens: number;
     members: number;
     code?: string;
+    scoreWins?: number;
   } | null,
 ): ClanLeaderboardEntry[] {
   const rivals = livingAiClansToBoardEntries(world.clans);
@@ -697,7 +699,12 @@ export function buildLivingClanLeaderboard(
     rivals.push({
       rank: 0,
       name: player.name,
-      score: clanSeasonScore(player.wins, player.losses, player.tokens, player.members),
+      score: clanSeasonScore(
+        countedSeasonWins(player.wins, player.scoreWins),
+        player.losses,
+        player.tokens,
+        player.members,
+      ),
       wins: player.wins,
       members: player.members,
       isPlayer: true,

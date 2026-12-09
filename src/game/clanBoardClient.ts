@@ -9,7 +9,7 @@
  * AI dens from the local season world so the board stays competitive (top 100).
  */
 import type { ClanLeaderboardEntry } from './clan';
-import { buildClanLeaderboard, CLAN_BOARD_TOP_N, clanSeasonScore } from './clan';
+import { buildClanLeaderboard, CLAN_BOARD_TOP_N, clanSeasonScore, countedSeasonWins } from './clan';
 
 export const CLAN_BOARD_PATH = '/api/daggah-clan-board';
 
@@ -61,7 +61,16 @@ function asEntry(raw: LiveEntry, playerCode: string | null): ClanLeaderboardEntr
  */
 export function mergePlayerOntoBoard(
   entries: ClanLeaderboardEntry[],
-  player: { name: string; code?: string; wins: number; losses: number; tokens: number; members: number } | null,
+  player: {
+    name: string;
+    code?: string;
+    wins: number;
+    losses: number;
+    tokens: number;
+    members: number;
+    /** When set, season score uses this win count. Displayed wins stay the full record. */
+    scoreWins?: number;
+  } | null,
 ): ClanLeaderboardEntry[] {
   const next = entries.map((e) => ({ ...e, isPlayer: false }));
   if (!player) {
@@ -69,7 +78,12 @@ export function mergePlayerOntoBoard(
     return next.map((e, i) => ({ ...e, rank: i + 1 }));
   }
   const code = player.code?.trim().toUpperCase() || '';
-  const score = clanSeasonScore(player.wins, player.losses, player.tokens, player.members);
+  const score = clanSeasonScore(
+    countedSeasonWins(player.wins, player.scoreWins),
+    player.losses,
+    player.tokens,
+    player.members,
+  );
   const existingIdx = next.findIndex(
     (e) => (code && e.code === code) || (!code && e.name === player.name),
   );
@@ -86,14 +100,22 @@ export function mergePlayerOntoBoard(
   };
   if (existingIdx >= 0) {
     const prev = next[existingIdx]!;
+    const wins = Math.max(prev.wins, mine.wins);
+    const members = Math.max(prev.members, mine.members);
+    const tokens = Math.max(prev.tokens ?? 0, mine.tokens ?? 0);
+    const losses = Math.max(prev.losses ?? 0, mine.losses ?? 0);
+    // Capped score wins must not be replaced by an uncapped live win total.
+    const scored =
+      player.scoreWins == null
+        ? Math.max(prev.score, mine.score)
+        : clanSeasonScore(countedSeasonWins(wins, player.scoreWins), losses, tokens, members);
     next[existingIdx] = {
       ...mine,
-      // Prefer the stronger of live vs local so a lagging sync does not demote.
-      score: Math.max(prev.score, mine.score),
-      wins: Math.max(prev.wins, mine.wins),
-      members: Math.max(prev.members, mine.members),
-      tokens: Math.max(prev.tokens ?? 0, mine.tokens ?? 0),
-      losses: Math.max(prev.losses ?? 0, mine.losses ?? 0),
+      score: scored,
+      wins,
+      members,
+      tokens,
+      losses,
     };
   } else {
     next.push(mine);

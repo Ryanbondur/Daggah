@@ -813,7 +813,7 @@ describe('clan armorer + season', () => {
     game.save.clanTokens = 80;
     game.save.level = 18;
     game.save.clanNightscarUnlocked = true;
-    expect(game.buyClanVendor(4)).toBeNull(); // legendary weapon (Nightscar unlock)
+    expect(game.buyClanVendor(4, Date.UTC(1970, 0, 1))).toBeNull(); // legendary weapon in that day's stock
     expect(game.save.clanTokens).toBe(0);
     expect(game.save.pending[0]?.setId).toBe('clanforged');
     expect(game.save.pending[0]?.icon).toBe('k');
