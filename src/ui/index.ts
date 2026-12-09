@@ -104,8 +104,10 @@ export function mountUI(
       <b id="crystal-val">0</b>
     </div>
     <button type="button" class="quest-fab" id="quest-fab" data-action="quest-hub" aria-label="Quest Hub" title="Quest Hub">
-      <span class="quest-fab-glyph" aria-hidden="true">${ICON.quest}</span>
-      <span class="quest-fab-shine" aria-hidden="true"></span>
+      <span class="quest-fab-face" aria-hidden="true">
+        <span class="quest-fab-glyph">${ICON.quest}</span>
+        <span class="quest-fab-shine"></span>
+      </span>
       <span class="quest-fab-bang" id="quest-fab-bang" hidden>!</span>
     </button>
     <section id="pane"></section>

@@ -69,8 +69,9 @@ import {
   QUESTS,
   dailyCounterKey,
   dailyQuestById,
-  dailyQuestForDay,
-  nextDailyQuest,
+  dailyQuestsForDay,
+  expandDailyQuestIds,
+  nextDailyQuestAvoiding,
 } from '../data/quests';
 import type { QuestDef } from '../data/quests';
 import { SEASON_MILESTONES } from '../data/season';
@@ -2276,18 +2277,27 @@ export class Game {
 
   refreshDaily(now = Date.now()): void {
     const key = dayKey(now);
-    if (this.save.daily.dayKey === key) return;
+    if (this.save.daily.dayKey === key) {
+      const ids = expandDailyQuestIds(this.save.daily.questIds ?? []);
+      const same =
+        ids.length === this.save.daily.questIds.length &&
+        ids.every((id, i) => id === this.save.daily.questIds[i]);
+      if (!same) {
+        this.save.daily.questIds = ids;
+        this.save.daily.claimedIds = this.save.daily.claimedIds.filter((id) => ids.includes(id));
+      }
+      return;
+    }
     const day = seasonDay(this.save.season, now);
-    const q = dailyQuestForDay(day - 1);
     this.save.daily = {
       dayKey: key,
-      questId: q.id,
+      questIds: dailyQuestsForDay(day - 1).map((q) => q.id),
       stages: 0,
       dungeons: 0,
       salvage: 0,
       clan: 0,
       fullLoadout: this.save.loadout.length >= BAR_SIZE ? 1 : 0,
-      claimed: false,
+      claimedIds: [],
       rerolls: 0,
     };
   }
@@ -2546,23 +2556,45 @@ export class Game {
     }
   }
 
+  /** Today's three dailies, with progress against the shared counters. */
+  dailySlots(): {
+    index: number;
+    quest: QuestDef;
+    progress: number;
+    claimed: boolean;
+    ready: boolean;
+  }[] {
+    this.refreshDaily();
+    return this.save.daily.questIds.map((id, index) => {
+      const quest = dailyQuestById(id) ?? dailyQuestsForDay(Math.max(0, this.seasonDay - 1))[index]!;
+      const counter = dailyCounterKey(quest.id);
+      const raw = this.save.daily[counter];
+      const progress = Math.min(quest.goal, typeof raw === 'number' ? raw : 0);
+      const claimed = this.save.daily.claimedIds.includes(quest.id);
+      return {
+        index,
+        quest,
+        progress,
+        claimed,
+        ready: !claimed && progress >= quest.goal,
+      };
+    });
+  }
+
+  /** Lead daily (first of today's three). */
   get dailyQuest(): QuestDef {
-    this.refreshDaily();
-    const byId = dailyQuestById(this.save.daily.questId);
-    if (byId) return byId;
-    return dailyQuestForDay(Math.max(0, this.seasonDay - 1));
+    return this.dailySlots()[0]!.quest;
   }
 
-  dailyProgress(): number {
-    this.refreshDaily();
-    const q = this.dailyQuest;
-    const key = dailyCounterKey(q.id);
-    const v = this.save.daily[key];
-    return Math.min(q.goal, typeof v === 'number' ? v : 0);
+  dailyProgress(questId?: string): number {
+    const slots = this.dailySlots();
+    const slot = (questId ? slots.find((s) => s.quest.id === questId) : slots[0]) ?? slots[0];
+    return slot?.progress ?? 0;
   }
 
+  /** True when any of today's dailies is complete and unclaimed. */
   dailyReady(): boolean {
-    return !this.save.daily.claimed && this.dailyProgress() >= this.dailyQuest.goal;
+    return this.dailySlots().some((s) => s.ready);
   }
 
   /** Remaining paid daily rerolls today. */
@@ -2576,32 +2608,43 @@ export class Game {
   }
 
   /**
-   * Swap today's daily for the next pool entry. Cost: DAILY_REROLL_CRYSTAL_COST crystals,
-   * up to DAILY_REROLL_LIMIT times per calendar day. Blocked after claim.
+   * Swap one of today's dailies for the next pool entry that isn't already active.
+   * Cost: DAILY_REROLL_CRYSTAL_COST crystals, up to DAILY_REROLL_LIMIT times per
+   * calendar day (shared across the three). Blocked on a claimed slot.
    */
-  rerollDaily(): string | null {
+  rerollDaily(index = 0): string | null {
     this.refreshDaily();
-    if (this.save.daily.claimed) return 'Daily already claimed.';
+    const slots = this.dailySlots();
+    const slot = slots[index];
+    if (!slot) return 'Unknown daily.';
+    if (slot.claimed) return 'Daily already claimed.';
     if (this.dailyRerollsLeft() <= 0) return `Reroll limit (${DAILY_REROLL_LIMIT}/day) reached.`;
     const cost = this.dailyRerollCost();
     if (this.save.crystals < cost) return `Need ${cost} crystals to reroll.`;
-    const next = nextDailyQuest(this.save.daily.questId);
+    const avoid = this.save.daily.questIds.filter((_, i) => i !== index);
+    const next = nextDailyQuestAvoiding(slot.quest.id, avoid);
+    if (next.id === slot.quest.id || avoid.includes(next.id)) return 'No other daily to roll.';
     this.save.crystals -= cost;
-    this.save.daily.questId = next.id;
+    const questIds = [...this.save.daily.questIds];
+    questIds[index] = next.id;
+    this.save.daily.questIds = questIds;
     this.save.daily.rerolls = (this.save.daily.rerolls || 0) + 1;
     this.toast(`Daily rerolled (−${cost} crystals)`, 'info');
     this.changed();
     return null;
   }
 
-  claimDaily(): boolean {
+  /** Claim one completed daily. Omit questId to claim the first one that is ready. */
+  claimDaily(questId?: string): boolean {
     this.refreshDaily();
-    const q = this.dailyQuest;
-    if (this.save.daily.claimed || this.dailyProgress() < q.goal) return false;
+    const slots = this.dailySlots();
+    const slot = questId ? slots.find((s) => s.quest.id === questId) : slots.find((s) => s.ready);
+    if (!slot || slot.claimed || slot.progress < slot.quest.goal) return false;
+    const q = slot.quest;
     this.save.crystals += q.reward.crystals ?? 0;
     this.save.dust += q.reward.dust ?? 0;
     this.save.keys += q.reward.keys ?? 0;
-    this.save.daily.claimed = true;
+    this.save.daily.claimedIds = [...this.save.daily.claimedIds, q.id];
     this.toast(`Daily complete: ${q.text}`, 'good');
     this.changed();
     return true;

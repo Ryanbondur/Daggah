@@ -182,24 +182,136 @@ export const DAILY_QUESTS: QuestDef[] = [
 
 export type DailyCounterKey = 'stages' | 'dungeons' | 'salvage' | 'clan' | 'fullLoadout';
 
-/** Crystal cost per paid daily reroll (keeps sinks near half a typical daily payout). */
+/** How many distinct dailies a player has on the board each calendar day. */
+export const DAILY_QUEST_COUNT = 3;
+
+/** Crystal cost per paid daily reroll (one quest, not the whole board). */
 export const DAILY_REROLL_CRYSTAL_COST = 50;
-/** Max daily quest rerolls per calendar day (first + second both cost crystals). */
+/**
+ * Paid rerolls per calendar day, shared across all three dailies.
+ * Same sink as the single-daily board: 50 crystals, twice a day.
+ */
 export const DAILY_REROLL_LIMIT = 2;
 
-export function dailyQuestForDay(dayIndex: number): QuestDef {
-  return DAILY_QUESTS[((dayIndex % DAILY_QUESTS.length) + DAILY_QUESTS.length) % DAILY_QUESTS.length];
+export interface DailyQuestSave {
+  dayKey: string;
+  /** Active daily ids today. Length is DAILY_QUEST_COUNT after normalize. */
+  questIds: string[];
+  stages: number;
+  dungeons: number;
+  salvage: number;
+  clan: number;
+  fullLoadout: number;
+  /** Ids from questIds that have been claimed today. */
+  claimedIds: string[];
+  rerolls: number;
 }
 
 export function dailyQuestById(id: string): QuestDef | undefined {
   return DAILY_QUESTS.find((q) => q.id === id);
 }
 
-/** Next daily in the pool after `currentId` (wraps). Used by paid rerolls. */
+/** First `count` distinct dailies for a season day, rotating through the pool. */
+export function dailyQuestsForDay(dayIndex: number, count = DAILY_QUEST_COUNT): QuestDef[] {
+  const n = DAILY_QUESTS.length;
+  if (n === 0 || count <= 0) return [];
+  const start = ((Math.floor(dayIndex) % n) + n) % n;
+  const take = Math.min(count, n);
+  return Array.from({ length: take }, (_, i) => DAILY_QUESTS[(start + i) % n]!);
+}
+
+/** Lead daily for a season day (first of the day's trio). */
+export function dailyQuestForDay(dayIndex: number): QuestDef {
+  return dailyQuestsForDay(dayIndex, 1)[0] ?? DAILY_QUESTS[0]!;
+}
+
+/** Next daily in the pool after `currentId` (wraps). */
 export function nextDailyQuest(currentId: string): QuestDef {
   const i = DAILY_QUESTS.findIndex((q) => q.id === currentId);
   const from = i >= 0 ? i : 0;
   return DAILY_QUESTS[(from + 1) % DAILY_QUESTS.length]!;
+}
+
+/** Next pool entry that is not `currentId` and not already on today's board. */
+export function nextDailyQuestAvoiding(currentId: string, avoid: readonly string[]): QuestDef {
+  const n = DAILY_QUESTS.length;
+  const start = DAILY_QUESTS.findIndex((q) => q.id === currentId);
+  const from = start >= 0 ? start : 0;
+  const blocked = new Set(avoid);
+  blocked.add(currentId);
+  for (let step = 1; step <= n; step++) {
+    const q = DAILY_QUESTS[(from + step) % n]!;
+    if (!blocked.has(q.id)) return q;
+  }
+  return nextDailyQuest(currentId);
+}
+
+/** Keep `seed` order, then fill to `count` distinct pool ids. */
+export function expandDailyQuestIds(seed: readonly string[], count = DAILY_QUEST_COUNT): string[] {
+  const want = Math.min(count, DAILY_QUESTS.length);
+  const ids: string[] = [];
+  const push = (id: string): void => {
+    if (ids.length >= want) return;
+    if (!dailyQuestById(id) || ids.includes(id)) return;
+    ids.push(id);
+  };
+  for (const id of seed) push(id);
+  const anchor = ids.length ? DAILY_QUESTS.findIndex((q) => q.id === ids[ids.length - 1]) : 0;
+  const from = anchor >= 0 ? anchor : 0;
+  for (let step = 1; ids.length < want && step <= DAILY_QUESTS.length; step++) {
+    push(DAILY_QUESTS[(from + step) % DAILY_QUESTS.length]!.id);
+  }
+  for (const q of DAILY_QUESTS) {
+    if (ids.length >= want) break;
+    push(q.id);
+  }
+  return ids;
+}
+
+function nonNegInt(value: unknown): number {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return 0;
+  return Math.max(0, Math.floor(n));
+}
+
+/**
+ * Accept the current trio shape and the legacy single-quest save
+ * (`questId` + boolean `claimed`). A claimed legacy daily stays claimed;
+ * the two added quests start unclaimed so the new cap applies today.
+ */
+export function normalizeDailyQuestSave(raw: unknown, fallback: DailyQuestSave): DailyQuestSave {
+  const base: DailyQuestSave = {
+    ...fallback,
+    questIds: [...fallback.questIds],
+    claimedIds: [...fallback.claimedIds],
+  };
+  if (!raw || typeof raw !== 'object') return base;
+  const d = raw as Record<string, unknown>;
+  const dayKey = typeof d.dayKey === 'string' && d.dayKey ? d.dayKey : base.dayKey;
+  let seed: string[] = [];
+  if (Array.isArray(d.questIds)) {
+    seed = d.questIds.filter((id): id is string => typeof id === 'string');
+  } else if (typeof d.questId === 'string') {
+    seed = [d.questId];
+  }
+  const questIds = expandDailyQuestIds(seed.length ? seed : base.questIds);
+  let claimedIds: string[] = [];
+  if (Array.isArray(d.claimedIds)) {
+    claimedIds = d.claimedIds.filter((id): id is string => typeof id === 'string' && questIds.includes(id));
+  } else if (d.claimed === true && typeof d.questId === 'string' && questIds.includes(d.questId)) {
+    claimedIds = [d.questId];
+  }
+  return {
+    dayKey,
+    questIds,
+    stages: nonNegInt(d.stages),
+    dungeons: nonNegInt(d.dungeons),
+    salvage: nonNegInt(d.salvage),
+    clan: nonNegInt(d.clan),
+    fullLoadout: nonNegInt(d.fullLoadout),
+    claimedIds,
+    rerolls: nonNegInt(d.rerolls),
+  };
 }
 
 export function dailyCounterKey(questId: string): DailyCounterKey {
