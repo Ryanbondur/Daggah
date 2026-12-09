@@ -57,9 +57,9 @@ export const PLAYSTYLES: Record<PlaystyleId, { name: string; tagline: string; he
       tagline: 'Deadeye crits → Mark → Aimed → Kill Shot.',
       heroClass: 'Ranger',
     },
-    trailcraft: {
-      name: 'Trailcraft',
-      tagline: 'Snare the pack, Pin one, punish with Killzone.',
+    wildhunt: {
+      name: 'Wildhunt',
+      tagline: 'Mark prey, Spring the trap, finish with Wildhunt.',
       heroClass: 'Ranger',
     },
     assassination: {
@@ -462,43 +462,43 @@ export const SKILLS: SkillDef[] = [
     ultimate: true,
   },
   {
-    id: 'snare',
-    name: 'Snare',
-    playstyle: 'trailcraft',
-    role: 'Passive slow',
-    desc: 'Auto-attacks slow the front enemy by 20% for 2s.',
+    id: 'scent',
+    name: 'Scent',
+    playstyle: 'wildhunt',
+    role: 'Passive mark',
+    desc: 'Autos apply Hunt (max 3, 8s). Other hits deal +6% per Hunt.',
     energy: 0,
     cd: 0,
     unlockLevel: 1,
     passive: true,
   },
   {
-    id: 'caltrops',
-    name: 'Caltrops',
-    playstyle: 'trailcraft',
-    role: 'AoE slow',
-    desc: 'Scatter caltrops for 120% ATK to every enemy and slow them 30% for 4s.',
-    energy: 115,
-    cd: 9,
+    id: 'bait',
+    name: 'Bait',
+    playstyle: 'wildhunt',
+    role: 'Mark shot',
+    desc: 'Shot for 200% ATK. +1 Hunt.',
+    energy: 105,
+    cd: 7,
     unlockLevel: 3,
+  },
+  {
+    id: 'spring',
+    name: 'Spring',
+    playstyle: 'wildhunt',
+    role: 'Detonate',
+    desc: 'AoE for 100% ATK + 40% per Hunt, then consume. At 2+ Hunt, +12% damage for 5s.',
+    energy: 130,
+    cd: 8,
+    unlockLevel: 8,
     aoe: true,
   },
   {
-    id: 'pin',
-    name: 'Pin',
-    playstyle: 'trailcraft',
-    role: 'Root',
-    desc: 'Pin the front enemy for 150% ATK and root it.',
-    energy: 105,
-    cd: 11,
-    unlockLevel: 8,
-  },
-  {
-    id: 'killzone',
-    name: 'Killzone',
-    playstyle: 'trailcraft',
-    role: 'Punish control',
-    desc: 'AoE for 240% ATK. Slowed or rooted enemies take more.',
+    id: 'wildhunt',
+    name: 'Wildhunt',
+    playstyle: 'wildhunt',
+    role: 'Killing shot',
+    desc: 'AoE for 260% ATK, +25% per Hunt, then consume. Stuns trash for 0.6s.',
     energy: 310,
     cd: 16,
     unlockLevel: 14,
@@ -649,6 +649,28 @@ export const SKILL_BY_ID = Object.fromEntries(SKILLS.map((s) => [s.id, s])) as R
   SkillDef
 >;
 
+/** Trailcraft ids from before the Wildhunt rework. Saves keep the same bar slots. */
+const LEGACY_SKILL_ID: Record<string, SkillId> = {
+  snare: 'scent',
+  caltrops: 'bait',
+  pin: 'spring',
+  killzone: 'wildhunt',
+};
+
+export function migrateSkillId(id: string): string {
+  return LEGACY_SKILL_ID[id] ?? id;
+}
+
+/** Map a saved bar onto current ids. Drops nothing except exact duplicates after the rename. */
+export function migrateSkillBar(raw: readonly string[]): SkillId[] {
+  const out: SkillId[] = [];
+  for (const id of raw) {
+    const next = migrateSkillId(id) as SkillId;
+    if (!out.includes(next)) out.push(next);
+  }
+  return out;
+}
+
 export const BAR_SIZE = 4;
 
 export const DEFAULT_LOADOUT: Record<HeroClass, SkillId[]> = {
@@ -661,7 +683,7 @@ export const DEFAULT_LOADOUT: Record<HeroClass, SkillId[]> = {
 export const CLASS_PLAYSTYLES: Record<HeroClass, PlaystyleId[]> = {
   Warrior: ['bladestorm', 'ironclad', 'sunder'],
   Mage: ['inferno', 'frostbind', 'leyline'],
-  Ranger: ['volley', 'marksmanship', 'trailcraft'],
+  Ranger: ['volley', 'marksmanship', 'wildhunt'],
   Rogue: ['assassination', 'shadowdance', 'vendetta'],
 };
 

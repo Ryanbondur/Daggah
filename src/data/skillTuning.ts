@@ -34,17 +34,21 @@ export const TUNE = {
   singChargeNeed: 3,
   singStunTrash: 1.2,
   singStunOther: 0.6,
-  snareDur: 2,
-  snareMul: 0.8,
-  caltropMul: 1.2,
-  caltropSlowDur: 4,
-  caltropSlowMul: 0.7,
-  pinMul: 1.5,
-  pinRootTrash: 2.2,
-  pinRootOther: 1.1,
-  killBase: 2.4,
-  killPunish: 1.35,
-  killExtraRoot: 1,
+  huntMax: 3,
+  huntDur: 8,
+  /** Extra damage per Hunt on shots that are not the detonate or the ult. */
+  huntHitAmp: 0.06,
+  baitMul: 2,
+  springBase: 100,
+  springPer: 40,
+  springRated: 2,
+  springWindowNeed: 2,
+  springWindowDur: 5,
+  springWindowAmp: 0.12,
+  wildBase: 2.6,
+  wildPer: 0.25,
+  wildRated: 2,
+  wildStunTrash: 0.6,
   comboMax: 5,
   comboDur: 8,
   jabMul: 1.4,
@@ -81,6 +85,16 @@ export function singularityMul(ley: number): number {
   return TUNE.singBase * (ley >= TUNE.singChargeNeed ? TUNE.singChargedMul : 1);
 }
 
+/** 100% + 40% per Hunt. Rated at 2 Hunt (180%). Peak at 3 is 220%. */
+export function springMul(hunt: number): number {
+  return (TUNE.springBase + TUNE.springPer * Math.max(0, hunt)) / 100;
+}
+
+/** 260% ATK, +25% of that hit per Hunt. Rated at 2 Hunt (390%). Peak at 3 is 455%. */
+export function wildhuntMul(hunt: number): number {
+  return TUNE.wildBase * (1 + TUNE.wildPer * Math.max(0, hunt));
+}
+
 export function eviscerateMul(combo: number): number {
   return Math.max(TUNE.evisFloor, TUNE.evisPer * Math.max(0, combo));
 }
@@ -104,12 +118,12 @@ export function ratedCastMul(id: SkillId): number | null {
       return arcBurstMul(TUNE.arcRatedLey);
     case 'singularity':
       return singularityMul(TUNE.singChargeNeed);
-    case 'caltrops':
-      return TUNE.caltropMul;
-    case 'pin':
-      return TUNE.pinMul;
-    case 'killzone':
-      return TUNE.killBase * TUNE.killPunish;
+    case 'bait':
+      return TUNE.baitMul;
+    case 'spring':
+      return springMul(TUNE.springRated);
+    case 'wildhunt':
+      return wildhuntMul(TUNE.wildRated);
     case 'jab':
       return TUNE.jabMul;
     case 'eviscerate':
@@ -136,12 +150,12 @@ export function peakCastMul(id: SkillId): number | null {
       return arcBurstMul(TUNE.leyMax);
     case 'singularity':
       return singularityMul(TUNE.leyMax);
-    case 'caltrops':
-      return TUNE.caltropMul;
-    case 'pin':
-      return TUNE.pinMul;
-    case 'killzone':
-      return TUNE.killBase * TUNE.killPunish;
+    case 'bait':
+      return TUNE.baitMul;
+    case 'spring':
+      return springMul(TUNE.huntMax);
+    case 'wildhunt':
+      return wildhuntMul(TUNE.huntMax);
     case 'jab':
       return TUNE.jabMul;
     case 'eviscerate':

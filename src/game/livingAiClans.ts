@@ -6,7 +6,8 @@
  * Client-local persistence (save.livingAiWorld); live Postgres stays human-driven.
  * The season board UI hybrid-merges these dens onto sparse live standings.
  */
-import { HERO_CLASSES, PVP_LANE_ORDER, type HeroClass } from '../data/types';
+import { SKILL_BY_ID, migrateSkillBar, migrateSkillId } from '../data/skills';
+import { HERO_CLASSES, PVP_LANE_ORDER, type HeroClass, type SkillId } from '../data/types';
 import {
   CLAN_MAX_SIZE,
   CLAN_MIN_SIZE,
@@ -469,10 +470,15 @@ function sanitizeMember(raw: unknown): ClanMember | null {
     isAi: true,
     level: typeof m.level === 'number' ? Math.max(1, Math.min(20, Math.floor(m.level))) : 1,
     cp: typeof m.cp === 'number' ? Math.max(0, Math.floor(m.cp)) : 0,
-    loadout: Array.isArray(m.loadout)
-      ? (m.loadout.filter((x) => typeof x === 'string') as ClanMember['loadout'])
-      : [],
-    primary: typeof m.primary === 'string' ? (m.primary as ClanMember['primary']) : null,
+    loadout: migrateSkillBar(
+      Array.isArray(m.loadout)
+        ? (m.loadout as unknown[]).filter((x): x is string => typeof x === 'string')
+        : [],
+    ).filter((id) => !!SKILL_BY_ID[id]),
+    primary:
+      typeof m.primary === 'string' && SKILL_BY_ID[migrateSkillId(m.primary) as SkillId]
+        ? (migrateSkillId(m.primary) as ClanMember['primary'])
+        : null,
     gear: m.gear,
   };
 }

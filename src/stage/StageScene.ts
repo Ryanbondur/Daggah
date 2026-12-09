@@ -548,6 +548,7 @@ export class StageScene extends Phaser.Scene {
     if (b.buffs.smokeT > 0) active.push('smoke-bomb');
     if (b.buffs.immuneT > 0) active.push('cloak-of-shadows');
     if (b.buffs.stealthT > 0) active.push('ambush');
+    if (b.buffs.huntWindowT > 0) active.push('scent');
     const size = H * 0.055;
     const need = new Set(active);
     for (const c of this.chips) {
@@ -615,6 +616,10 @@ export class StageScene extends Phaser.Scene {
     if (b.buffs.bannerT > 0) {
       g.fillStyle(0xff4a2a, 0.1 + 0.05 * Math.sin(this.clock * 8));
       g.fillCircle(hx, cy, hH * 0.65);
+    }
+    if (b.buffs.huntWindowT > 0) {
+      g.lineStyle(2, 0xe8a23a, 0.55 + 0.25 * Math.sin(this.clock * 10));
+      g.strokeCircle(hx, cy, hH * 0.48);
     }
     if (b.buffs.rallyT > 0 && Math.random() < 0.3) {
       this.floatText(hx + (Math.random() - 0.5) * hH * 0.5, cy, '+', {
@@ -703,6 +708,7 @@ export class StageScene extends Phaser.Scene {
     s.setRotation(e.stunT > 0 ? Math.sin(this.clock * 30) * 0.05 : 0);
     if (e.hitFlash > 0) s.setTintFill(0xffffff);
     else if (e.shredT > 0) s.setTint(0xffb0b0);
+    else if (e.hunt > 0) s.setTint(0xffc56a);
     else s.clearTint();
 
     const bar = view.bar;
@@ -722,6 +728,13 @@ export class StageScene extends Phaser.Scene {
       bar.fillCircle(x - h * 0.15, by - H * 0.022, H * 0.011);
       bar.fillCircle(x, by - H * 0.03, H * 0.011);
       bar.fillCircle(x + h * 0.15, by - H * 0.022, H * 0.011);
+    }
+    if (e.hunt > 0) {
+      const n = Math.min(3, e.hunt);
+      for (let i = 0; i < n; i++) {
+        bar.fillStyle(0xe8a23a, 1);
+        bar.fillCircle(bx + bw + H * 0.014 + i * H * 0.016, by + bh / 2, H * 0.006);
+      }
     }
   }
 

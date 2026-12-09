@@ -3,7 +3,7 @@ import type { Gear } from '../data/gear';
 import { cpFromStats, SETS, SLOTS, starterGear } from '../data/gear';
 import { isArmorSlot, isArmorType, migrateLegacyArmor } from '../data/armor';
 import { isWeaponType, migrateLegacyWeapon } from '../data/weapons';
-import { BAR_SIZE, DEFAULT_LOADOUT, skillsForClass } from '../data/skills';
+import { BAR_SIZE, DEFAULT_LOADOUT, migrateSkillId, skillsForClass } from '../data/skills';
 import { defaultTutorial, TUTORIAL_STEPS, type TutorialState } from '../data/tutorial';
 import { APP_CONTENT_VERSION } from '../data/whatsNew';
 import type { CapeId, HeroClass, IconPack, Item, RarityId, SetId, SkillId, SlotId, Stats } from '../data/types';
@@ -445,6 +445,9 @@ export function sanitizeItem(item: Item, heroClass: HeroClass | null = null): It
   if (typeof item.setId === 'string' && Object.prototype.hasOwnProperty.call(SETS, item.setId)) {
     next.setId = item.setId as SetId;
   }
+  if (next.setId === 'trailmark' && next.name.startsWith('Trailmark ')) {
+    next.name = `Springjaw ${next.name.slice('Trailmark '.length)}`;
+  }
   if (slot === 'cape') {
     if (isCapeId(item.capeId)) next.capeId = item.capeId;
     else delete next.capeId;
@@ -716,8 +719,10 @@ function sanitizeLoadout(raw: unknown, heroClass: HeroClass, fallback: SkillId[]
   const out: SkillId[] = [];
   if (Array.isArray(raw)) {
     for (const id of raw) {
-      if (typeof id !== 'string' || !allowed.has(id) || out.includes(id as SkillId)) continue;
-      out.push(id as SkillId);
+      if (typeof id !== 'string') continue;
+      const next = migrateSkillId(id);
+      if (!allowed.has(next) || out.includes(next as SkillId)) continue;
+      out.push(next as SkillId);
       if (out.length >= BAR_SIZE) break;
     }
   }
@@ -729,15 +734,18 @@ function sanitizeSeen(raw: unknown, heroClass: HeroClass): SkillId[] | undefined
   const allowed = allowedSkillIds(heroClass);
   const out: SkillId[] = [];
   for (const id of raw) {
-    if (typeof id !== 'string' || !allowed.has(id) || out.includes(id as SkillId)) continue;
-    out.push(id as SkillId);
+    if (typeof id !== 'string') continue;
+    const next = migrateSkillId(id);
+    if (!allowed.has(next) || out.includes(next as SkillId)) continue;
+    out.push(next as SkillId);
   }
   return out;
 }
 
 function sanitizePrimary(raw: unknown, loadout: SkillId[]): SkillId | null {
   if (typeof raw !== 'string') return null;
-  return loadout.includes(raw as SkillId) ? (raw as SkillId) : null;
+  const id = migrateSkillId(raw) as SkillId;
+  return loadout.includes(id) ? id : null;
 }
 
 /** Normalize a parsed partial save blob, or null if unusable. */

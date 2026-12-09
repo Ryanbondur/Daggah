@@ -1,6 +1,15 @@
 import { computeHero, rollItem, starterGear, type Gear } from '../data/gear';
 import type { RarityId, SetId, SlotId } from '../data/types';
-import { DEFAULT_LOADOUT, defaultPrimary, skillsForPlaystyle, CLASS_PLAYSTYLES, isUnlocked } from '../data/skills';
+import {
+  DEFAULT_LOADOUT,
+  SKILL_BY_ID,
+  defaultPrimary,
+  skillsForPlaystyle,
+  CLASS_PLAYSTYLES,
+  isUnlocked,
+  migrateSkillBar,
+  migrateSkillId,
+} from '../data/skills';
 import type { HeroClass, SkillId } from '../data/types';
 import { HERO_CLASSES, PVP_LANE_ORDER } from '../data/types';
 import { mulberry32, type Rng } from './rng';
@@ -257,9 +266,16 @@ export function buildMockMember(
   return buildAiMember(rng, heroClass, level, role, 'scaled');
 }
 
-/** Normalize older saves that lack `isAi`; sanitize display strings. */
+/** Normalize older saves that lack `isAi`; sanitize display strings. Remap retired skill ids. */
 export function normalizeClanMember(m: ClanMember): ClanMember {
-  return fromAdmitMember(normalizeClanMemberCore(asAdmitMember(m)));
+  const n = fromAdmitMember(normalizeClanMemberCore(asAdmitMember(m)));
+  const loadout = migrateSkillBar(n.loadout).filter((id) => !!SKILL_BY_ID[id]);
+  const primary = n.primary ? (migrateSkillId(n.primary) as SkillId) : null;
+  return {
+    ...n,
+    loadout,
+    primary: primary && SKILL_BY_ID[primary] ? primary : null,
+  };
 }
 
 function aiRescaleSeed(id: string): number {
