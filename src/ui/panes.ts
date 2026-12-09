@@ -95,6 +95,20 @@ function campSubTabs(active: CampPane): string {
     .join('')}</div>`;
 }
 
+/** Round icon button. The name is the tooltip and the screen-reader label, not text on the disc. */
+function roundIconButton(opts: {
+  action: string;
+  label: string;
+  icon: string;
+  title?: string;
+  className?: string;
+  extra?: string;
+}): string {
+  const cls = ['round-btn', opts.className ?? ''].filter(Boolean).join(' ');
+  const title = escapeHtml(opts.title ?? opts.label);
+  return `<button type="button" class="${cls}" data-action="${opts.action}" aria-label="${escapeHtml(opts.label)}" title="${title}">${opts.icon}${opts.extra ?? ''}</button>`;
+}
+
 function renderCampGear(ctx: UIContext): string {
   const g = ctx.game;
   const slots = SLOTS.map((slot) => {
@@ -112,17 +126,39 @@ function renderCampGear(ctx: UIContext): string {
     ? `<button class="chip tut-chip" data-action="tutorial">Tutorial</button>`
     : '';
   const lastFight = g.lastFight
-    ? `<button class="round-btn last-fight-btn" data-action="last-fight" aria-label="Last fight" title="${escapeHtml(g.lastFight.title)}">${ICON.swords}</button>`
+    ? roundIconButton({
+        action: 'last-fight',
+        className: 'last-fight-btn',
+        label: 'Last fight',
+        title: `Last fight: ${g.lastFight.title}`,
+        icon: ICON.swords,
+      })
     : '';
   const arsenal = g.simplifiedMenus
-    ? `<button class="round-btn" data-action="gear-hub" aria-label="Arsenal — loadouts, craft, sets">${ICON.loadouts}</button>`
-    : `<button class="round-btn" data-action="gear-loadouts" aria-label="Gear loadouts">${ICON.loadouts}</button>`;
+    ? roundIconButton({
+        action: 'gear-hub',
+        label: 'Arsenal',
+        title: 'Arsenal — loadouts, craft, and sets',
+        icon: ICON.anvil,
+      })
+    : roundIconButton({
+        action: 'gear-loadouts',
+        label: 'Gear kits',
+        title: 'Swap saved gear kits',
+        icon: ICON.swap,
+      });
   const utilButtons = [
     arsenal,
     lastFight,
-    `<button class="round-btn bag" data-action="bag" aria-label="Bag">${ICON.bag}${bagBadge}</button>`,
-    `<button class="round-btn" data-action="hero" aria-label="Hero">${ICON.crown}</button>`,
-    `<button class="round-btn" data-action="settings" aria-label="Settings">${ICON.shield}</button>`,
+    roundIconButton({
+      action: 'bag',
+      className: 'bag',
+      label: 'Bag',
+      icon: ICON.bag,
+      extra: bagBadge,
+    }),
+    roundIconButton({ action: 'hero', label: 'Hero', icon: ICON.hero }),
+    roundIconButton({ action: 'settings', label: 'Settings', icon: ICON.settings }),
   ].filter(Boolean);
   /* 4 buttons pack as 2×2; 5 (with Last fight) pack as 3 + a centered pair. */
   const utilCols = utilButtons.length > 4 ? 3 : 2;
@@ -198,14 +234,15 @@ export function renderSkill(ctx: UIContext): string {
     const focused = focus === i ? ' focus' : '';
     if (!id) {
       slots.push(
-        `<button type="button" class="sb-slot empty${focused}" data-action="skill-slot" data-i="${i}" aria-label="Empty skill slot ${i + 1}"></button>`,
+        `<button type="button" class="sb-slot empty${focused}" data-action="skill-slot" data-i="${i}" aria-label="Empty skill slot ${i + 1}" title="Empty skill slot"></button>`,
       );
       continue;
     }
     const def = SKILL_BY_ID[id];
+    const starLabel = primary === id ? 'Primary skill' : 'Set as primary skill';
     const star = def.passive
       ? ''
-      : `<span class="pm ${primary === id ? 'on' : ''}" data-action="primary" data-id="${id}">${ICON.star}</span>`;
+      : `<span class="pm ${primary === id ? 'on' : ''}" data-action="primary" data-id="${id}" role="img" aria-label="${starLabel}" title="${starLabel}">${ICON.star}</span>`;
     slots.push(
       `<button type="button" class="sb-slot${focused}" data-action="skill-slot" data-i="${i}" aria-label="${def.name}">${safeImg(skillIcon(id), { alt: def.name })}${star}<span class="ec${def.passive ? ' pas' : ''}" title="${def.passive ? 'Passive' : def.energy}">${def.passive ? 'Pas' : def.energy}</span></button>`,
     );
@@ -435,8 +472,8 @@ function gearLoadoutQuickBar(ctx: UIContext): string {
     .filter(Boolean)
     .join('');
   const manage = g.simplifiedMenus
-    ? `<button type="button" class="chip" data-action="gear-hub">${ICON.loadouts} Arsenal</button>`
-    : `<button type="button" class="chip" data-action="gear-loadouts">${ICON.loadouts} Loadouts</button>`;
+    ? `<button type="button" class="chip" data-action="gear-hub" aria-label="Arsenal" title="Arsenal — loadouts, craft, and sets">${ICON.anvil} Arsenal</button>`
+    : `<button type="button" class="chip" data-action="gear-loadouts" aria-label="Gear kits" title="Swap saved gear kits">${ICON.swap} Loadouts</button>`;
   return `<div class="loadout-bar" role="group" aria-label="Gear loadouts">
     ${manage}
     ${chips}
