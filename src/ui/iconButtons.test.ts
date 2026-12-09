@@ -31,7 +31,7 @@ describe('gear round buttons', () => {
     const html = renderCamp(ctx(new Game(memoryStorage())));
     expect(html).toContain('aria-label="Arsenal"');
     expect(html).toContain('title="Arsenal — loadouts, craft, and sets"');
-    expect(html).toContain('>Arsenal</span>');
+    expect(html).not.toContain('round-cap');
     expect(html).toContain(ICON.anvil);
     expect(html).toContain('aria-label="Bag"');
     expect(html).toContain('title="Bag"');
@@ -58,7 +58,7 @@ describe('gear round buttons', () => {
     const html = renderCamp(ctx(game));
     expect(html).toContain('aria-label="Last fight"');
     expect(html).toContain('title="Last fight: Act 1-1 Hollow Road"');
-    expect(html).toContain('>Recap</span>');
+    expect(html).not.toContain('>Recap<');
     expect(html).toContain(ICON.swords);
   });
 
@@ -68,7 +68,7 @@ describe('gear round buttons', () => {
     const html = renderCamp(ctx(game));
     expect(html).toContain('aria-label="Gear kits"');
     expect(html).toContain('title="Swap saved gear kits"');
-    expect(html).toContain('>Kits</span>');
+    expect(html).not.toContain('>Kits<');
     expect(html).toContain(ICON.swap);
     expect(html).not.toContain(ICON.anvil);
   });

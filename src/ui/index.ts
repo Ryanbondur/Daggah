@@ -121,7 +121,6 @@ export function mountUI(
         <span class="quest-fab-glyph">${ICON.quest}</span>
         <span class="quest-fab-shine"></span>
       </span>
-      <span class="quest-fab-label">Quests</span>
       <span class="quest-fab-bang" id="quest-fab-bang" hidden>!</span>
     </button>
     <section id="pane"></section>

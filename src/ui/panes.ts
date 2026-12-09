@@ -95,20 +95,18 @@ function campSubTabs(active: CampPane): string {
     .join('')}</div>`;
 }
 
-/** Round icon button. `caption` is a short word under the glyph when the symbol alone is ambiguous. */
+/** Round icon button. The name is the tooltip and the screen-reader label, not text on the disc. */
 function roundIconButton(opts: {
   action: string;
   label: string;
   icon: string;
   title?: string;
-  caption?: string;
   className?: string;
   extra?: string;
 }): string {
-  const cls = ['round-btn', opts.caption ? 'labeled' : '', opts.className ?? ''].filter(Boolean).join(' ');
+  const cls = ['round-btn', opts.className ?? ''].filter(Boolean).join(' ');
   const title = escapeHtml(opts.title ?? opts.label);
-  const cap = opts.caption ? `<span class="round-cap">${escapeHtml(opts.caption)}</span>` : '';
-  return `<button type="button" class="${cls}" data-action="${opts.action}" aria-label="${escapeHtml(opts.label)}" title="${title}">${opts.icon}${cap}${opts.extra ?? ''}</button>`;
+  return `<button type="button" class="${cls}" data-action="${opts.action}" aria-label="${escapeHtml(opts.label)}" title="${title}">${opts.icon}${opts.extra ?? ''}</button>`;
 }
 
 function renderCampGear(ctx: UIContext): string {
@@ -133,7 +131,6 @@ function renderCampGear(ctx: UIContext): string {
         className: 'last-fight-btn',
         label: 'Last fight',
         title: `Last fight: ${g.lastFight.title}`,
-        caption: 'Recap',
         icon: ICON.swords,
       })
     : '';
@@ -142,14 +139,12 @@ function renderCampGear(ctx: UIContext): string {
         action: 'gear-hub',
         label: 'Arsenal',
         title: 'Arsenal — loadouts, craft, and sets',
-        caption: 'Arsenal',
         icon: ICON.anvil,
       })
     : roundIconButton({
         action: 'gear-loadouts',
         label: 'Gear kits',
         title: 'Swap saved gear kits',
-        caption: 'Kits',
         icon: ICON.swap,
       });
   const utilButtons = [
