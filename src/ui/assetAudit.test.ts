@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ARMOR_SLOTS } from '../data/armor';
-import { SLOTS } from '../data/gear';
+import { ALL_SET_IDS, SET_SLOTS, SLOTS, rollItem, setAllowedForClass } from '../data/gear';
 import { HERO_CLASSES } from '../data/types';
 import { buildAiMember, type AiGearTier } from '../game/clan';
 import { mulberry32 } from '../game/rng';
@@ -91,6 +91,29 @@ describe('referenced image assets', () => {
         }
       }
     }
+  });
+
+  it('resolves an icon for every set, gear slot, and class that can wear it', () => {
+    const missing: string[] = [];
+    for (const setId of ALL_SET_IDS) {
+      for (const heroClass of HERO_CLASSES) {
+        if (!setAllowedForClass(setId, heroClass)) continue;
+        for (const slot of SET_SLOTS) {
+          const item = rollItem(mulberry32(setId.length + slot.length), {
+            gearLevel: 20,
+            rarity: 'epic',
+            slot,
+            setId,
+            heroClass,
+          });
+          const rel = assetRelFromUrl(itemIcon(item));
+          if (!assetFileExists(rel)) {
+            missing.push(`${setId} ${heroClass} ${slot} "${item.name}" -> ${rel}`);
+          }
+        }
+      }
+    }
+    expect(missing, missing.join('\n')).toEqual([]);
   });
 
   it('resolves every armor and weapon image key the icon helpers can return', () => {

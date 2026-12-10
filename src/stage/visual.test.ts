@@ -3,12 +3,21 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { HERO_CLASSES } from '../data/types';
 import { ENEMY_APPROACH_SPAWN_X, HERO_X, RAID_BOSS_LINE } from '../game/combat';
+import { isBackdropSource } from './textureFallback';
 import {
   actApproachShouldFlipX,
   campHeroVisual,
   enemyFaceTowardX,
   enemyFlipX,
 } from './visual';
+
+describe('backdrop source', () => {
+  it('accepts the authored 1280×720 plates and rejects the 96px failure medallion', () => {
+    expect(isBackdropSource(1280, 720)).toBe(true);
+    expect(isBackdropSource(96, 96)).toBe(false);
+    expect(isBackdropSource(0, 0)).toBe(false);
+  });
+});
 
 describe('enemyFlipX', () => {
   it('does not flip enemies on the hero’s right (left-facing art already looks toward them)', () => {

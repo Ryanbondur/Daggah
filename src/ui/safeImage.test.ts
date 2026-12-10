@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { HERO_CLASSES } from '../data/types';
 import { HERO_SPRITE_SIZE } from './portrait';
 import {
   cleanImageUrl,
+  clearImageLoadState,
   crestFallbackUri,
   handleSafeImgError,
   iconFallbackUri,
@@ -26,6 +27,10 @@ function fakeImg(src: string, fallback: string): HTMLImageElement {
 }
 
 describe('safe image', () => {
+  beforeEach(() => {
+    clearImageLoadState();
+  });
+
   it('retries a failed load once, then shows the in-theme fallback', () => {
     const fallback = crestFallbackUri();
     const img = fakeImg('/assets/sprites/hero-mage.webp', fallback);
@@ -73,5 +78,31 @@ describe('safe image', () => {
 
   it('strips a retry query back to the clean asset url', () => {
     expect(cleanImageUrl('/assets/ui/clan-hall.webp?retry=1')).toBe('/assets/ui/clan-hall.webp');
+  });
+
+  it('ignores an abort from an image that has left the document', () => {
+    const img = fakeImg('/assets/sprites/hero-rogue.webp', crestFallbackUri());
+    Object.assign(img, { isConnected: false });
+    handleSafeImgError(img);
+    expect(img.dataset.retry).toBeUndefined();
+    expect(img.src).toBe('/assets/sprites/hero-rogue.webp');
+    expect(preferredImageSrc('/assets/sprites/hero-rogue.webp')).toBe('/assets/sprites/hero-rogue.webp');
+  });
+
+  it('does not put a network src on the tag until the retained decode finishes', () => {
+    const html = safeImg('/assets/icons/armor/ranger-leather/j/helmet.webp');
+    expect(html).toContain('data-src="/assets/icons/armor/ranger-leather/j/helmet.webp"');
+    expect(html).not.toMatch(/ src="/);
+  });
+
+  it('uses the in-game icon once a URL has failed, not another network guess', () => {
+    const url = '/assets/icons/armor/ranger-leather/j/helmet.webp';
+    const img = fakeImg(url, iconFallbackUri());
+    handleSafeImgError(img);
+    handleSafeImgError(img);
+    const html = safeImg(url);
+    expect(html).toContain('data-gave-up="1"');
+    expect(html).toContain(`src="${iconFallbackUri()}"`);
+    expect(html).not.toMatch(/ src="\/assets\//);
   });
 });
