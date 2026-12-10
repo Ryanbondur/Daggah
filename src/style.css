@@ -5334,6 +5334,24 @@ img.safe-img:not([data-ok]) {
     --band-nav: max(46px, 12.5%);
     --mid-chrome-clearance: 0px;
     --z-mid-chrome: 12;
+    /*
+      Height scale. Portrait cqw is ~1% of the short side; landscape #frame is
+      the long side, so raw cqw roughly doubles. svh tracks the short side and
+      stays valid on #frame itself (cqh would not — a container cannot query
+      its own size). Floors keep labels readable; caps keep tablets-in-range calm.
+    */
+    --ls-type-xs: clamp(9px, 2.2svh, 11px);
+    --ls-type-sm: clamp(10px, 2.6svh, 13px);
+    --ls-type-md: clamp(12px, 3svh, 15px);
+    --ls-type-lg: clamp(13px, 3.45svh, 17px);
+    --ls-type-xl: clamp(15px, 4svh, 20px);
+    --ls-type-display: clamp(17px, 4.8svh, 24px);
+    --ls-space-2xs: clamp(2px, 0.5svh, 4px);
+    --ls-space-xs: clamp(3px, 0.75svh, 6px);
+    --ls-space-sm: clamp(4px, 1.1svh, 8px);
+    --ls-space-md: clamp(6px, 1.6svh, 10px);
+    --ls-space-lg: clamp(8px, 2.1svh, 14px);
+    --ls-touch: 40px;
     grid-template-columns: minmax(0, var(--ls-stage)) minmax(0, var(--ls-pane));
     grid-template-rows: minmax(0, 1fr) var(--band-nav);
     background: #07060c;
@@ -5862,6 +5880,501 @@ img.safe-img:not([data-ok]) {
   #frame.landscape-phone .class-card img {
     width: min(16cqw, 22cqh);
     height: min(16cqw, 22cqh);
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Landscape scale — one height-based type/space ramp for overlays,
+     tabs, and toasts. Later rules win over the cqw sizes above.
+     Sheets and compare cards scroll inside the frame; they do not clip. */
+  /* ---------------------------------------------------------------- */
+
+  #frame.landscape-phone .dim {
+    padding: var(--ls-space-sm);
+    box-sizing: border-box;
+    min-height: 0;
+  }
+  #frame.landscape-phone .dim.top {
+    padding-top: var(--ls-space-md);
+    align-items: center;
+  }
+  #frame.landscape-phone .dim > .sheet,
+  #frame.landscape-phone .dim > .cmp-wrap {
+    box-sizing: border-box;
+    max-height: 100%;
+    min-height: 0;
+  }
+  /* Definite height so a tall compare can scroll instead of painting past the frame. */
+  #frame.landscape-phone .dim > .cmp-wrap {
+    height: 100%;
+  }
+
+  #frame.landscape-phone .sheet {
+    width: min(92%, 560px);
+    max-width: min(92%, 560px);
+    max-height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    /* Torn clip-path cuts scrolling content on a short viewport.
+       drop-shadow filter plus overflow:hidden also drops the parchment
+       in Chrome, so the sheet paints an opaque color under the texture. */
+    clip-path: none;
+    filter: none;
+    border-radius: 12px;
+    border: 2px solid #6a5344;
+    background-color: #ead9b8;
+    background-image: url('/art/ui/parchment.jpg');
+    background-size: cover;
+    background-position: center;
+    box-shadow: 0 10px 22px rgba(0, 0, 0, 0.45);
+    padding: var(--ls-space-md) var(--ls-space-lg) var(--ls-space-sm);
+  }
+  #frame.landscape-phone .sheet h2 {
+    font-size: var(--ls-type-lg);
+    margin: 0 0 var(--ls-space-xs);
+  }
+  #frame.landscape-phone .sheet h2 small {
+    font-size: var(--ls-type-xs) !important;
+  }
+  #frame.landscape-phone .sheet h3,
+  #frame.landscape-phone .tutorial-sheet h3,
+  #frame.landscape-phone .fight-headline {
+    font-size: var(--ls-type-md);
+    margin: var(--ls-space-sm) 0 var(--ls-space-2xs);
+  }
+  #frame.landscape-phone .sheet p,
+  #frame.landscape-phone .sheet .row,
+  #frame.landscape-phone .sheet-lite .row,
+  #frame.landscape-phone .toggle,
+  #frame.landscape-phone .login-sheet .login-tag,
+  #frame.landscape-phone .login-error,
+  #frame.landscape-phone .whats-new-list,
+  #frame.landscape-phone .menu-note,
+  #frame.landscape-phone .farm-nudge,
+  #frame.landscape-phone .tagline,
+  #frame.landscape-phone .key-buy-lead,
+  #frame.landscape-phone .pvp-f,
+  #frame.landscape-phone .pvp-dps-row,
+  #frame.landscape-phone .hof-season,
+  #frame.landscape-phone .note {
+    font-size: var(--ls-type-sm);
+  }
+  #frame.landscape-phone .sheet .row,
+  #frame.landscape-phone .toggle {
+    padding: var(--ls-space-2xs) 0;
+    gap: var(--ls-space-sm);
+    min-width: 0;
+  }
+  #frame.landscape-phone .toggle small {
+    font-size: var(--ls-type-xs);
+    line-height: 1.25;
+  }
+  #frame.landscape-phone .sheet .body {
+    min-height: 0;
+    min-width: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    flex: 1 1 auto;
+  }
+  #frame.landscape-phone .sheet .btns {
+    flex-shrink: 0;
+    margin-top: var(--ls-space-sm);
+    gap: var(--ls-space-sm);
+  }
+  #frame.landscape-phone .sw {
+    width: 44px;
+    height: 26px;
+    border-width: 1px;
+    border-radius: 13px;
+  }
+  #frame.landscape-phone .sw::after {
+    width: 18px;
+    height: 18px;
+    left: 3px;
+    top: 3px;
+  }
+  #frame.landscape-phone .sw.on::after {
+    left: 21px;
+  }
+
+  #frame.landscape-phone .fight-summary {
+    min-width: 0;
+    max-width: 100%;
+  }
+  #frame.landscape-phone .replay-strip {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: var(--ls-space-xs);
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    overflow-x: auto;
+    padding: var(--ls-space-2xs) 0 var(--ls-space-xs);
+  }
+  #frame.landscape-phone .replay-chip {
+    flex: none;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    padding: var(--ls-space-xs);
+    font-size: var(--ls-type-xs);
+  }
+  #frame.landscape-phone .replay-chip b,
+  #frame.landscape-phone .replay-chip span,
+  #frame.landscape-phone .replay-chip i {
+    font-size: var(--ls-type-sm);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Compare + item cards: two columns, height of the frame, scroll inside. */
+  #frame.landscape-phone .cmp-wrap {
+    width: 100%;
+    max-width: 100%;
+    max-height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  #frame.landscape-phone .cmp {
+    flex: 0 1 auto;
+    min-height: 0;
+    max-height: 100%;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    overflow: auto;
+    align-items: flex-start;
+    padding: 0 var(--ls-space-xs);
+    gap: var(--ls-space-sm);
+  }
+  #frame.landscape-phone .card {
+    min-width: 0;
+    min-height: 0;
+    height: auto;
+    max-height: none;
+    align-self: flex-start;
+    overflow: visible;
+    clip-path: none;
+    filter: none;
+    border-radius: 10px;
+    border: 2px solid #6a5344;
+    background-color: #ead9b8;
+    background-image: url('/art/ui/parchment.jpg');
+    background-size: cover;
+    background-position: center;
+    box-shadow: 0 8px 18px rgba(0, 0, 0, 0.4);
+    padding: var(--ls-space-md) var(--ls-space-sm) var(--ls-space-sm);
+  }
+  #frame.landscape-phone .card .hd {
+    gap: var(--ls-space-xs);
+  }
+  #frame.landscape-phone .card .nm {
+    font-size: var(--ls-type-lg);
+  }
+  #frame.landscape-phone .card .meta,
+  #frame.landscape-phone .card .meta .rar,
+  #frame.landscape-phone .card .setinfo,
+  #frame.landscape-phone .card .req {
+    font-size: var(--ls-type-xs);
+    margin-top: var(--ls-space-2xs);
+  }
+  #frame.landscape-phone .card .ic {
+    width: clamp(36px, 11svh, 48px);
+    height: clamp(36px, 11svh, 48px);
+  }
+  #frame.landscape-phone .card .sep {
+    margin: var(--ls-space-sm) 0 var(--ls-space-xs);
+  }
+  #frame.landscape-phone .card .band {
+    font-size: var(--ls-type-md);
+    margin: 0 0 var(--ls-space-xs);
+    padding: var(--ls-space-2xs) 0;
+  }
+  #frame.landscape-phone .card .band .cp i,
+  #frame.landscape-phone .card .band.cmp-verdict .verdict {
+    font-size: var(--ls-type-lg);
+    -webkit-text-stroke-width: 1px;
+  }
+  #frame.landscape-phone .card .st {
+    font-size: var(--ls-type-sm);
+    padding: 1px 2px;
+    gap: 8px;
+    white-space: nowrap;
+    min-width: 0;
+  }
+  #frame.landscape-phone .card .st span:first-child,
+  #frame.landscape-phone .card .st b,
+  #frame.landscape-phone .card .st .delta {
+    white-space: nowrap;
+    font-size: inherit;
+  }
+  #frame.landscape-phone .card .st b {
+    flex: none;
+  }
+  #frame.landscape-phone .arr {
+    border-left-width: 5px;
+    border-right-width: 5px;
+    border-bottom-width: 7px;
+  }
+  #frame.landscape-phone .arr.down {
+    border-bottom-width: 0;
+    border-top-width: 7px;
+  }
+  #frame.landscape-phone .autochk {
+    min-height: var(--ls-touch);
+    font-size: var(--ls-type-sm);
+    margin: var(--ls-space-xs) 0;
+    gap: var(--ls-space-sm);
+  }
+  #frame.landscape-phone .cmp-btns {
+    gap: var(--ls-space-xs);
+  }
+  #frame.landscape-phone .cmp-btns > .btn,
+  #frame.landscape-phone .cmp-btns.cmp-secondary .btn {
+    min-height: var(--ls-touch);
+    padding: 4px 6px;
+    font-size: var(--ls-type-sm);
+  }
+  #frame.landscape-phone .cmp-btns > .btn .bt {
+    font-size: var(--ls-type-sm);
+  }
+  #frame.landscape-phone .cmp-btns > .btn .bs {
+    font-size: var(--ls-type-xs);
+  }
+  #frame.landscape-phone .cmp-counter {
+    position: static;
+    margin-top: var(--ls-space-2xs);
+    font-size: var(--ls-type-xs);
+  }
+  #frame.landscape-phone .close-x {
+    width: var(--ls-touch);
+    height: var(--ls-touch);
+    min-width: var(--ls-touch);
+    min-height: var(--ls-touch);
+    font-size: var(--ls-type-md);
+  }
+
+  #frame.landscape-phone .btn {
+    font-size: var(--ls-type-md);
+    padding: 6px 8px;
+    min-height: var(--ls-touch);
+    border-width: 1px;
+  }
+  #frame.landscape-phone .btn.red,
+  #frame.landscape-phone .btn.tan,
+  #frame.landscape-phone .btn.tiny {
+    font-size: var(--ls-type-sm);
+  }
+  #frame.landscape-phone .btn small,
+  #frame.landscape-phone .btn[data-action='speed'] {
+    font-size: var(--ls-type-sm) !important;
+  }
+  #frame.landscape-phone .sheet .btns .btn,
+  #frame.landscape-phone .tutorial-sheet .btn {
+    min-height: var(--ls-touch);
+  }
+  #frame.landscape-phone .chip {
+    font-size: var(--ls-type-sm);
+    min-height: var(--ls-touch);
+    padding: 6px 10px;
+  }
+  #frame.landscape-phone .login-input {
+    font-size: var(--ls-type-md);
+    padding: 8px 10px;
+    margin: 4px 0 8px;
+    min-height: var(--ls-touch);
+  }
+  #frame.landscape-phone .login-sheet {
+    width: min(92%, 440px);
+    max-width: min(92%, 440px);
+  }
+  #frame.landscape-phone .login-tabs {
+    gap: var(--ls-space-sm);
+  }
+  #frame.landscape-phone .sheet.class-pick {
+    width: min(96%, 680px);
+    max-width: min(96%, 680px);
+  }
+  #frame.landscape-phone .class-card {
+    padding: var(--ls-space-sm);
+    gap: var(--ls-space-2xs);
+  }
+  #frame.landscape-phone .class-card img {
+    width: clamp(40px, 14svh, 64px);
+    height: clamp(40px, 14svh, 64px);
+  }
+  #frame.landscape-phone .class-card b {
+    font-size: var(--ls-type-md);
+  }
+  #frame.landscape-phone .class-card span,
+  #frame.landscape-phone .class-card small,
+  #frame.landscape-phone .class-pick p {
+    font-size: var(--ls-type-xs);
+  }
+  #frame.landscape-phone .key-buy-step {
+    width: var(--ls-touch);
+    min-width: var(--ls-touch);
+    height: var(--ls-touch);
+    font-size: var(--ls-type-lg);
+  }
+  #frame.landscape-phone .key-buy-qty {
+    font-size: var(--ls-type-xl);
+  }
+  #frame.landscape-phone .pvp-sheet .pvp-arena {
+    height: clamp(88px, 24svh, 128px);
+    margin-bottom: var(--ls-space-sm);
+    border-width: 1px;
+    border-radius: 8px;
+  }
+  #frame.landscape-phone .pvp-arena-mvp {
+    gap: 6px;
+    max-width: 48%;
+    padding: 4px 6px;
+    border-width: 1px;
+  }
+  #frame.landscape-phone .pvp-arena-mvp-face {
+    width: 36px;
+    height: 36px;
+    border-width: 1px;
+  }
+  #frame.landscape-phone .pvp-arena-mvp-tag,
+  #frame.landscape-phone .pvp-arena-mvp-who,
+  #frame.landscape-phone .pvp-arena-mvp-stats i {
+    font-size: var(--ls-type-xs);
+  }
+  #frame.landscape-phone .pvp-arena-mvp-meta b {
+    font-size: var(--ls-type-sm);
+    max-width: 18ch;
+  }
+  #frame.landscape-phone .levelup b {
+    font-size: var(--ls-type-display);
+    -webkit-text-stroke-width: 1px;
+  }
+  #frame.landscape-phone .levelup span {
+    font-size: var(--ls-type-md);
+    -webkit-text-stroke-width: 1px;
+  }
+
+  /* Toasts sit on the stage, compact, and do not cover the fight. */
+  #frame.landscape-phone #toasts {
+    top: max(4px, 1svh);
+    left: 8px;
+    right: auto;
+    width: min(42%, 240px);
+    align-items: flex-start;
+    gap: 4px;
+  }
+  #frame.landscape-phone .toast {
+    font-size: var(--ls-type-sm);
+    font-weight: 700;
+    line-height: 1.2;
+    padding: 4px 10px;
+    border-width: 1px;
+    border-radius: 999px;
+    max-width: 100%;
+  }
+
+  /* Tabs and pane buttons: text stays inside, tap target ≥ 40px.
+     Four hall labels cannot share one row on a ~250px parchment, so they
+     wrap to two rows there. Wider panes keep a single row. */
+  #frame.landscape-phone .clan-secs,
+  #frame.landscape-phone .clan-subs,
+  #frame.landscape-phone .camp-subs,
+  #frame.landscape-phone .gear-hub-tabs,
+  #frame.landscape-phone .tabs,
+  #frame.landscape-phone .login-tabs {
+    container-type: inline-size;
+  }
+  #frame.landscape-phone .clan-secs {
+    gap: 4px;
+  }
+  #frame.landscape-phone .clan-sec,
+  #frame.landscape-phone .clan-sub,
+  #frame.landscape-phone .camp-sub,
+  #frame.landscape-phone .gear-hub-tab {
+    min-height: var(--ls-touch);
+    min-width: 0;
+    max-width: 100%;
+    padding: 4px 4px;
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: clip;
+  }
+  #frame.landscape-phone .clan-sec {
+    font-size: clamp(10px, 3.5cqi, var(--ls-type-sm));
+  }
+  #frame.landscape-phone .clan-sub,
+  #frame.landscape-phone .camp-sub {
+    font-size: clamp(11px, 6cqi, var(--ls-type-md));
+  }
+  #frame.landscape-phone .gear-hub-tab {
+    font-size: clamp(10px, 5cqi, var(--ls-type-sm));
+  }
+  #frame.landscape-phone .tabs .tb {
+    font-size: clamp(10px, 4.6cqi, var(--ls-type-sm));
+    min-height: var(--ls-touch);
+    min-width: 0;
+    padding: 4px 3px;
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    overflow: hidden;
+  }
+  #frame.landscape-phone .tabs.tabs-3 .tb {
+    font-size: clamp(9px, 4.2cqi, var(--ls-type-sm));
+  }
+  #frame.landscape-phone .tabs .tb .tb-label {
+    display: block;
+    max-width: 100%;
+    overflow-wrap: break-word;
+    word-break: normal;
+    line-height: 1.05;
+    white-space: normal;
+  }
+  #frame.landscape-phone .nav-btn {
+    font-size: clamp(9px, 2.3svh, 12px);
+    min-height: var(--ls-touch);
+    max-width: 100%;
+    overflow: hidden;
+    line-height: 1.05;
+    padding-inline: 1px;
+    -webkit-text-stroke-width: 0;
+    text-shadow: 0 1px 0 #0b0a10;
+  }
+  #frame.landscape-phone .nav-btn .new {
+    font-size: var(--ls-type-xs);
+    -webkit-text-stroke-width: 1px;
+  }
+  #frame.landscape-phone .round-btn,
+  #frame.landscape-phone .hud-btn,
+  #frame.landscape-phone .speed-btn,
+  #frame.landscape-phone .quest-fab,
+  #frame.landscape-phone .sheet-back {
+    min-width: var(--ls-touch);
+    min-height: var(--ls-touch);
+  }
+
+  /* Hall labels share one row only when each word fits. Narrow panes use 2×2. */
+  @container pane (max-width: 320px) {
+    #frame.landscape-phone .clan-secs {
+      grid-template-columns: 1fr 1fr;
+    }
+    #frame.landscape-phone .clan-sec {
+      font-size: var(--ls-type-sm);
+      letter-spacing: 0;
+      padding-inline: 6px;
+    }
   }
 }
 

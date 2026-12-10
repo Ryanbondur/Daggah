@@ -11,6 +11,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:landscape": "node scripts/landscape-audit.mjs --phase after --check",
     "migrate": "node scripts/migrate.mjs",
     "art": "python3 scripts/process-art.py"
   },
@@ -28,6 +29,7 @@
     "@types/pg": "^8.23.1",
     "esbuild": "^0.28.0",
     "jsdom": "^31.0.1",
+    "playwright-core": "^1.65.2",
     "typescript": "^7.0.2",
     "vite": "^8.3.8",
     "vitest": "^5.1.0"
