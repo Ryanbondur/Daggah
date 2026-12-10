@@ -39,45 +39,87 @@ describe('XSS sanitization', () => {
 });
 
 describe('tutorial', () => {
-  it('advances through first-run steps and unlocks skip after complete', () => {
+  it('advances through first-run steps and can be skipped immediately', () => {
     const game = new Game(memoryStorage(), mulberry32(2));
     game.pickClass('Warrior');
     expect(game.tutorialIsActive).toBe(true);
-    expect(game.canSkipTutorial()).toBe(false);
-    expect(game.tutorialStep?.id).toBe('season');
-    game.advanceTutorial('season');
-    expect(game.tutorialStep?.id).toBe('auto-attack');
-    game.advanceTutorial('auto-attack');
-    expect(game.tutorialStep?.id).toBe('first-drop');
-    game.advanceTutorial('first-drop');
-    game.advanceTutorial('equip-skills');
-    game.advanceTutorial('dungeon-key');
+    expect(game.canSkipTutorial()).toBe(true);
+    expect(game.tutorialStep?.id).toBe('camp');
+    game.advanceTutorial('camp');
+    expect(game.tutorialStep?.id).toBe('battle');
+    game.startBattle();
+    expect(game.tutorialStep?.id).toBe('skills');
+    game.advanceTutorial('skills');
+    expect(game.tutorialStep?.id).toBe('gear');
+    game.advanceTutorial('gear');
+    game.advanceTutorial('adventure');
+    expect(game.tutorialStep?.id).toBe('clan');
+    game.advanceTutorial('wrong');
     expect(game.tutorialStep?.id).toBe('clan');
     game.advanceTutorial('clan');
     expect(game.tutorialIsActive).toBe(false);
     expect(game.save.tutorial.everCompleted).toBe(true);
+    expect(game.canSkipTutorial()).toBe(false);
     expect(TUTORIAL_STEPS.map((s) => s.id)).toEqual([
-      'season',
-      'auto-attack',
-      'first-drop',
-      'equip-skills',
-      'dungeon-key',
+      'camp',
+      'battle',
+      'skills',
+      'gear',
+      'adventure',
       'clan',
     ]);
     expect(TUTORIAL_STEPS).toHaveLength(6);
   });
 
-  it('allows skip only after everCompleted, and preserves flag across season reset', () => {
+  it('skip on the first run sticks across season reset', () => {
     const game = new Game(memoryStorage(), mulberry32(3));
+    game.pickClass('Warrior');
+    expect(game.save.tutorial.everCompleted).toBe(false);
+    game.skipTutorial();
+    expect(game.tutorialIsActive).toBe(false);
+    expect(game.save.tutorial.skipped).toBe(true);
+    expect(game.save.tutorial.everCompleted).toBe(true);
+    game.resetSeasonLocal();
+    expect(game.save.tutorial.everCompleted).toBe(true);
+    expect(game.tutorialIsActive).toBe(false);
+  });
+
+  it('still allows skip when a finished player replays from step 0', () => {
+    const game = new Game(memoryStorage(), mulberry32(9));
     game.pickClass('Warrior');
     game.save.tutorial.everCompleted = true;
     game.save.tutorial.step = 0;
+    game.save.tutorial.skipped = false;
     expect(tutorialActive(game.save.tutorial)).toBe(true);
     game.skipTutorial();
     expect(game.tutorialIsActive).toBe(false);
-    game.resetSeasonLocal();
-    expect(game.save.tutorial.everCompleted).toBe(true);
-    expect(game.canSkipTutorial()).toBe(true);
+  });
+
+  it('resumes the saved step after reload', () => {
+    const store = memoryStorage();
+    const game = new Game(store, mulberry32(11));
+    game.pickClass('Rogue');
+    game.advanceTutorial('camp');
+    game.advanceTutorial('battle');
+    const again = new Game(store, mulberry32(12));
+    expect(again.save.classPicked).toBe(true);
+    expect(again.tutorialStep?.id).toBe('skills');
+    expect(again.tutorialIsActive).toBe(true);
+  });
+
+  it('counts a stage pick as adventure and an equip as gear', () => {
+    const game = new Game(memoryStorage(), mulberry32(13));
+    game.pickClass('Mage');
+    const gearAt = TUTORIAL_STEPS.findIndex((s) => s.id === 'gear');
+    game.save.tutorial.step = gearAt;
+    const weapon = game.save.gear.weapon;
+    expect(weapon).toBeTruthy();
+    delete game.save.gear.weapon;
+    game.save.bag.push(weapon!);
+    expect(game.equip(weapon!, true)).toBe(true);
+    expect(game.tutorialStep?.id).toBe('adventure');
+    expect(game.selectStage(0)).toBe(true);
+    expect(game.tutorialStep?.id).toBe('clan');
   });
 
   it('completes clan step when founding a clan', async () => {

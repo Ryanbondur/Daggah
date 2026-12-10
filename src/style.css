@@ -4902,6 +4902,128 @@ img.safe-img:not([data-ok]) {
   padding: 1cqw 1.4cqw !important;
   align-self: center;
 }
+
+/* First-run coach: stone plaque mounted in #pane.
+   The pane sits under the HUD (and under the chat/fight clearance when wide)
+   and above the nav, so the plaque cannot cover either. */
+.tut-coach {
+  position: absolute;
+  z-index: 5;
+  left: 1.4cqw;
+  right: 1.4cqw;
+  top: 0.8cqw;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5cqw;
+  padding: 1cqw 1.2cqw 0.8cqw;
+  pointer-events: auto;
+  color: #f3e6c4;
+  background:
+    linear-gradient(180deg, rgba(62, 54, 42, 0.96), rgba(22, 18, 16, 0.97)),
+    var(--tex-stone);
+  background-size: cover;
+  border: 0.4cqw solid #6a5c45;
+  border-radius: 1.2cqw;
+  box-shadow:
+    0 0 0 0.28cqw #1a140e,
+    inset 0 0 0 0.2cqw rgba(233, 180, 76, 0.4),
+    0 0.6cqw 1.4cqw rgba(0, 0, 0, 0.55);
+}
+#frame.tut-on .pane-inner {
+  padding-top: max(68px, 18cqw);
+}
+.tut-row {
+  display: flex;
+  align-items: center;
+  gap: 1cqw;
+  min-height: 44px;
+}
+.tut-line {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1cqw;
+  padding: 0.2cqw 0.4cqw;
+  text-align: left;
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: clamp(13px, 3.5cqw, 18px);
+  line-height: 1.2;
+  color: #f3e6c4;
+}
+.tut-line span {
+  min-width: 0;
+}
+.tut-next {
+  flex: none;
+  width: 0.7em;
+  height: 0.7em;
+  border-right: 0.28cqw solid var(--gold);
+  border-top: 0.28cqw solid var(--gold);
+  transform: rotate(45deg);
+}
+.tut-skip {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 1.2cqw;
+  font-family: var(--font-title);
+  font-weight: 800;
+  font-size: clamp(12px, 3cqw, 15px);
+  letter-spacing: 0.04em;
+  color: var(--gold);
+}
+.tut-dots {
+  display: flex;
+  justify-content: center;
+  gap: 1.4cqw;
+  pointer-events: none;
+}
+.tut-dot {
+  width: 1.5cqw;
+  height: 1.5cqw;
+  min-width: 6px;
+  min-height: 6px;
+  border-radius: 50%;
+  background: #5a5348;
+  box-shadow: inset 0 0 0 0.15cqw #1a140e;
+}
+.tut-dot.done {
+  background: #8a6a2a;
+}
+.tut-dot.on {
+  background: var(--gold);
+  box-shadow: 0 0 0.8cqw rgba(233, 180, 76, 0.85);
+}
+.nav-btn.tut-spot {
+  color: #ffe9a8;
+  box-shadow: inset 0 0 0 0.45cqw var(--gold);
+}
+/* Landscape parks the quest button over the Camp tab. A full-cell box
+   reads as a ring on that button, so the ring follows the icon instead. */
+#tut-ring {
+  position: absolute;
+  z-index: 11;
+  pointer-events: none;
+  border: 3px solid var(--gold);
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px #1a140e, 0 0 12px rgba(233, 180, 76, 0.95);
+}
+#tut-ring.round {
+  border-radius: 50%;
+}
+#battle-btn.tut-spot {
+  filter: drop-shadow(0 0 8px #e9b44c) drop-shadow(0 0 16px rgba(233, 180, 76, 0.85));
+}
+.round-btn.tut-spot {
+  box-shadow:
+    0 0 0 0.45cqw #7a7266,
+    0 0 0 0.95cqw var(--gold),
+    0 0 1.6cqw rgba(233, 180, 76, 0.9);
+}
 .tutorial-sheet h3 {
   margin: 0 0 1cqw;
   font-family: var(--font-title);
@@ -5334,6 +5456,24 @@ img.safe-img:not([data-ok]) {
     --band-nav: max(46px, 12.5%);
     --mid-chrome-clearance: 0px;
     --z-mid-chrome: 12;
+    /*
+      Height scale. Portrait cqw is ~1% of the short side; landscape #frame is
+      the long side, so raw cqw roughly doubles. svh tracks the short side and
+      stays valid on #frame itself (cqh would not — a container cannot query
+      its own size). Floors keep labels readable; caps keep tablets-in-range calm.
+    */
+    --ls-type-xs: clamp(9px, 2.2svh, 11px);
+    --ls-type-sm: clamp(10px, 2.6svh, 13px);
+    --ls-type-md: clamp(12px, 3svh, 15px);
+    --ls-type-lg: clamp(13px, 3.45svh, 17px);
+    --ls-type-xl: clamp(15px, 4svh, 20px);
+    --ls-type-display: clamp(17px, 4.8svh, 24px);
+    --ls-space-2xs: clamp(2px, 0.5svh, 4px);
+    --ls-space-xs: clamp(3px, 0.75svh, 6px);
+    --ls-space-sm: clamp(4px, 1.1svh, 8px);
+    --ls-space-md: clamp(6px, 1.6svh, 10px);
+    --ls-space-lg: clamp(8px, 2.1svh, 14px);
+    --ls-touch: 40px;
     grid-template-columns: minmax(0, var(--ls-stage)) minmax(0, var(--ls-pane));
     grid-template-rows: minmax(0, 1fr) var(--band-nav);
     background: #07060c;
@@ -5863,6 +6003,501 @@ img.safe-img:not([data-ok]) {
     width: min(16cqw, 22cqh);
     height: min(16cqw, 22cqh);
   }
+
+  /* ---------------------------------------------------------------- */
+  /* Landscape scale — one height-based type/space ramp for overlays,
+     tabs, and toasts. Later rules win over the cqw sizes above.
+     Sheets and compare cards scroll inside the frame; they do not clip. */
+  /* ---------------------------------------------------------------- */
+
+  #frame.landscape-phone .dim {
+    padding: var(--ls-space-sm);
+    box-sizing: border-box;
+    min-height: 0;
+  }
+  #frame.landscape-phone .dim.top {
+    padding-top: var(--ls-space-md);
+    align-items: center;
+  }
+  #frame.landscape-phone .dim > .sheet,
+  #frame.landscape-phone .dim > .cmp-wrap {
+    box-sizing: border-box;
+    max-height: 100%;
+    min-height: 0;
+  }
+  /* Definite height so a tall compare can scroll instead of painting past the frame. */
+  #frame.landscape-phone .dim > .cmp-wrap {
+    height: 100%;
+  }
+
+  #frame.landscape-phone .sheet {
+    width: min(92%, 560px);
+    max-width: min(92%, 560px);
+    max-height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    /* Torn clip-path cuts scrolling content on a short viewport.
+       drop-shadow filter plus overflow:hidden also drops the parchment
+       in Chrome, so the sheet paints an opaque color under the texture. */
+    clip-path: none;
+    filter: none;
+    border-radius: 12px;
+    border: 2px solid #6a5344;
+    background-color: #ead9b8;
+    background-image: url('/art/ui/parchment.jpg');
+    background-size: cover;
+    background-position: center;
+    box-shadow: 0 10px 22px rgba(0, 0, 0, 0.45);
+    padding: var(--ls-space-md) var(--ls-space-lg) var(--ls-space-sm);
+  }
+  #frame.landscape-phone .sheet h2 {
+    font-size: var(--ls-type-lg);
+    margin: 0 0 var(--ls-space-xs);
+  }
+  #frame.landscape-phone .sheet h2 small {
+    font-size: var(--ls-type-xs) !important;
+  }
+  #frame.landscape-phone .sheet h3,
+  #frame.landscape-phone .tutorial-sheet h3,
+  #frame.landscape-phone .fight-headline {
+    font-size: var(--ls-type-md);
+    margin: var(--ls-space-sm) 0 var(--ls-space-2xs);
+  }
+  #frame.landscape-phone .sheet p,
+  #frame.landscape-phone .sheet .row,
+  #frame.landscape-phone .sheet-lite .row,
+  #frame.landscape-phone .toggle,
+  #frame.landscape-phone .login-sheet .login-tag,
+  #frame.landscape-phone .login-error,
+  #frame.landscape-phone .whats-new-list,
+  #frame.landscape-phone .menu-note,
+  #frame.landscape-phone .farm-nudge,
+  #frame.landscape-phone .tagline,
+  #frame.landscape-phone .key-buy-lead,
+  #frame.landscape-phone .pvp-f,
+  #frame.landscape-phone .pvp-dps-row,
+  #frame.landscape-phone .hof-season,
+  #frame.landscape-phone .note {
+    font-size: var(--ls-type-sm);
+  }
+  #frame.landscape-phone .sheet .row,
+  #frame.landscape-phone .toggle {
+    padding: var(--ls-space-2xs) 0;
+    gap: var(--ls-space-sm);
+    min-width: 0;
+  }
+  #frame.landscape-phone .toggle small {
+    font-size: var(--ls-type-xs);
+    line-height: 1.25;
+  }
+  #frame.landscape-phone .sheet .body {
+    min-height: 0;
+    min-width: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    flex: 1 1 auto;
+  }
+  #frame.landscape-phone .sheet .btns {
+    flex-shrink: 0;
+    margin-top: var(--ls-space-sm);
+    gap: var(--ls-space-sm);
+  }
+  #frame.landscape-phone .sw {
+    width: 44px;
+    height: 26px;
+    border-width: 1px;
+    border-radius: 13px;
+  }
+  #frame.landscape-phone .sw::after {
+    width: 18px;
+    height: 18px;
+    left: 3px;
+    top: 3px;
+  }
+  #frame.landscape-phone .sw.on::after {
+    left: 21px;
+  }
+
+  #frame.landscape-phone .fight-summary {
+    min-width: 0;
+    max-width: 100%;
+  }
+  #frame.landscape-phone .replay-strip {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: var(--ls-space-xs);
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    overflow-x: auto;
+    padding: var(--ls-space-2xs) 0 var(--ls-space-xs);
+  }
+  #frame.landscape-phone .replay-chip {
+    flex: none;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    padding: var(--ls-space-xs);
+    font-size: var(--ls-type-xs);
+  }
+  #frame.landscape-phone .replay-chip b,
+  #frame.landscape-phone .replay-chip span,
+  #frame.landscape-phone .replay-chip i {
+    font-size: var(--ls-type-sm);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Compare + item cards: two columns, height of the frame, scroll inside. */
+  #frame.landscape-phone .cmp-wrap {
+    width: 100%;
+    max-width: 100%;
+    max-height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  #frame.landscape-phone .cmp {
+    flex: 0 1 auto;
+    min-height: 0;
+    max-height: 100%;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    overflow: auto;
+    align-items: flex-start;
+    padding: 0 var(--ls-space-xs);
+    gap: var(--ls-space-sm);
+  }
+  #frame.landscape-phone .card {
+    min-width: 0;
+    min-height: 0;
+    height: auto;
+    max-height: none;
+    align-self: flex-start;
+    overflow: visible;
+    clip-path: none;
+    filter: none;
+    border-radius: 10px;
+    border: 2px solid #6a5344;
+    background-color: #ead9b8;
+    background-image: url('/art/ui/parchment.jpg');
+    background-size: cover;
+    background-position: center;
+    box-shadow: 0 8px 18px rgba(0, 0, 0, 0.4);
+    padding: var(--ls-space-md) var(--ls-space-sm) var(--ls-space-sm);
+  }
+  #frame.landscape-phone .card .hd {
+    gap: var(--ls-space-xs);
+  }
+  #frame.landscape-phone .card .nm {
+    font-size: var(--ls-type-lg);
+  }
+  #frame.landscape-phone .card .meta,
+  #frame.landscape-phone .card .meta .rar,
+  #frame.landscape-phone .card .setinfo,
+  #frame.landscape-phone .card .req {
+    font-size: var(--ls-type-xs);
+    margin-top: var(--ls-space-2xs);
+  }
+  #frame.landscape-phone .card .ic {
+    width: clamp(36px, 11svh, 48px);
+    height: clamp(36px, 11svh, 48px);
+  }
+  #frame.landscape-phone .card .sep {
+    margin: var(--ls-space-sm) 0 var(--ls-space-xs);
+  }
+  #frame.landscape-phone .card .band {
+    font-size: var(--ls-type-md);
+    margin: 0 0 var(--ls-space-xs);
+    padding: var(--ls-space-2xs) 0;
+  }
+  #frame.landscape-phone .card .band .cp i,
+  #frame.landscape-phone .card .band.cmp-verdict .verdict {
+    font-size: var(--ls-type-lg);
+    -webkit-text-stroke-width: 1px;
+  }
+  #frame.landscape-phone .card .st {
+    font-size: var(--ls-type-sm);
+    padding: 1px 2px;
+    gap: 8px;
+    white-space: nowrap;
+    min-width: 0;
+  }
+  #frame.landscape-phone .card .st span:first-child,
+  #frame.landscape-phone .card .st b,
+  #frame.landscape-phone .card .st .delta {
+    white-space: nowrap;
+    font-size: inherit;
+  }
+  #frame.landscape-phone .card .st b {
+    flex: none;
+  }
+  #frame.landscape-phone .arr {
+    border-left-width: 5px;
+    border-right-width: 5px;
+    border-bottom-width: 7px;
+  }
+  #frame.landscape-phone .arr.down {
+    border-bottom-width: 0;
+    border-top-width: 7px;
+  }
+  #frame.landscape-phone .autochk {
+    min-height: var(--ls-touch);
+    font-size: var(--ls-type-sm);
+    margin: var(--ls-space-xs) 0;
+    gap: var(--ls-space-sm);
+  }
+  #frame.landscape-phone .cmp-btns {
+    gap: var(--ls-space-xs);
+  }
+  #frame.landscape-phone .cmp-btns > .btn,
+  #frame.landscape-phone .cmp-btns.cmp-secondary .btn {
+    min-height: var(--ls-touch);
+    padding: 4px 6px;
+    font-size: var(--ls-type-sm);
+  }
+  #frame.landscape-phone .cmp-btns > .btn .bt {
+    font-size: var(--ls-type-sm);
+  }
+  #frame.landscape-phone .cmp-btns > .btn .bs {
+    font-size: var(--ls-type-xs);
+  }
+  #frame.landscape-phone .cmp-counter {
+    position: static;
+    margin-top: var(--ls-space-2xs);
+    font-size: var(--ls-type-xs);
+  }
+  #frame.landscape-phone .close-x {
+    width: var(--ls-touch);
+    height: var(--ls-touch);
+    min-width: var(--ls-touch);
+    min-height: var(--ls-touch);
+    font-size: var(--ls-type-md);
+  }
+
+  #frame.landscape-phone .btn {
+    font-size: var(--ls-type-md);
+    padding: 6px 8px;
+    min-height: var(--ls-touch);
+    border-width: 1px;
+  }
+  #frame.landscape-phone .btn.red,
+  #frame.landscape-phone .btn.tan,
+  #frame.landscape-phone .btn.tiny {
+    font-size: var(--ls-type-sm);
+  }
+  #frame.landscape-phone .btn small,
+  #frame.landscape-phone .btn[data-action='speed'] {
+    font-size: var(--ls-type-sm) !important;
+  }
+  #frame.landscape-phone .sheet .btns .btn,
+  #frame.landscape-phone .tutorial-sheet .btn {
+    min-height: var(--ls-touch);
+  }
+  #frame.landscape-phone .chip {
+    font-size: var(--ls-type-sm);
+    min-height: var(--ls-touch);
+    padding: 6px 10px;
+  }
+  #frame.landscape-phone .login-input {
+    font-size: var(--ls-type-md);
+    padding: 8px 10px;
+    margin: 4px 0 8px;
+    min-height: var(--ls-touch);
+  }
+  #frame.landscape-phone .login-sheet {
+    width: min(92%, 440px);
+    max-width: min(92%, 440px);
+  }
+  #frame.landscape-phone .login-tabs {
+    gap: var(--ls-space-sm);
+  }
+  #frame.landscape-phone .sheet.class-pick {
+    width: min(96%, 680px);
+    max-width: min(96%, 680px);
+  }
+  #frame.landscape-phone .class-card {
+    padding: var(--ls-space-sm);
+    gap: var(--ls-space-2xs);
+  }
+  #frame.landscape-phone .class-card img {
+    width: clamp(40px, 14svh, 64px);
+    height: clamp(40px, 14svh, 64px);
+  }
+  #frame.landscape-phone .class-card b {
+    font-size: var(--ls-type-md);
+  }
+  #frame.landscape-phone .class-card span,
+  #frame.landscape-phone .class-card small,
+  #frame.landscape-phone .class-pick p {
+    font-size: var(--ls-type-xs);
+  }
+  #frame.landscape-phone .key-buy-step {
+    width: var(--ls-touch);
+    min-width: var(--ls-touch);
+    height: var(--ls-touch);
+    font-size: var(--ls-type-lg);
+  }
+  #frame.landscape-phone .key-buy-qty {
+    font-size: var(--ls-type-xl);
+  }
+  #frame.landscape-phone .pvp-sheet .pvp-arena {
+    height: clamp(88px, 24svh, 128px);
+    margin-bottom: var(--ls-space-sm);
+    border-width: 1px;
+    border-radius: 8px;
+  }
+  #frame.landscape-phone .pvp-arena-mvp {
+    gap: 6px;
+    max-width: 48%;
+    padding: 4px 6px;
+    border-width: 1px;
+  }
+  #frame.landscape-phone .pvp-arena-mvp-face {
+    width: 36px;
+    height: 36px;
+    border-width: 1px;
+  }
+  #frame.landscape-phone .pvp-arena-mvp-tag,
+  #frame.landscape-phone .pvp-arena-mvp-who,
+  #frame.landscape-phone .pvp-arena-mvp-stats i {
+    font-size: var(--ls-type-xs);
+  }
+  #frame.landscape-phone .pvp-arena-mvp-meta b {
+    font-size: var(--ls-type-sm);
+    max-width: 18ch;
+  }
+  #frame.landscape-phone .levelup b {
+    font-size: var(--ls-type-display);
+    -webkit-text-stroke-width: 1px;
+  }
+  #frame.landscape-phone .levelup span {
+    font-size: var(--ls-type-md);
+    -webkit-text-stroke-width: 1px;
+  }
+
+  /* Toasts sit on the stage, compact, and do not cover the fight. */
+  #frame.landscape-phone #toasts {
+    top: max(4px, 1svh);
+    left: 8px;
+    right: auto;
+    width: min(42%, 240px);
+    align-items: flex-start;
+    gap: 4px;
+  }
+  #frame.landscape-phone .toast {
+    font-size: var(--ls-type-sm);
+    font-weight: 700;
+    line-height: 1.2;
+    padding: 4px 10px;
+    border-width: 1px;
+    border-radius: 999px;
+    max-width: 100%;
+  }
+
+  /* Tabs and pane buttons: text stays inside, tap target ≥ 40px.
+     Four hall labels cannot share one row on a ~250px parchment, so they
+     wrap to two rows there. Wider panes keep a single row. */
+  #frame.landscape-phone .clan-secs,
+  #frame.landscape-phone .clan-subs,
+  #frame.landscape-phone .camp-subs,
+  #frame.landscape-phone .gear-hub-tabs,
+  #frame.landscape-phone .tabs,
+  #frame.landscape-phone .login-tabs {
+    container-type: inline-size;
+  }
+  #frame.landscape-phone .clan-secs {
+    gap: 4px;
+  }
+  #frame.landscape-phone .clan-sec,
+  #frame.landscape-phone .clan-sub,
+  #frame.landscape-phone .camp-sub,
+  #frame.landscape-phone .gear-hub-tab {
+    min-height: var(--ls-touch);
+    min-width: 0;
+    max-width: 100%;
+    padding: 4px 4px;
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: clip;
+  }
+  #frame.landscape-phone .clan-sec {
+    font-size: clamp(10px, 3.5cqi, var(--ls-type-sm));
+  }
+  #frame.landscape-phone .clan-sub,
+  #frame.landscape-phone .camp-sub {
+    font-size: clamp(11px, 6cqi, var(--ls-type-md));
+  }
+  #frame.landscape-phone .gear-hub-tab {
+    font-size: clamp(10px, 5cqi, var(--ls-type-sm));
+  }
+  #frame.landscape-phone .tabs .tb {
+    font-size: clamp(10px, 4.6cqi, var(--ls-type-sm));
+    min-height: var(--ls-touch);
+    min-width: 0;
+    padding: 4px 3px;
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    overflow: hidden;
+  }
+  #frame.landscape-phone .tabs.tabs-3 .tb {
+    font-size: clamp(9px, 4.2cqi, var(--ls-type-sm));
+  }
+  #frame.landscape-phone .tabs .tb .tb-label {
+    display: block;
+    max-width: 100%;
+    overflow-wrap: break-word;
+    word-break: normal;
+    line-height: 1.05;
+    white-space: normal;
+  }
+  #frame.landscape-phone .nav-btn {
+    font-size: clamp(9px, 2.3svh, 12px);
+    min-height: var(--ls-touch);
+    max-width: 100%;
+    overflow: hidden;
+    line-height: 1.05;
+    padding-inline: 1px;
+    -webkit-text-stroke-width: 0;
+    text-shadow: 0 1px 0 #0b0a10;
+  }
+  #frame.landscape-phone .nav-btn .new {
+    font-size: var(--ls-type-xs);
+    -webkit-text-stroke-width: 1px;
+  }
+  #frame.landscape-phone .round-btn,
+  #frame.landscape-phone .hud-btn,
+  #frame.landscape-phone .speed-btn,
+  #frame.landscape-phone .quest-fab,
+  #frame.landscape-phone .sheet-back {
+    min-width: var(--ls-touch);
+    min-height: var(--ls-touch);
+  }
+
+  /* Hall labels share one row only when each word fits. Narrow panes use 2×2. */
+  @container pane (max-width: 320px) {
+    #frame.landscape-phone .clan-secs {
+      grid-template-columns: 1fr 1fr;
+    }
+    #frame.landscape-phone .clan-sec {
+      font-size: var(--ls-type-sm);
+      letter-spacing: 0;
+      padding-inline: 6px;
+    }
+  }
 }
 
 /* Narrow parchment column (cinema / SE) — belt-and-suspenders on Skills chrome */
@@ -5895,5 +6530,30 @@ img.safe-img:not([data-ok]) {
   .skill-card .sd,
   .skill-card .sm {
     font-size: 10px;
+  }
+}
+
+/* Landscape cinema: plaque stays in the menu column, clear of the stage HUD and the nav. */
+@media (orientation: landscape) and (max-height: 520px) {
+  #frame.landscape-phone .tut-coach {
+    top: 0.8cqh;
+    left: 1.2cqw;
+    right: 1.2cqw;
+    max-height: 32cqh;
+  }
+  #frame.landscape-phone.tut-on .pane-inner {
+    padding-top: max(56px, 16cqh);
+  }
+  #frame.landscape-phone .tut-line {
+    font-size: clamp(12px, 3.2cqh, 16px);
+  }
+  #frame.landscape-phone .tut-skip {
+    font-size: clamp(12px, 3cqh, 14px);
+  }
+  #frame.landscape-phone .nav-btn.tut-spot {
+    box-shadow: none;
+  }
+  #frame.landscape-phone .round-btn.tut-spot {
+    box-shadow: 0 0 0 0.45cqw #7a7266, inset 0 0 1cqw rgba(0, 0, 0, 0.6);
   }
 }

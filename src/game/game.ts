@@ -1251,7 +1251,7 @@ export class Game {
     this.save.dungeons[ctx.dungeon.id] = rec;
     this.resolveNightscarPity(ctx.dungeon, ctx.loot);
     this.bumpDaily('dungeons');
-    this.advanceTutorial('dungeon-key');
+    this.advanceTutorial('adventure');
     const note =
       rec.clears === SWEEP_UNLOCK_CLEARS
         ? `Sweep unlocked: loot instantly for ${
@@ -1427,7 +1427,7 @@ export class Game {
   }
 
   startBattle(): void {
-    this.advanceTutorial('auto-attack');
+    this.advanceTutorial('battle');
     if (!this.save.classPicked) {
       this.toast('Pick a class first', 'info');
       return;
@@ -1463,6 +1463,7 @@ export class Game {
     if (this.mode === 'dungeon') return false;
     this.save.currentStage = index;
     this.save.nodeProgress = 0;
+    this.advanceTutorial('adventure');
     if (this.mode === 'stage') this.startStage();
     this.changed();
     return true;
@@ -1607,7 +1608,7 @@ export class Game {
     this.mode = 'dungeon';
     this.lives = MAX_LIVES;
     this.acc = 0;
-    this.advanceTutorial('dungeon-key');
+    this.advanceTutorial('adventure');
     this.say(`Entering ${d.name}.`);
     this.emit({ t: 'run' });
     this.changed();
@@ -1977,7 +1978,7 @@ export class Game {
   salvage(item: Item): void {
     this.removeFromQueues(item);
     const v = this.applySalvage(item);
-    this.advanceTutorial('first-drop');
+    this.advanceTutorial('gear');
     this.toast(`Salvaged: ${formatSalvageYield(v.dust, v.crystals)}`, 'good');
     this.changed();
   }
@@ -1994,7 +1995,7 @@ export class Game {
       crystals += v.crystals;
     }
     if (targets.length) {
-      this.advanceTutorial('first-drop');
+      this.advanceTutorial('gear');
       this.toast(
         `Salvaged ${targets.length} below ${RARITIES[ceiling].label}: ${formatSalvageYield(dust, crystals)}`,
         'good',
@@ -2016,7 +2017,7 @@ export class Game {
       crystals += v.crystals;
     }
     if (targets.length) {
-      this.advanceTutorial('first-drop');
+      this.advanceTutorial('gear');
       this.toast(
         `Salvaged ${targets.length} non-upgrade${targets.length > 1 ? 's' : ''}: ${formatSalvageYield(dust, crystals)}`,
         'good',
@@ -2063,7 +2064,7 @@ export class Game {
         this.save.bag.push(old);
       }
     }
-    this.advanceTutorial('first-drop');
+    this.advanceTutorial('gear');
     this.refreshBattleHero(false);
     this.changed();
     return true;
@@ -2258,7 +2259,7 @@ export class Game {
     }
     if (lo.length >= BAR_SIZE) {
       this.bumpDaily('fullLoadout');
-      this.advanceTutorial('equip-skills');
+      this.advanceTutorial('skills');
     }
     this.changed();
     return null;
@@ -2716,12 +2717,13 @@ export class Game {
   }
 
   canSkipTutorial(): boolean {
-    return this.save.tutorial.everCompleted;
+    return this.tutorialIsActive;
   }
 
   skipTutorial(): void {
     if (!this.canSkipTutorial()) return;
     this.save.tutorial.skipped = true;
+    this.save.tutorial.everCompleted = true;
     this.save.tutorial.step = TUTORIAL_STEPS.length;
     this.changed();
   }
@@ -2732,8 +2734,7 @@ export class Game {
     this.save.tutorial.step += 1;
     if (this.save.tutorial.step >= TUTORIAL_STEPS.length) {
       this.save.tutorial.everCompleted = true;
-      this.toast('Tutorial complete', 'good');
-      this.say('30 days. Clear acts, collect gear, win clan fights.');
+      this.toast('Camp is yours.', 'good');
     }
     this.changed();
   }

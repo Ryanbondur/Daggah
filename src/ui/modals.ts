@@ -101,7 +101,6 @@ import {
 } from '../data/quests';
 import { SEASON_MILESTONES } from '../data/season';
 import { hallOfFameHtml, seasonTitleLabel } from './seasonCeremonyModal';
-import { TUTORIAL_STEPS } from '../data/tutorial';
 import { WHATS_NEW } from '../data/whatsNew';
 import { playstyleCommitted } from '../data/skills';
 import {
@@ -387,12 +386,6 @@ export function showClassPick(ctx: UIContext): void {
       ctx.skillStyle = CLASS_PLAYSTYLES[id][0];
       ctx.closeModal();
       ctx.render();
-      // Boot only opens class pick when unset; coach must start after the pick.
-      if (ctx.game.tutorialIsActive) {
-        setTimeout(() => {
-          if (!ctx.modalOpen) showTutorialCoach(ctx);
-        }, 400);
-      }
     }
   });
 }
@@ -3047,55 +3040,6 @@ export function showPvpResult(ctx: UIContext, result: PvpResult, tokens: number)
   el.addEventListener('click', (ev) => {
     if ((ev.target as HTMLElement).closest('[data-action="close"]')) ctx.closeModal();
   });
-  });
-}
-
-export function showTutorialCoach(ctx: UIContext): void {
-  const g = ctx.game;
-  const step = g.tutorialStep;
-  if (!step) return;
-  const idx = g.save.tutorial.step;
-  const skip = g.canSkipTutorial()
-    ? '<button class="chip" data-action="tut-skip">Skip tutorial</button>'
-    : '';
-  const el = ctx.openModal(
-    `<div class="sheet tutorial-sheet">
-      <h2>Tutorial ${idx + 1}/${TUTORIAL_STEPS.length}</h2>
-      <div class="body">
-        <h3>${escapeHtml(step.title)}</h3>
-        <p>${escapeHtml(step.body)}</p>
-        ${step.tab ? `<p class="tagline">Hint: ${escapeHtml(step.tab)} tab</p>` : ''}
-        ${skip}
-      </div>
-      <div class="btns">
-        <button class="btn gold" data-action="tut-go">Got it</button>
-      </div>
-    </div>`,
-    { className: 'tutorial-dim', onDismiss: () => ctx.closeModal() },
-  );
-  el.addEventListener('click', (ev) => {
-    const t = (ev.target as HTMLElement).closest('[data-action]') as HTMLElement | null;
-    if (!t) return;
-    if (t.dataset.action === 'tut-skip') {
-      g.skipTutorial();
-      ctx.closeModal();
-      maybeShowWhatsNew(ctx);
-      return;
-    }
-    if (t.dataset.action === 'tut-go') {
-      const showNext = step.id === 'season';
-      if (showNext) g.advanceTutorial('season');
-      ctx.closeModal();
-      if (showNext && g.tutorialIsActive) {
-        setTimeout(() => {
-          if (!ctx.modalOpen) showTutorialCoach(ctx);
-        }, 200);
-        return;
-      }
-      if (step.tab === 'skill' || step.tab === 'adventure' || step.tab === 'clan' || step.tab === 'camp') {
-        ctx.setTab(step.tab);
-      }
-    }
   });
 }
 

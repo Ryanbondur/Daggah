@@ -122,9 +122,6 @@ function renderCampGear(ctx: UIContext): string {
     });
   }).join('');
   const bagBadge = g.save.bag.length ? `<span class="badge">${g.save.bag.length}</span>` : '';
-  const tut = g.tutorialIsActive
-    ? `<button class="chip tut-chip" data-action="tutorial">Tutorial</button>`
-    : '';
   const lastFight = g.lastFight
     ? roundIconButton({
         action: 'last-fight',
@@ -167,7 +164,6 @@ function renderCampGear(ctx: UIContext): string {
   return `<div class="gear-grid">${slots}</div>
     <div class="bottom-row">
       <div class="gear-readout-stack">
-        ${tut}
         ${gearCombatReadoutHtml(g.totals)}
       </div>
       <div class="gear-actions" data-utils="${utilButtons.length}" data-cols="${utilCols}">
