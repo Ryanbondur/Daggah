@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { GET, PUT } from '../../api/_lib/saveApi';
+import { GET, POST, PUT } from '../../api/_lib/saveApi';
+import { GUEST_SECRET_HEADER } from '../../api/_lib/guestAuth';
 import { ACCOUNT_CODE_HEADER, hashAccountCode, normalizeAccountCode } from './owner';
 import { dbMode, sql } from './db';
 import { resetPgliteForTests } from './dbPglite';
@@ -84,17 +85,27 @@ describe('migrations + save roundtrip (PGlite)', () => {
     expect(sanitizeSavePayload({ heroClass: 'Warrior' }).ok).toBe(false);
   });
 
-  it('GET/PUT /api/daggah-save round-trips via account code', async () => {
-    const code = validAccountCode();
-    expect(normalizeAccountCode(code)).toBe(code);
+  it('GET/PUT /api/daggah-save round-trips via a server-issued guest', async () => {
+    const issued = await POST(
+      new Request('http://localhost/api/daggah-save', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-forwarded-for': '1.2.3.4' },
+        body: '{}',
+      }),
+    );
+    expect(issued.status).toBe(200);
+    const creds = (await issued.json()) as { accountCode: string; guestSecret: string };
+    expect(normalizeAccountCode(creds.accountCode)).toBe(creds.accountCode);
+    const headers = {
+      'content-type': 'application/json',
+      [ACCOUNT_CODE_HEADER]: creds.accountCode,
+      [GUEST_SECRET_HEADER]: creds.guestSecret,
+    };
 
     const put = await PUT(
       new Request('http://localhost/api/daggah-save', {
         method: 'PUT',
-        headers: {
-          'content-type': 'application/json',
-          [ACCOUNT_CODE_HEADER]: code,
-        },
+        headers,
         body: JSON.stringify(sampleSave({ level: 11, savedAt: 100 })),
       }),
     );
@@ -102,7 +113,7 @@ describe('migrations + save roundtrip (PGlite)', () => {
 
     const get = await GET(
       new Request('http://localhost/api/daggah-save', {
-        headers: { [ACCOUNT_CODE_HEADER]: code },
+        headers,
       }),
     );
     expect(get.status).toBe(200);
@@ -114,10 +125,7 @@ describe('migrations + save roundtrip (PGlite)', () => {
     const conflict = await PUT(
       new Request('http://localhost/api/daggah-save', {
         method: 'PUT',
-        headers: {
-          'content-type': 'application/json',
-          [ACCOUNT_CODE_HEADER]: code,
-        },
+        headers,
         body: JSON.stringify(sampleSave({ level: 2, savedAt: 50 })),
       }),
     );
@@ -126,14 +134,23 @@ describe('migrations + save roundtrip (PGlite)', () => {
     const forced = await PUT(
       new Request('http://localhost/api/daggah-save?force=1', {
         method: 'PUT',
-        headers: {
-          'content-type': 'application/json',
-          [ACCOUNT_CODE_HEADER]: code,
-        },
+        headers,
         body: JSON.stringify(sampleSave({ level: 2, savedAt: 50 })),
       }),
     );
     expect(forced.status).toBe(204);
+  });
+
+  it('still reads a legacy guest save that predates server-issued secrets', async () => {
+    const code = validAccountCode();
+    await upsertSave(`ac:${await hashAccountCode(code)}`, JSON.stringify(sampleSave({ level: 4 })), 3);
+    const get = await GET(
+      new Request('http://localhost/api/daggah-save', {
+        headers: { [ACCOUNT_CODE_HEADER]: code },
+      }),
+    );
+    expect(get.status).toBe(200);
+    expect(((await get.json()) as { save: { level: number } }).save.level).toBe(4);
   });
 
   it('rejects missing account code when identity is unavailable', async () => {

@@ -38,10 +38,10 @@ import {
   registerAccount,
   shouldShowLoginGate,
 } from '../game/authSession';
-import { normalizeUsername, validatePassword } from '../lib/authValidation';
+import { MIN_PASSWORD_LEN, normalizeUsername, validateNewPassword } from '../lib/authValidation';
 import {
   applyCloudSave,
-  ensureAccountCode,
+  ensureGuestLink,
   getCloudLinkStatus,
   linkAccountCode,
   pushCloudSave,
@@ -136,7 +136,7 @@ function friendlyAuthError(code: string): string {
     case 'invalid_username':
       return 'Username: 3–24 letters, digits, _ or - (no spaces)';
     case 'weak_password':
-      return 'Password must be at least 8 characters';
+      return `Password must be at least ${MIN_PASSWORD_LEN} characters and not a common password`;
     case 'rate_limited':
       return 'Too many tries — wait a minute';
     case 'unreachable':
@@ -210,7 +210,7 @@ export function showLogin(ctx: UIContext, opts: { allowGuest?: boolean } = {}): 
         <label class="tagline" for="login-username">Username</label>
         <input id="login-username" class="login-input" type="text" autocomplete="username" maxlength="24" spellcheck="false" placeholder="hero_name (no spaces)" />
         <label class="tagline" for="login-password">Password</label>
-        <input id="login-password" class="login-input" type="password" autocomplete="current-password" maxlength="128" placeholder="••••••••" />
+        <input id="login-password" class="login-input" type="password" autocomplete="current-password" maxlength="128" placeholder="••••••••••" />
         <p class="tagline login-hint" id="login-hint">Username: letters, digits, _ or -. Password: 8+ characters.</p>
         <p class="login-error" id="login-error" hidden></p>
       </div>
@@ -265,8 +265,8 @@ export function showLogin(ctx: UIContext, opts: { allowGuest?: boolean } = {}): 
     if (hint) {
       hint.textContent =
         mode === 'register'
-          ? 'Username: 3–24 letters/digits/_/- (no spaces). Password: 8+ chars.'
-          : 'Username: letters, digits, _ or -. Password: 8+ characters.';
+          ? `Username: 3–24 letters/digits/_/- (no spaces). Password: ${MIN_PASSWORD_LEN}+ characters, not a common password.`
+          : 'Username: letters, digits, _ or -. Use the password you signed up with.';
     }
     setError(null);
   };
@@ -285,9 +285,14 @@ export function showLogin(ctx: UIContext, opts: { allowGuest?: boolean } = {}): 
       setError(friendlyAuthError('invalid_username'));
       return;
     }
-    const pwErr = validatePassword(password);
-    if (pwErr) {
-      setError(friendlyAuthError('weak_password'));
+    if (mode === 'register') {
+      const pwErr = validateNewPassword(password, normalizeUsername(username) ?? undefined);
+      if (pwErr) {
+        setError(pwErr);
+        return;
+      }
+    } else if (!password) {
+      setError('Password required');
       return;
     }
     const submit = submitBtn();
@@ -854,6 +859,7 @@ export function showSettings(ctx: UIContext): void {
           <input id="pw-current" class="login-input" type="password" autocomplete="current-password" maxlength="128" />
           <label class="tagline" for="pw-new">New password</label>
           <input id="pw-new" class="login-input" type="password" autocomplete="new-password" maxlength="128" />
+          <p class="tagline">${MIN_PASSWORD_LEN}+ characters. Not a common or breached password. Accounts you already have can still sign in.</p>
           <button class="chip" data-action="account-change-password-submit">Save new password</button>
         </div>`;
             }
@@ -865,7 +871,7 @@ export function showSettings(ctx: UIContext): void {
           })()
         }
         <h3>Account code sync</h3>
-        <p>Optional code if you'd rather skip a username. Cursor sign-in links automatically when available. Keep Export/Import as a backup.</p>
+        <p>Optional code if you'd rather skip a username. Cursor sign-in links automatically when available. Keep Export/Import as a backup. A new code includes a secret after ~ — copy the whole line. Codes you already use keep working.</p>
         <p class="tagline" id="cloud-sync-status">${escapeHtml(
           (() => {
             const st = getCloudLinkStatus(g.storage);
@@ -950,10 +956,15 @@ export function showSettings(ctx: UIContext): void {
       case 'account-change-password-submit': {
         const current = (el.querySelector('#pw-current') as HTMLInputElement | null)?.value ?? '';
         const next = (el.querySelector('#pw-new') as HTMLInputElement | null)?.value ?? '';
+        const pwErr = validateNewPassword(next, readAuthSession(g.storage)?.username);
+        if (pwErr) {
+          g.toast(pwErr, 'bad');
+          break;
+        }
         void (async () => {
           const result = await changePassword(g.storage, current, next);
           if (!result.ok) {
-            g.toast(friendlyAuthError(result.error), 'bad');
+            g.toast(result.error.includes(' ') ? result.error : friendlyAuthError(result.error), 'bad');
             return;
           }
           g.toast('Password updated', 'good');
@@ -963,39 +974,44 @@ export function showSettings(ctx: UIContext): void {
         break;
       }
       case 'cloud-create': {
-        const code = ensureAccountCode(g.storage);
-        const box = accountBox();
-        if (code && box) box.value = code;
-        refreshCloudStatus();
-        if (!code) {
-          g.toast('Could not store account code', 'bad');
-          break;
-        }
         void (async () => {
-          const copied = await copyTextToClipboard(code, box);
-          if (copied) {
-            g.toast('Copied sync code', 'good');
-          } else {
+          const issued = await ensureGuestLink(g.storage);
+          const box = accountBox();
+          if (!issued.ok) {
+            const msg =
+              issued.error === 'rate_limited'
+                ? 'Too many sync codes from this network — wait and try again'
+                : issued.error === 'guest_saves_full'
+                  ? 'Guest cloud saves are full — log in to sync'
+                  : 'Could not create a sync code — try again';
+            g.toast(msg, 'bad');
+            return;
+          }
+          if (box) box.value = issued.link;
+          refreshCloudStatus();
+          const copied = await copyTextToClipboard(issued.link, box);
+          if (copied) g.toast('Copied sync code', 'good');
+          else {
             box?.focus();
             box?.select();
-            g.toast('Sync code ready — select & copy from the box', 'info');
+            g.toast('Sync code ready — select & copy the whole line', 'info');
           }
         })();
         break;
       }
       case 'cloud-copy': {
         const box = accountBox();
-        const code = (box?.value.trim() || getCloudLinkStatus(g.storage).accountCode || ensureAccountCode(g.storage) || '');
-        if (!code) {
-          g.toast('Create an account code first', 'info');
-          break;
-        }
-        if (box) box.value = code;
         void (async () => {
-          const copied = await copyTextToClipboard(code, box);
-          if (copied) {
-            g.toast('Copied sync code', 'good');
-          } else {
+          const typed = box?.value.trim() ?? '';
+          const issued = typed ? { ok: true as const, link: typed } : await ensureGuestLink(g.storage);
+          if (!issued.ok) {
+            g.toast('Create an account code first', 'info');
+            return;
+          }
+          if (box) box.value = issued.link;
+          const copied = await copyTextToClipboard(issued.link, box);
+          if (copied) g.toast('Copied sync code', 'good');
+          else {
             box?.focus();
             box?.select();
             g.toast('Select & copy from the sync code box', 'info');

@@ -5,7 +5,9 @@ import {
   MIN_PASSWORD_LEN,
   MIN_USERNAME_LEN,
   normalizeUsername,
+  validateNewPassword,
   validatePassword,
+  validatePresentedPassword,
 } from './authValidation';
 import { sql } from './db';
 import {
@@ -28,11 +30,17 @@ export {
   MIN_PASSWORD_LEN,
   MIN_USERNAME_LEN,
   normalizeUsername,
+  validateNewPassword,
   validatePassword,
+  validatePresentedPassword,
 };
 
-/** PBKDF2 params (WebCrypto-compatible). */
-const PBKDF2_ITERS = 210_000;
+/**
+ * PBKDF2-SHA256 (WebCrypto). 210,000 iterations is the stored KDF for new
+ * hashes. verifyPassword reads the iteration count from the hash, so raising
+ * this later does not invalidate existing accounts.
+ */
+export const PBKDF2_ITERS = 210_000;
 const PBKDF2_KEYLEN = 32;
 
 export type UserRow = {

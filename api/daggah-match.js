@@ -377,7 +377,14 @@ var INLINE_SCHEMA_STATEMENTS = [
     started_at bigint not null,
     ends_at bigint not null,
     updated_at timestamptz not null default now()
-  )`
+  )`,
+  `create table if not exists guest_credentials (
+    owner_key text primary key,
+    secret_hash text not null,
+    created_at timestamptz not null default now()
+  )`,
+  `create index if not exists guest_credentials_created_at_idx
+    on guest_credentials (created_at)`
 ];
 
 // api/_lib/clanHallStore.ts
@@ -485,6 +492,197 @@ async function applyVerifiedMatchOutcome(input) {
   );
 }
 
+// api/_lib/commonPasswords.ts
+var COMMON_PASSWORDS = [
+  "password",
+  "password1",
+  "password12",
+  "password123",
+  "password1234",
+  "password12345",
+  "password!",
+  "password1!",
+  "passw0rd",
+  "passw0rd123",
+  "p@ssw0rd",
+  "p@ssword",
+  "p@ssw0rd1",
+  "qwerty",
+  "qwerty123",
+  "qwerty1234",
+  "qwerty12345",
+  "qwertyuiop",
+  "qwertyui",
+  "qwer1234",
+  "qwer12345",
+  "asdfghjkl",
+  "asdfghjkl;",
+  "zxcvbnm",
+  "1qaz2wsx",
+  "1q2w3e4r",
+  "1q2w3e4r5t",
+  "qazwsx",
+  "zaq12wsx",
+  "123456",
+  "1234567",
+  "12345678",
+  "123456789",
+  "1234567890",
+  "12345678910",
+  "123123123",
+  "1122334455",
+  "1020304050",
+  "0987654321",
+  "9876543210",
+  "1111111111",
+  "0000000000",
+  "aaaaaaaaaa",
+  "abcdefghij",
+  "abc123",
+  "abc123456",
+  "abcd1234",
+  "abcd12345",
+  "letmein",
+  "letmein1",
+  "letmein123",
+  "letmein!",
+  "letmeinnow",
+  "iloveyou",
+  "iloveyou1",
+  "iloveyou123",
+  "welcome",
+  "welcome1",
+  "welcome123",
+  "welcome1!",
+  "admin",
+  "admin123",
+  "admin1234",
+  "admin12345",
+  "adminadmin",
+  "changeme",
+  "changeme1",
+  "changeme123",
+  "trustno1",
+  "trustno1!",
+  "trustnoone",
+  "sunshine",
+  "sunshine1",
+  "princess",
+  "princess1",
+  "football",
+  "football1",
+  "football123",
+  "baseball",
+  "baseball1",
+  "baseball123",
+  "dragon",
+  "dragon123",
+  "master",
+  "master123",
+  "login",
+  "starwars",
+  "starwars1",
+  "whatever",
+  "whatever1",
+  "monkey",
+  "monkey123",
+  "shadow",
+  "shadow123",
+  "superman",
+  "superman1",
+  "batman",
+  "batman123",
+  "pokemon",
+  "soccer",
+  "soccer1",
+  "soccer123",
+  "hockey",
+  "hockey123",
+  "harley",
+  "harley1",
+  "hunter",
+  "hunter2",
+  "hunter22",
+  "hunter123",
+  "ranger",
+  "ranger1",
+  "ranger123",
+  "thomas",
+  "thomas123",
+  "jordan",
+  "jordan23",
+  "jordan123",
+  "michael",
+  "jennifer",
+  "ashley",
+  "andrew",
+  "andrew123",
+  "daniel",
+  "daniel123",
+  "joshua",
+  "joshua123",
+  "charlie",
+  "charlie1",
+  "maggie",
+  "maggie123",
+  "buster",
+  "buster1",
+  "buster123",
+  "tigger",
+  "tigger123",
+  "george",
+  "george1",
+  "secret",
+  "secret123",
+  "access",
+  "access123",
+  "default",
+  "default123",
+  "guest",
+  "guest123",
+  "guest1234",
+  "rootroot",
+  "passpass",
+  "testtest",
+  "test1234",
+  "test12345",
+  "pass1234",
+  "pass12345",
+  "love1234",
+  "hello123",
+  "hello1234",
+  "hello12345",
+  "freedom",
+  "freedom1",
+  "mustang",
+  "mustang1",
+  "mercedes",
+  "corvette",
+  "cheese",
+  "cheese123",
+  "pepper",
+  "pepper123",
+  "ginger",
+  "ginger123",
+  "assassin",
+  "winter2024",
+  "summer2024",
+  "spring2024",
+  "autumn2024",
+  "winter2025",
+  "summer2025",
+  "spring2025",
+  "winter2026",
+  "summer2026",
+  "password2024",
+  "password2025",
+  "password2026",
+  "qwerty2024",
+  "qwerty2025",
+  "qwerty2026"
+];
+var COMMON = new Set(COMMON_PASSWORDS);
+
 // api/_lib/webCrypto.ts
 var textEncoder = new TextEncoder();
 function bytesToHex(bytes) {
@@ -507,6 +705,9 @@ async function sha256Hex(text) {
 var SESSION_HEADER = "x-daggah-session";
 async function hashToken(token) {
   return sha256Hex(token);
+}
+function ownerKeyForUser(userId) {
+  return `user:${userId}`;
 }
 async function resolveSessionToken(token) {
   if (!token || token.length < 16 || token.length > 200) return null;
@@ -611,6 +812,41 @@ async function readJsonBody(request, maxBytes) {
   const text = new TextDecoder("utf-8", { fatal: false }).decode(merged);
   if (!text) return {};
   return JSON.parse(text);
+}
+
+// api/_lib/saves.ts
+async function getSave(ownerKey) {
+  const rows = await sql(
+    `select owner_key, payload, schema_version, updated_at
+     from saves
+     where owner_key = $1
+     limit 1`,
+    [ownerKey]
+  );
+  return rows[0] ?? null;
+}
+function parseStoredPayload(payload) {
+  try {
+    return JSON.parse(payload);
+  } catch {
+    return null;
+  }
+}
+
+// api/_lib/traffic.ts
+var TEN_MINUTES_MS = 10 * 60 * 1e3;
+var ONE_HOUR_MS = 60 * 60 * 1e3;
+function envLimit(name, fallback) {
+  const raw = process.env[name]?.trim();
+  if (!raw) return fallback;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(1e7, Math.max(1, Math.floor(n)));
+}
+async function guardIpAndGlobal(request, scope, ipLimit, globalLimit, windowMs) {
+  const ipHit = await hitRateLimit(`${scope}:ip:${clientIp(request)}`, ipLimit, windowMs);
+  if (!ipHit.ok) return ipHit;
+  return hitRateLimit(`${scope}:global`, globalLimit, windowMs);
 }
 
 // api/_lib/matchStore.ts
@@ -862,6 +1098,8 @@ async function pruneStaleQueue(maxAgeMs = 12e4) {
 // api/_lib/matchApi.ts
 var BODY_MAX_BYTES = 18e4;
 var NO_STORE = { "cache-control": "private, no-store" };
+var MATCH_IP_LIMIT = 1200;
+var MATCH_GLOBAL_LIMIT = 2e4;
 function json(data, status = 200, extraHeaders = {}) {
   return Response.json(data, { status, headers: { ...NO_STORE, ...extraHeaders } });
 }
@@ -1023,6 +1261,38 @@ async function rosterCountsForReport(userId, clanCode, fightRosterJson, client2)
   }
   return resolveReportRosterCounts(serverRoster, client2);
 }
+function clanIdentityFromSave(save) {
+  if (!save || typeof save !== "object" || Array.isArray(save)) return null;
+  const clan = save.clan;
+  if (!clan || typeof clan !== "object" || Array.isArray(clan)) return null;
+  const c = clan;
+  const clanCode = sanitizeClanCode(typeof c.code === "string" ? c.code : "");
+  const clanName = sanitizeClanName(typeof c.name === "string" ? c.name : "");
+  if (clanCode.length < 4 || clanName.length < 2) return null;
+  return { clanCode, clanName };
+}
+function clientClanMatches(stored, sentCode, sentName) {
+  if (sentCode !== void 0 && sentCode !== null && sentCode !== "") {
+    const code = sanitizeClanCode(typeof sentCode === "string" ? sentCode : "");
+    if (code !== stored.clanCode) return false;
+  }
+  if (sentName !== void 0 && sentName !== null && sentName !== "") {
+    const name = sanitizeClanName(typeof sentName === "string" ? sentName : "");
+    if (name !== stored.clanName) return false;
+  }
+  return true;
+}
+function rosterPlayerNameOk(roster, username) {
+  if (!Array.isArray(roster)) return false;
+  const expected = sanitizeMemberName(username);
+  const players = roster.filter(
+    (row) => row && typeof row === "object" && row.isPlayer === true
+  );
+  if (players.length !== 1) return false;
+  const raw = players[0].name;
+  const name = sanitizeMemberName(typeof raw === "string" ? raw : "");
+  return name === expected;
+}
 function waitFromTicket(createdAt) {
   const t = createdAt instanceof Date ? createdAt.getTime() : new Date(createdAt).getTime();
   return Math.max(0, (Date.now() - t) / 1e3);
@@ -1038,6 +1308,14 @@ async function OPTIONS() {
 }
 async function POST(request) {
   try {
+    const pre = await guardIpAndGlobal(
+      request,
+      "match:post",
+      envLimit("DAGGAH_MATCH_IP_LIMIT", MATCH_IP_LIMIT),
+      envLimit("DAGGAH_MATCH_GLOBAL_LIMIT", MATCH_GLOBAL_LIMIT),
+      TEN_MINUTES_MS
+    );
+    if (!pre.ok) return limited(pre.retryAfterSec);
     let body;
     try {
       body = await readJsonBody(request, BODY_MAX_BYTES);
@@ -1074,9 +1352,28 @@ async function POST(request) {
         }
       }
       if (action === "enqueue") {
-        const clanCode = sanitizeClanCode(typeof obj.clanCode === "string" ? obj.clanCode : "");
-        const clanName = sanitizeClanName(typeof obj.clanName === "string" ? obj.clanName : "");
-        if (!clanCode) return json({ error: "missing_clan" }, 400);
+        const row = await getSave(ownerKeyForUser(user.id));
+        const stored = row ? clanIdentityFromSave(parseStoredPayload(row.payload)) : null;
+        if (!stored) {
+          return json(
+            { error: "missing_clan", hint: "Sync your clan save, then queue again." },
+            400
+          );
+        }
+        if (!clientClanMatches(stored, obj.clanCode, obj.clanName)) {
+          return json(
+            { error: "clan_mismatch", hint: "Clan does not match your cloud save." },
+            403
+          );
+        }
+        if (!rosterPlayerNameOk(obj.roster, user.username)) {
+          return json(
+            { error: "name_mismatch", hint: "Fighter name must match your account." },
+            403
+          );
+        }
+        const clanCode = stored.clanCode;
+        const clanName = stored.clanName;
         const teamCp = Math.max(0, Math.min(4e6, Math.floor(Number(obj.teamCp) || 0)));
         const avgCp = Math.max(1, Math.min(1e6, Math.floor(Number(obj.avgCp) || teamCp / 4)));
         if (!isValidBracket(obj.bracket)) return json({ error: "invalid_bracket" }, 400);

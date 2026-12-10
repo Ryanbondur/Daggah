@@ -2,9 +2,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { POST as authPost } from '../../api/_lib/authApi';
 import { POST as clanPost } from '../../api/_lib/clanApi';
 import { POST as matchPost, resolveReportRosterCounts } from '../../api/_lib/matchApi';
-import { SESSION_HEADER, resetRateLimitsForTests } from './auth';
+import { SESSION_HEADER, ownerKeyForUser, resetRateLimitsForTests } from './auth';
 import { dbMode, sql } from './db';
 import { resetPgliteForTests } from './dbPglite';
+import { upsertSave } from './saves';
 import { HERO_CLASSES } from '../data/types';
 
 async function register(username: string, password = 'good-pass-99') {
@@ -19,10 +20,10 @@ async function register(username: string, password = 'good-pass-99') {
   return (await res.json()) as { token: string; userId: string; username: string };
 }
 
-function roster(cp = 900) {
+function roster(cp = 900, playerName = 'Warrior') {
   return HERO_CLASSES.map((heroClass, i) => ({
     id: `m_${heroClass}`,
-    name: heroClass,
+    name: i === 0 ? playerName : heroClass,
     heroClass,
     role: i === 0 ? 'leader' : 'member',
     isPlayer: i === 0,
@@ -33,6 +34,35 @@ function roster(cp = 900) {
     primary: 'slash',
     gear: {},
   }));
+}
+
+async function seedClanSave(userId: string, clanCode: string, clanName: string) {
+  await upsertSave(
+    ownerKeyForUser(userId),
+    JSON.stringify({
+      version: 3,
+      heroClass: 'Warrior',
+      savedAt: Date.now(),
+      clan: { id: `clan_${clanCode}`, name: clanName, code: clanCode, members: [] },
+    }),
+    3,
+  );
+}
+
+async function enqueueAs(
+  user: { token: string; userId: string; username: string },
+  body: Record<string, unknown>,
+) {
+  const clanCode = typeof body.clanCode === 'string' ? body.clanCode : '';
+  const clanName = typeof body.clanName === 'string' ? body.clanName : '';
+  if (clanCode && clanName) await seedClanSave(user.userId, clanCode, clanName);
+  const rows = Array.isArray(body.roster) ? body.roster : roster(900, user.username);
+  const named = rows.map((row) => {
+    if (!row || typeof row !== 'object') return row;
+    const member = row as { isPlayer?: unknown };
+    return member.isPlayer === true ? { ...member, name: user.username } : row;
+  });
+  return postMatch(user.token, { ...body, roster: named });
 }
 
 function enqueueBody(overrides: Record<string, unknown> = {}) {
@@ -126,7 +156,7 @@ describe('4v4 matchmaking API (PGlite)', () => {
 
   it('queues a solo ticket then cancels', async () => {
     const a = await register('QueuerA');
-    const enq = await postMatch(a.token, enqueueBody({ clanCode: 'QUEUA1', clanName: 'Queuer A' }));
+    const enq = await enqueueAs(a, enqueueBody({ clanCode: 'QUEUA1', clanName: 'Queuer A' }));
     expect(enq.status).toBe(200);
     const queued = (await enq.json()) as { status: string; ticketId: string };
     expect(queued.status).toBe('queued');
@@ -142,21 +172,21 @@ describe('4v4 matchmaking API (PGlite)', () => {
     const a = await register('PeerAlpha');
     const b = await register('PeerBravo');
 
-    const enqA = await postMatch(
-      a.token,
+    const enqA = await enqueueAs(
+      a,
       enqueueBody({ clanCode: 'ALPH01', clanName: 'Alpha', avgCp: 900, teamCp: 3600 }),
     );
     expect(enqA.status).toBe(200);
     expect(((await enqA.json()) as { status: string }).status).toBe('queued');
 
-    const enqB = await postMatch(
-      b.token,
+    const enqB = await enqueueAs(
+      b,
       enqueueBody({
         clanCode: 'BRAV01',
         clanName: 'Bravo',
         avgCp: 920,
         teamCp: 3680,
-        roster: roster(920),
+        roster: roster(920, b.username),
       }),
     );
     expect(enqB.status).toBe(200);
@@ -313,19 +343,19 @@ describe('4v4 matchmaking API (PGlite)', () => {
     await found(a.token, 'Hall Alpha', 'HALLA1', 5);
     await found(b.token, 'Hall Bravo', 'HALLB1', 0);
 
-    const enqA = await postMatch(
-      a.token,
+    const enqA = await enqueueAs(
+      a,
       enqueueBody({ clanCode: 'HALLA1', clanName: 'Hall Alpha', avgCp: 900, teamCp: 3600 }),
     );
     expect(((await enqA.json()) as { status: string }).status).toBe('queued');
-    const enqB = await postMatch(
-      b.token,
+    const enqB = await enqueueAs(
+      b,
       enqueueBody({
         clanCode: 'HALLB1',
         clanName: 'Hall Bravo',
         avgCp: 910,
         teamCp: 3640,
-        roster: roster(910),
+        roster: roster(910, b.username),
       }),
     );
     const matched = (await enqB.json()) as { status: string; match: { matchId: string } };
@@ -376,21 +406,69 @@ describe('4v4 matchmaking API (PGlite)', () => {
   it('does not match far CP at tight wait', async () => {
     const a = await register('TightA');
     const b = await register('TightB');
-    await postMatch(
-      a.token,
+    await enqueueAs(
+      a,
       enqueueBody({ clanCode: 'TITA01', clanName: 'Tight A', avgCp: 800, teamCp: 3200 }),
     );
-    const enqB = await postMatch(
-      b.token,
+    const enqB = await enqueueAs(
+      b,
       enqueueBody({
         clanCode: 'TITB01',
         clanName: 'Tight B',
         avgCp: 1400,
         teamCp: 5600,
-        roster: roster(1400),
+        roster: roster(1400, b.username),
       }),
     );
     const body = (await enqB.json()) as { status: string };
     expect(body.status).toBe('queued');
+  });
+
+  it('rejects a caller-supplied clan or fighter name that is not on the account save', async () => {
+    const a = await register('Spoofer');
+    await seedClanSave(a.userId, 'REAL01', 'Real Hall');
+
+    const wrongClan = await postMatch(
+      a.token,
+      enqueueBody({ clanCode: 'FAKE01', clanName: 'Fake Hall' }),
+    );
+    expect(wrongClan.status).toBe(403);
+    expect(((await wrongClan.json()) as { error: string }).error).toBe('clan_mismatch');
+
+    const wrongName = await postMatch(
+      a.token,
+      enqueueBody({
+        clanCode: 'REAL01',
+        clanName: 'Real Hall',
+        roster: roster(900, 'NotSpoofer'),
+      }),
+    );
+    expect(wrongName.status).toBe(403);
+    expect(((await wrongName.json()) as { error: string }).error).toBe('name_mismatch');
+
+    const honest = await enqueueAs(a, enqueueBody({ clanCode: 'REAL01', clanName: 'Real Hall' }));
+    expect(honest.status).toBe(200);
+    const queued = (await honest.json()) as { status: string };
+    expect(queued.status).toBe('queued');
+    const ticket = await sql<{ clan_code: string; clan_name: string }>(
+      `select clan_code, clan_name from match_queue where user_id = $1`,
+      [a.userId],
+    );
+    expect(ticket[0]).toMatchObject({ clan_code: 'REAL01', clan_name: 'Real Hall' });
+  });
+
+  it('queues from the stored clan when the client omits clan fields', async () => {
+    const a = await register('Derived');
+    await seedClanSave(a.userId, 'DERV01', 'Derived Hall');
+    const body = enqueueBody({ roster: roster(900, a.username) }) as Record<string, unknown>;
+    delete body.clanCode;
+    delete body.clanName;
+    const enq = await postMatch(a.token, body);
+    expect(enq.status).toBe(200);
+    const ticket = await sql<{ clan_code: string; clan_name: string }>(
+      `select clan_code, clan_name from match_queue where user_id = $1`,
+      [a.userId],
+    );
+    expect(ticket[0]).toMatchObject({ clan_code: 'DERV01', clan_name: 'Derived Hall' });
   });
 });

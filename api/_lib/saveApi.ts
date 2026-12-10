@@ -1,15 +1,25 @@
 /**
  * Cloud save API for the Cursor publish host (web Request handlers).
  * GET/PUT /api/daggah-save
+ * POST /api/daggah-save  → issue a guest code + secret
  *
- * Auth: username session (primary), else Cursor identity, else x-daggah-account-code.
+ * Auth: username session (primary), else Cursor identity, else account code.
+ * New guest codes are server-issued and require x-daggah-guest-secret.
+ * A code that already has a save and no credential row still works (legacy).
  */
-import { clientIp } from './auth';
 import { maxAccountCodeSaves, reclaimIdleGuestSaves } from './capacity';
 import { isDatabaseUnavailable, isUndefinedTable, sql } from './db';
-import { resolveOwner } from './owner';
+import {
+  authorizeGuest,
+  countGuestCredentials,
+  issueGuestCredential,
+  readGuestSecret,
+  reclaimAbandonedGuestCredentials,
+} from './guestAuth';
+import { resolveOwner, type OwnerRef } from './owner';
 import { hitRateLimit } from './rateLimit';
 import { readJsonBody } from './readBody';
+import { ONE_HOUR_MS, TEN_MINUTES_MS, envLimit, guardIpAndGlobal } from './traffic';
 import {
   MAX_GUEST_SAVE_BYTES,
   getSave,
@@ -20,10 +30,17 @@ import {
 } from './saves';
 
 const SAVE_BODY_MAX_BYTES = 300_000;
+const ISSUE_BODY_MAX_BYTES = 4_000;
 /** Same 10-minute window as other authenticated API budgets. Reads and writes use separate keys. */
-const SAVE_WINDOW_MS = 10 * 60 * 1000;
+const SAVE_WINDOW_MS = TEN_MINUTES_MS;
 const SAVE_WRITE_LIMIT = 60;
 const SAVE_READ_LIMIT = 60;
+/** Per-IP read ceiling in front of auth. Above one owner's budget, below N owners. */
+const SAVE_READ_IP_LIMIT = 120;
+const SAVE_READ_GLOBAL_LIMIT = 20_000;
+/** Writes: stop unauthenticated floods before resolveOwner. Above the per-owner cap. */
+const SAVE_WRITE_IP_LIMIT = 180;
+const SAVE_WRITE_GLOBAL_LIMIT = 20_000;
 
 function rateLimited(retryAfterSec: number): Response {
   return Response.json(
@@ -39,6 +56,41 @@ const NO_STORE = { 'cache-control': 'private, no-store' } as const;
 
 function json(data: unknown, status = 200): Response {
   return Response.json(data, { status, headers: NO_STORE });
+}
+
+function guestDenied(): Response {
+  return json(
+    {
+      error: 'unauthorized',
+      reason: 'guest_auth',
+      hint: 'This guest code needs a server-issued sync secret. Create a new code, or keep using a code that already has a cloud save.',
+    },
+    401,
+  );
+}
+
+async function authorizeResolved(request: Request, owner: OwnerRef): Promise<Response | null> {
+  if (owner.kind !== 'account') return null;
+  const gate = await authorizeGuest(owner.ownerKey, readGuestSecret(request));
+  if (gate === 'deny') return guestDenied();
+  return null;
+}
+
+async function guardSave(request: Request, kind: 'get' | 'put'): Promise<Response | null> {
+  const guard = await guardIpAndGlobal(
+    request,
+    kind === 'get' ? 'save:get' : 'save:put',
+    envLimit(
+      kind === 'get' ? 'DAGGAH_SAVE_READ_IP_LIMIT' : 'DAGGAH_SAVE_WRITE_IP_LIMIT',
+      kind === 'get' ? SAVE_READ_IP_LIMIT : SAVE_WRITE_IP_LIMIT,
+    ),
+    envLimit(
+      kind === 'get' ? 'DAGGAH_SAVE_READ_GLOBAL_LIMIT' : 'DAGGAH_SAVE_WRITE_GLOBAL_LIMIT',
+      kind === 'get' ? SAVE_READ_GLOBAL_LIMIT : SAVE_WRITE_GLOBAL_LIMIT,
+    ),
+    SAVE_WINDOW_MS,
+  );
+  return guard.ok ? null : rateLimited(guard.retryAfterSec);
 }
 
 function internalError(error: unknown, where: string): Response {
@@ -72,8 +124,13 @@ function internalError(error: unknown, where: string): Response {
 
 export async function GET(request: Request): Promise<Response> {
   try {
+    const guarded = await guardSave(request, 'get');
+    if (guarded) return guarded;
+
     const owner = await resolveOwner(request);
     if (owner instanceof Response) return owner;
+    const guestBlock = await authorizeResolved(request, owner);
+    if (guestBlock) return guestBlock;
 
     const readHit = await hitRateLimit(`save:get:${owner.ownerKey}`, SAVE_READ_LIMIT, SAVE_WINDOW_MS);
     if (!readHit.ok) return rateLimited(readHit.retryAfterSec);
@@ -97,8 +154,13 @@ export async function GET(request: Request): Promise<Response> {
 
 export async function PUT(request: Request): Promise<Response> {
   try {
+    const guarded = await guardSave(request, 'put');
+    if (guarded) return guarded;
+
     const owner = await resolveOwner(request);
     if (owner instanceof Response) return owner;
+    const guestBlock = await authorizeResolved(request, owner);
+    if (guestBlock) return guestBlock;
 
     const writeHit = await hitRateLimit(`save:put:${owner.ownerKey}`, SAVE_WRITE_LIMIT, SAVE_WINDOW_MS);
     if (!writeHit.ok) return rateLimited(writeHit.retryAfterSec);
@@ -124,13 +186,9 @@ export async function PUT(request: Request): Promise<Response> {
     const existing = await getSave(owner.ownerKey);
 
     if (!existing && owner.kind === 'account') {
-      // Per-IP new-guest budget (fair). Soft global ceiling remains high so one IP
-      // cannot starve the whole table, but also cannot alone exhaust a tiny shared bucket.
-      const ipNew = await hitRateLimit(`save:new-account:ip:${clientIp(request)}`, 3, 60 * 60 * 1000);
-      if (!ipNew.ok) return rateLimited(ipNew.retryAfterSec);
-      const globalNew = await hitRateLimit('save:new-account:global', 600, 60 * 60 * 1000);
-      if (!globalNew.ok) return rateLimited(globalNew.retryAfterSec);
-      // Stale guest rows free room; TTL / hard cap are env-tunable (see capacity.ts).
+      // New guest rows are only created for identities POST already issued
+      // (that path owns the per-IP / global creation budget). This cap still
+      // stops the save table itself from growing without bound.
       await reclaimIdleGuestSaves();
       const cap = maxAccountCodeSaves();
       const rows = await sql<{ n: number | string }>(
@@ -170,12 +228,63 @@ export async function PUT(request: Request): Promise<Response> {
   }
 }
 
+/**
+ * Issue a guest identity. The code is the save key; the secret is returned
+ * once and stored only as a hash. Rate-limited per IP and globally before
+ * any insert, and capped at the same ceiling as guest save rows.
+ */
+export async function POST(request: Request): Promise<Response> {
+  try {
+    const ipLimit = envLimit('DAGGAH_GUEST_ISSUE_IP_LIMIT', 3);
+    const globalLimit = envLimit('DAGGAH_GUEST_ISSUE_GLOBAL_LIMIT', 600);
+    const guard = await guardIpAndGlobal(
+      request,
+      'save:new-account',
+      ipLimit,
+      globalLimit,
+      ONE_HOUR_MS,
+    );
+    if (!guard.ok) return rateLimited(guard.retryAfterSec);
+
+    try {
+      await readJsonBody(request, ISSUE_BODY_MAX_BYTES);
+    } catch (error) {
+      if (error instanceof Error && error.message === 'too_large') {
+        return json({ error: 'payload_too_large' }, 413);
+      }
+      return json({ error: 'invalid_json' }, 400);
+    }
+
+    const cap = maxAccountCodeSaves();
+    let used = await countGuestCredentials();
+    if (used >= cap) {
+      await reclaimAbandonedGuestCredentials();
+      used = await countGuestCredentials();
+    }
+    if (used >= cap) {
+      return json(
+        { error: 'guest_saves_full', hint: 'Guest cloud saves are full. Log in to sync.' },
+        503,
+      );
+    }
+
+    const issued = await issueGuestCredential();
+    return json({
+      ok: true,
+      accountCode: issued.accountCode,
+      guestSecret: issued.guestSecret,
+    });
+  } catch (error) {
+    return internalError(error, 'POST /api/daggah-save');
+  }
+}
+
 export async function OPTIONS(): Promise<Response> {
   return new Response(null, {
     status: 204,
     headers: {
       ...NO_STORE,
-      allow: 'GET, PUT, OPTIONS',
+      allow: 'GET, PUT, POST, OPTIONS',
     },
   });
 }

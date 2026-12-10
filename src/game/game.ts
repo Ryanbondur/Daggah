@@ -254,7 +254,7 @@ import {
 import { nextNightscarPity } from './nightscarPity';
 import type { Rng } from './rng';
 import { defaultRng, mulberry32 } from './rng';
-import { flushCloudPush, scheduleCloudPush } from './cloudSave';
+import { flushCloudPush, pushCloudSave, scheduleCloudPush } from './cloudSave';
 import { exportSaveCode, importSaveCode } from './saveCode';
 import { applyOfflineProgress, type OfflineSummary } from './offline';
 import type { DailyShopOffer } from './shop';
@@ -3784,6 +3784,17 @@ export class Game {
       }
       matchBracket = nxt;
       usedChallenge = true;
+    }
+    // The server derives the clan from this account's stored save. Push first
+    // so a just-founded clan is what the queue checks, and refuse a stale cloud copy.
+    const pushed = await pushCloudSave(this.save, this.storage);
+    if (pushed.status === 'conflict') {
+      return {
+        ok: false,
+        error: 'Cloud save is newer. Sync before queueing.',
+        status: 409,
+        fallback: false,
+      };
     }
     const clan = this.save.clan!;
     return enqueueLiveMatch(this.storage, {

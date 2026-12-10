@@ -9,22 +9,13 @@ import {
   rankClanRows,
   upsertSeasonReport,
 } from '../../api/_lib/clanBoard';
-import { PUT as savePut } from '../../api/_lib/saveApi';
+import { POST as savePost, PUT as savePut } from '../../api/_lib/saveApi';
+import { GUEST_SECRET_HEADER } from '../../api/_lib/guestAuth';
 import { ACCOUNT_CODE_HEADER } from './owner';
 import { sql } from './db';
 import { resetPgliteForTests } from './dbPglite';
 import { mergeLiveWithLivingAi, mergePlayerOntoBoard } from '../game/clanBoardClient';
 import { clanSeasonScore as clientScore } from '../game/clan';
-
-function validAccountCode(body = 'abcdefghijklmnopqrstuvwx'): string {
-  let h = 2166136261;
-  for (let i = 0; i < body.length; i++) {
-    h ^= body.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  const sum = (h >>> 0).toString(36);
-  return `DGAC.${body}.${sum}`;
-}
 
 function sampleSave(overrides: Record<string, unknown> = {}) {
   return {
@@ -194,13 +185,23 @@ describe('clan season leaderboard (DG-120)', () => {
   });
 
   it('cloud save PUT does not trust client clan W/L for the public board', async () => {
-    const code = validAccountCode('clanboardpublishbody01');
+    const issued = await savePost(
+      new Request('http://localhost/api/daggah-save', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-forwarded-for': '9.1.1.1' },
+        body: '{}',
+      }),
+    );
+    expect(issued.status).toBe(200);
+    const creds = (await issued.json()) as { accountCode: string; guestSecret: string };
     const put = await savePut(
       new Request('http://localhost/api/daggah-save', {
         method: 'PUT',
         headers: {
           'content-type': 'application/json',
-          [ACCOUNT_CODE_HEADER]: code,
+          [ACCOUNT_CODE_HEADER]: creds.accountCode,
+          [GUEST_SECRET_HEADER]: creds.guestSecret,
+          'x-forwarded-for': '9.1.1.1',
         },
         body: JSON.stringify(sampleSave({ savedAt: 200, clanWins: 999, clanLosses: 0 })),
       }),

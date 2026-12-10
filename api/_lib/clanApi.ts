@@ -24,6 +24,7 @@ import { extractSessionToken, resolveSessionToken, clientIp } from './auth';
 import { isDatabaseUnavailable, isUndefinedTable } from './db';
 import { hitRateLimit } from './rateLimit';
 import { readJsonBody } from './readBody';
+import { TEN_MINUTES_MS, envLimit, guardIpAndGlobal } from './traffic';
 import { clearOwnerSeasonClanBinding } from './clanBoard';
 import {
   clearSeat,
@@ -264,15 +265,21 @@ export async function OPTIONS(): Promise<Response> {
 /** Public lookup by invite code (no auth) — roster snapshot for join UI. */
 export async function GET(request: Request): Promise<Response> {
   try {
-    const url = new URL(request.url);
-    const code = sanitizeClanCode(url.searchParams.get('code') ?? '');
-    if (!code) return json({ error: 'missing_code' }, 400);
     const hit = await hitRateLimit(
       `clan:get:${clientIp(request)}`,
       CLAN_GET_LIMIT,
       CLAN_GET_WINDOW_MS,
     );
     if (!hit.ok) return limited(hit.retryAfterSec);
+    const globalHit = await hitRateLimit(
+      'clan:get:global',
+      envLimit('DAGGAH_CLAN_GET_GLOBAL_LIMIT', 20_000),
+      TEN_MINUTES_MS,
+    );
+    if (!globalHit.ok) return limited(globalHit.retryAfterSec);
+    const url = new URL(request.url);
+    const code = sanitizeClanCode(url.searchParams.get('code') ?? '');
+    if (!code) return json({ error: 'missing_code' }, 400);
     const hall = await getHallByCode(code);
     if (!hall) return json({ error: 'not_found' }, 404);
     return hallResponse(hall.clan, { updatedAt: hall.updatedAt });
@@ -283,6 +290,15 @@ export async function GET(request: Request): Promise<Response> {
 
 export async function POST(request: Request): Promise<Response> {
   try {
+    const pre = await guardIpAndGlobal(
+      request,
+      'clan:post',
+      envLimit('DAGGAH_CLAN_POST_IP_LIMIT', 2_000),
+      envLimit('DAGGAH_CLAN_POST_GLOBAL_LIMIT', 20_000),
+      TEN_MINUTES_MS,
+    );
+    if (!pre.ok) return limited(pre.retryAfterSec);
+
     let body: unknown;
     try {
       body = await readJsonBody(request, CLAN_BODY_MAX_BYTES);

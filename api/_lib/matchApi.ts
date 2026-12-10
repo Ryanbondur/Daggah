@@ -11,10 +11,12 @@ import { humanIdForUser, sanitizeClanCode, sanitizeClanName, sanitizeMemberName 
 import { getHallByCode } from './clanHallStore';
 import { bracketTokenReward, type ClanBracketId } from '../../src/game/clanBrackets';
 import { applyVerifiedMatchOutcome } from './clanBoard';
-import { extractSessionToken, resolveSessionToken, clientIp } from './auth';
+import { extractSessionToken, resolveSessionToken, clientIp, ownerKeyForUser } from './auth';
 import { isDatabaseUnavailable, isUndefinedTable, sql } from './db';
 import { hitRateLimit } from './rateLimit';
 import { readJsonBody } from './readBody';
+import { getSave, parseStoredPayload } from './saves';
+import { TEN_MINUTES_MS, envLimit, guardIpAndGlobal } from './traffic';
 import {
   findReadyMatchForUser,
   getMatch,
@@ -31,6 +33,9 @@ import {
 
 const BODY_MAX_BYTES = 180_000;
 const NO_STORE = { 'cache-control': 'private, no-store' } as const;
+/** In front of session lookup. High enough for ~1/s queue polls from one network. */
+const MATCH_IP_LIMIT = 1_200;
+const MATCH_GLOBAL_LIMIT = 20_000;
 
 function json(data: unknown, status = 200, extraHeaders: Record<string, string> = {}): Response {
   return Response.json(data, { status, headers: { ...NO_STORE, ...extraHeaders } });
@@ -227,6 +232,51 @@ async function rosterCountsForReport(
   return resolveReportRosterCounts(serverRoster, client);
 }
 
+/**
+ * Clan membership and display name come from the account's stored save.
+ * A caller-supplied code or name that disagrees is rejected.
+ */
+export function clanIdentityFromSave(save: unknown): { clanCode: string; clanName: string } | null {
+  if (!save || typeof save !== 'object' || Array.isArray(save)) return null;
+  const clan = (save as { clan?: unknown }).clan;
+  if (!clan || typeof clan !== 'object' || Array.isArray(clan)) return null;
+  const c = clan as { code?: unknown; name?: unknown };
+  const clanCode = sanitizeClanCode(typeof c.code === 'string' ? c.code : '');
+  const clanName = sanitizeClanName(typeof c.name === 'string' ? c.name : '');
+  if (clanCode.length < 4 || clanName.length < 2) return null;
+  return { clanCode, clanName };
+}
+
+/** Omitted client fields are filled from the save. Present fields must match. */
+export function clientClanMatches(
+  stored: { clanCode: string; clanName: string },
+  sentCode: unknown,
+  sentName: unknown,
+): boolean {
+  if (sentCode !== undefined && sentCode !== null && sentCode !== '') {
+    const code = sanitizeClanCode(typeof sentCode === 'string' ? sentCode : '');
+    if (code !== stored.clanCode) return false;
+  }
+  if (sentName !== undefined && sentName !== null && sentName !== '') {
+    const name = sanitizeClanName(typeof sentName === 'string' ? sentName : '');
+    if (name !== stored.clanName) return false;
+  }
+  return true;
+}
+
+/** The human seat's display name must be the authenticated username. */
+export function rosterPlayerNameOk(roster: unknown, username: string): boolean {
+  if (!Array.isArray(roster)) return false;
+  const expected = sanitizeMemberName(username);
+  const players = roster.filter(
+    (row) => row && typeof row === 'object' && (row as { isPlayer?: unknown }).isPlayer === true,
+  );
+  if (players.length !== 1) return false;
+  const raw = (players[0] as { name?: unknown }).name;
+  const name = sanitizeMemberName(typeof raw === 'string' ? raw : '');
+  return name === expected;
+}
+
 function waitFromTicket(createdAt: string | Date): number {
   const t = createdAt instanceof Date ? createdAt.getTime() : new Date(createdAt).getTime();
   return Math.max(0, (Date.now() - t) / 1000);
@@ -244,6 +294,15 @@ export async function OPTIONS(): Promise<Response> {
 
 export async function POST(request: Request): Promise<Response> {
   try {
+    const pre = await guardIpAndGlobal(
+      request,
+      'match:post',
+      envLimit('DAGGAH_MATCH_IP_LIMIT', MATCH_IP_LIMIT),
+      envLimit('DAGGAH_MATCH_GLOBAL_LIMIT', MATCH_GLOBAL_LIMIT),
+      TEN_MINUTES_MS,
+    );
+    if (!pre.ok) return limited(pre.retryAfterSec);
+
     let body: unknown;
     try {
       body = await readJsonBody(request, BODY_MAX_BYTES);
@@ -287,9 +346,28 @@ export async function POST(request: Request): Promise<Response> {
       }
 
       if (action === 'enqueue') {
-        const clanCode = sanitizeClanCode(typeof obj.clanCode === 'string' ? obj.clanCode : '');
-        const clanName = sanitizeClanName(typeof obj.clanName === 'string' ? obj.clanName : '');
-        if (!clanCode) return json({ error: 'missing_clan' }, 400);
+        const row = await getSave(ownerKeyForUser(user.id));
+        const stored = row ? clanIdentityFromSave(parseStoredPayload(row.payload)) : null;
+        if (!stored) {
+          return json(
+            { error: 'missing_clan', hint: 'Sync your clan save, then queue again.' },
+            400,
+          );
+        }
+        if (!clientClanMatches(stored, obj.clanCode, obj.clanName)) {
+          return json(
+            { error: 'clan_mismatch', hint: 'Clan does not match your cloud save.' },
+            403,
+          );
+        }
+        if (!rosterPlayerNameOk(obj.roster, user.username)) {
+          return json(
+            { error: 'name_mismatch', hint: 'Fighter name must match your account.' },
+            403,
+          );
+        }
+        const clanCode = stored.clanCode;
+        const clanName = stored.clanName;
         const teamCp = Math.max(0, Math.min(4_000_000, Math.floor(Number(obj.teamCp) || 0)));
         const avgCp = Math.max(1, Math.min(1_000_000, Math.floor(Number(obj.avgCp) || teamCp / 4)));
         if (!isValidBracket(obj.bracket)) return json({ error: 'invalid_bracket' }, 400);

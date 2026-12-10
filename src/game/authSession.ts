@@ -124,7 +124,7 @@ async function postAuth(
       const hint = typeof data.hint === 'string' ? data.hint : '';
       // Prefer hint for opaque internals; never bare "http 500".
       const err =
-        (code === 'internal' || code === 'server_error') && hint
+        (code === 'weak_password' || code === 'internal' || code === 'server_error') && hint
           ? hint
           : code || hint || (res.status >= 500 ? 'server_error' : `http_${res.status}`);
       return { ok: false, error: err, status: res.status };

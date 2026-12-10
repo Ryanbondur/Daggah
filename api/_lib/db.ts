@@ -83,7 +83,7 @@ async function getClient(): Promise<ReturnType<typeof postgres>> {
 /**
  * Idempotent DDL safety net when build-time migrate.mjs did not run
  * (common on hosted publish if DATABASE_URL was unset during `npm run build`).
- * Keeps 001–005 in sync: saves/board columns, users, rate_limits, clan halls.
+ * Keeps migrations in sync: saves, users, rate limits, clan halls, guest credentials.
  */
 async function ensurePostgresSchema(c: ReturnType<typeof postgres>): Promise<void> {
   if (schemaReady) return schemaReady;
@@ -249,6 +249,13 @@ const INLINE_SCHEMA_STATEMENTS = [
     ends_at bigint not null,
     updated_at timestamptz not null default now()
   )`,
+  `create table if not exists guest_credentials (
+    owner_key text primary key,
+    secret_hash text not null,
+    created_at timestamptz not null default now()
+  )`,
+  `create index if not exists guest_credentials_created_at_idx
+    on guest_credentials (created_at)`,
 ];
 
 /** Test helper: drop cached client / local registration so the next sql() rebuilds. */

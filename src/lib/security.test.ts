@@ -1,15 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { POST as authPost } from '../../api/_lib/authApi';
-import { GET as saveGet, PUT as savePut } from '../../api/_lib/saveApi';
+import { GET as authGet, POST as authPost } from '../../api/_lib/authApi';
+import { GET as clanGet } from '../../api/_lib/clanApi';
+import { POST as matchPost } from '../../api/_lib/matchApi';
+import { GET as saveGet, POST as savePost, PUT as savePut } from '../../api/_lib/saveApi';
 import { readJsonBody } from '../../api/_lib/readBody';
 import { getIdentity } from '../../cursor/identity';
 import { itemIcon } from '../ui/assets';
-import { generateAccountCode } from '../game/accountCode';
+import { generateAccountCode, parseAccountLink } from '../game/accountCode';
 import { sanitizeItem } from '../game/state';
 import type { Item } from '../data/types';
+import { hashAccountCode } from './owner';
 import { resetRateLimitsForTests } from './auth';
 import { sql } from './db';
 import { resetPgliteForTests } from './dbPglite';
+import { upsertSave } from './saves';
 
 const save = { version: 3, heroClass: 'Warrior', savedAt: 1_700_000_000_000 };
 
@@ -23,18 +27,48 @@ function auth(body: Record<string, unknown>, xff?: string) {
   );
 }
 
-function put(code: string, xff = '9.9.9.9') {
+function issue(xff = '9.9.9.9') {
+  return savePost(
+    new Request('http://localhost/api/daggah-save', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-forwarded-for': xff },
+      body: '{}',
+    }),
+  );
+}
+
+async function guest(xff = '9.9.9.9') {
+  const res = await issue(xff);
+  expect(res.status).toBe(200);
+  return (await res.json()) as { accountCode: string; guestSecret: string };
+}
+
+function putGuest(
+  id: { accountCode: string; guestSecret: string },
+  xff = '9.9.9.9',
+  body: unknown = save,
+) {
   return savePut(
     new Request('http://localhost/api/daggah-save', {
       method: 'PUT',
       headers: {
         'content-type': 'application/json',
-        'x-daggah-account-code': code,
+        'x-daggah-account-code': id.accountCode,
+        'x-daggah-guest-secret': id.guestSecret,
         'x-forwarded-for': xff,
       },
-      body: JSON.stringify(save),
+      body: JSON.stringify(body),
     }),
   );
+}
+
+function getGuest(id: { accountCode: string; guestSecret?: string }, xff = '9.9.9.9') {
+  const headers: Record<string, string> = {
+    'x-daggah-account-code': id.accountCode,
+    'x-forwarded-for': xff,
+  };
+  if (id.guestSecret) headers['x-daggah-guest-secret'] = id.guestSecret;
+  return saveGet(new Request('http://localhost/api/daggah-save', { headers }));
 }
 
 beforeEach(() => {
@@ -46,6 +80,12 @@ beforeEach(() => {
   delete process.env.DAGGAH_MAX_ACCOUNT_CODE_SAVES;
   delete process.env.DAGGAH_GUEST_SAVE_TTL_DAYS;
   delete process.env.DAGGAH_INACTIVE_USER_DAYS;
+  delete process.env.DAGGAH_SAVE_READ_IP_LIMIT;
+  delete process.env.DAGGAH_SAVE_READ_GLOBAL_LIMIT;
+  delete process.env.DAGGAH_AUTH_IP_LIMIT;
+  delete process.env.DAGGAH_AUTH_GLOBAL_LIMIT;
+  delete process.env.DAGGAH_MATCH_IP_LIMIT;
+  delete process.env.DAGGAH_CLAN_GET_GLOBAL_LIMIT;
 });
 afterEach(() => {
   resetPgliteForTests();
@@ -56,6 +96,12 @@ afterEach(() => {
   delete process.env.DAGGAH_MAX_ACCOUNT_CODE_SAVES;
   delete process.env.DAGGAH_GUEST_SAVE_TTL_DAYS;
   delete process.env.DAGGAH_INACTIVE_USER_DAYS;
+  delete process.env.DAGGAH_SAVE_READ_IP_LIMIT;
+  delete process.env.DAGGAH_SAVE_READ_GLOBAL_LIMIT;
+  delete process.env.DAGGAH_AUTH_IP_LIMIT;
+  delete process.env.DAGGAH_AUTH_GLOBAL_LIMIT;
+  delete process.env.DAGGAH_MATCH_IP_LIMIT;
+  delete process.env.DAGGAH_CLAN_GET_GLOBAL_LIMIT;
 });
 
 describe('save-code item hardening', () => {
@@ -89,55 +135,188 @@ describe('save endpoint abuse limits', () => {
   });
 
   it('rate-limits writes per owner', async () => {
-    const code = generateAccountCode();
-    for (let i = 0; i < 60; i++) expect((await put(code)).status).toBe(204);
-    expect((await put(code)).status).toBe(429);
+    const id = await guest();
+    for (let i = 0; i < 60; i++) expect((await putGuest(id)).status).toBe(204);
+    expect((await putGuest(id)).status).toBe(429);
   });
 
   it('rate-limits save reads per owner', async () => {
-    const code = generateAccountCode();
-    expect((await put(code)).status).toBe(204);
-    const read = (account: string) =>
-      saveGet(
-        new Request('http://localhost/api/daggah-save', {
-          headers: {
-            'x-daggah-account-code': account,
-            'x-forwarded-for': '9.9.9.9',
-          },
-        }),
-      );
-    for (let i = 0; i < 60; i++) expect((await read(code)).status).toBe(200);
-    const limited = await read(code);
+    const id = await guest();
+    expect((await putGuest(id)).status).toBe(204);
+    for (let i = 0; i < 60; i++) expect((await getGuest(id)).status).toBe(200);
+    const limited = await getGuest(id);
     expect(limited.status).toBe(429);
     expect(((await limited.json()) as { error: string }).error).toBe('rate_limited');
-    const other = generateAccountCode();
-    expect((await put(other, '8.8.8.8')).status).toBe(204);
-    expect((await read(other)).status).toBe(200);
+    const other = await guest('8.8.8.8');
+    expect((await putGuest(other, '8.8.8.8')).status).toBe(204);
+    expect((await getGuest(other)).status).toBe(200);
+  });
+
+  it('stops one IP from spending a fresh read budget on every guest code', async () => {
+    process.env.DAGGAH_SAVE_READ_IP_LIMIT = '4';
+    const codes: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      const code = generateAccountCode();
+      codes.push(code);
+      await upsertSave(`ac:${await hashAccountCode(code)}`, JSON.stringify(save), 3);
+    }
+    const read = (code: string, xff: string) =>
+      saveGet(
+        new Request('http://localhost/api/daggah-save', {
+          headers: { 'x-daggah-account-code': code, 'x-forwarded-for': xff },
+        }),
+      );
+    expect((await read(codes[0]!, '1.1.1.1')).status).toBe(200);
+    expect((await read(codes[1]!, '1.1.1.1')).status).toBe(200);
+    expect((await read(codes[2]!, '1.1.1.1')).status).toBe(200);
+    expect((await read(codes[0]!, '1.1.1.1')).status).toBe(200);
+    const blocked = await read(codes[1]!, '1.1.1.1');
+    expect(blocked.status).toBe(429);
+    expect((await read(codes[2]!, '2.2.2.2')).status).toBe(200);
+  });
+
+  it('applies a global ceiling on save reads across IPs', async () => {
+    process.env.DAGGAH_SAVE_READ_GLOBAL_LIMIT = '3';
+    const code = generateAccountCode();
+    await upsertSave(`ac:${await hashAccountCode(code)}`, JSON.stringify(save), 3);
+    const read = (xff: string) =>
+      saveGet(
+        new Request('http://localhost/api/daggah-save', {
+          headers: { 'x-daggah-account-code': code, 'x-forwarded-for': xff },
+        }),
+      );
+    expect((await read('10.0.0.1')).status).toBe(200);
+    expect((await read('10.0.0.2')).status).toBe(200);
+    expect((await read('10.0.0.3')).status).toBe(200);
+    expect((await read('10.0.0.4')).status).toBe(429);
   });
 
   it('rejects oversized guest saves but not their size-compliant neighbours', async () => {
-    const big = savePut(
+    const id = await guest('4.4.4.4');
+    const big = await putGuest(id, '4.4.4.4', { ...save, filler: 'x'.repeat(100_000) });
+    expect(big.status).toBe(400);
+    expect((await putGuest(id, '4.4.4.4')).status).toBe(204);
+  });
+
+  it('throttles guest account creation per IP and globally', async () => {
+    for (let i = 0; i < 3; i++) expect((await issue('3.3.3.3')).status).toBe(200);
+    expect((await issue('3.3.3.3')).status).toBe(429);
+    expect((await issue('3.3.3.4')).status).toBe(200);
+  });
+
+  it('rejects a client-minted guest code and requires the issued secret', async () => {
+    const minted = generateAccountCode();
+    const put = await savePut(
       new Request('http://localhost/api/daggah-save', {
         method: 'PUT',
         headers: {
           'content-type': 'application/json',
-          'x-daggah-account-code': generateAccountCode(),
-          'x-forwarded-for': '4.4.4.4',
+          'x-daggah-account-code': minted,
+          'x-forwarded-for': '6.1.1.1',
         },
-        body: JSON.stringify({ ...save, filler: 'x'.repeat(100_000) }),
+        body: JSON.stringify(save),
       }),
     );
-    expect((await big).status).toBe(400);
+    expect(put.status).toBe(401);
+    const rows = await sql<{ n: number | string }>(`select count(*) as n from saves`);
+    expect(Number(rows[0]?.n ?? 0)).toBe(0);
+
+    const id = await guest('6.1.1.2');
+    expect(id.accountCode.split('.')[1]!.length).toBeGreaterThanOrEqual(32);
+    expect(id.guestSecret.length).toBeGreaterThanOrEqual(43);
+    expect(parseAccountLink(`${id.accountCode}~${id.guestSecret}`)?.secret).toBe(id.guestSecret);
+
+    expect((await getGuest({ accountCode: id.accountCode }, '6.1.1.3')).status).toBe(401);
+    expect(
+      (await getGuest({ accountCode: id.accountCode, guestSecret: 'not-the-secret-not-the-secret-xx' }, '6.1.1.4'))
+        .status,
+    ).toBe(401);
+    expect((await putGuest(id, '6.1.1.2')).status).toBe(204);
+    expect((await getGuest(id, '6.1.1.2')).status).toBe(200);
+    expect((await getGuest({ accountCode: id.accountCode }, '6.1.1.5')).status).toBe(401);
   });
 
-  it('caps new guest rows per IP', async () => {
-    for (let i = 0; i < 3; i++) expect((await put(generateAccountCode())).status).toBe(204);
-    expect((await put(generateAccountCode())).status).toBe(429);
-    expect((await put(generateAccountCode(), '8.8.8.8')).status).toBe(204);
+  it('keeps a legacy guest save usable without a secret', async () => {
+    const code = generateAccountCode();
+    await upsertSave(`ac:${await hashAccountCode(code)}`, JSON.stringify(save), 3);
+    expect((await getGuest({ accountCode: code }, '6.2.2.2')).status).toBe(200);
+    const put = await savePut(
+      new Request('http://localhost/api/daggah-save', {
+        method: 'PUT',
+        headers: {
+          'content-type': 'application/json',
+          'x-daggah-account-code': code,
+          'x-forwarded-for': '6.2.2.2',
+        },
+        body: JSON.stringify({ ...save, savedAt: save.savedAt + 10 }),
+      }),
+    );
+    expect(put.status).toBe(204);
+  });
+
+  it('caps issued guest identities at the save-table ceiling', async () => {
+    process.env.DAGGAH_MAX_ACCOUNT_CODE_SAVES = '1';
+    expect((await issue('7.1.1.1')).status).toBe(200);
+    const full = await issue('7.1.1.2');
+    expect(full.status).toBe(503);
+    expect(((await full.json()) as { error: string }).error).toBe('guest_saves_full');
   });
 });
 
 describe('auth abuse limits', () => {
+  it('throttles auth by IP before the password check', async () => {
+    process.env.DAGGAH_AUTH_IP_LIMIT = '3';
+    const attempt = (xff: string) =>
+      auth({ action: 'login', username: 'nobody', password: 'whatever12' }, xff);
+    expect((await attempt('4.4.4.4')).status).toBe(401);
+    expect((await attempt('4.4.4.4')).status).toBe(401);
+    expect((await attempt('4.4.4.4')).status).toBe(401);
+    expect((await attempt('4.4.4.4')).status).toBe(429);
+    expect((await attempt('4.4.4.5')).status).toBe(401);
+  });
+
+  it('throttles auth globally across IPs', async () => {
+    process.env.DAGGAH_AUTH_GLOBAL_LIMIT = '2';
+    const attempt = (xff: string) =>
+      authGet(
+        new Request('http://localhost/api/daggah-auth', {
+          headers: { 'x-forwarded-for': xff },
+        }),
+      );
+    expect((await attempt('5.5.0.1')).status).toBe(401);
+    expect((await attempt('5.5.0.2')).status).toBe(401);
+    expect((await attempt('5.5.0.3')).status).toBe(429);
+  });
+
+  it('throttles matchmaking by IP before session lookup', async () => {
+    process.env.DAGGAH_MATCH_IP_LIMIT = '2';
+    const post = (xff: string) =>
+      matchPost(
+        new Request('http://local/api/daggah-match', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-forwarded-for': xff },
+          body: '{}',
+        }),
+      );
+    expect((await post('6.6.0.1')).status).toBe(401);
+    expect((await post('6.6.0.1')).status).toBe(401);
+    expect((await post('6.6.0.1')).status).toBe(429);
+    expect((await post('6.6.0.2')).status).toBe(401);
+  });
+
+  it('applies a global ceiling on public clan lookups', async () => {
+    process.env.DAGGAH_CLAN_GET_GLOBAL_LIMIT = '2';
+    const get = (xff: string) =>
+      clanGet(
+        new Request('http://local/api/daggah-clan?code=ABCD', {
+          headers: { 'x-forwarded-for': xff },
+        }),
+      );
+    expect((await get('7.7.0.1')).status).toBe(404);
+    expect((await get('7.7.0.2')).status).toBe(404);
+    expect((await get('7.7.0.3')).status).toBe(429);
+  });
+
   it('does not trust client-supplied left-hand X-Forwarded-For hops', async () => {
     for (let i = 0; i < 3; i++) {
       const res = await auth(

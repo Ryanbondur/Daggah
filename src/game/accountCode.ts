@@ -2,6 +2,9 @@
 export const ACCOUNT_CODE_PREFIX = 'DGAC';
 export const ACCOUNT_CODE_STORAGE_KEY = 'daggah.accountCode';
 export const ACCOUNT_CODE_HEADER = 'x-daggah-account-code';
+/** Server-issued secret that proves this browser owns the guest code. */
+export const GUEST_SECRET_STORAGE_KEY = 'daggah.guestSecret';
+export const GUEST_SECRET_HEADER = 'x-daggah-guest-secret';
 
 const B64URL = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 
@@ -67,9 +70,52 @@ export function clearStoredAccountCode(storage: Storage | undefined): void {
   if (!storage) return;
   try {
     storage.removeItem(ACCOUNT_CODE_STORAGE_KEY);
+    storage.removeItem(GUEST_SECRET_STORAGE_KEY);
   } catch {
     /* ignore */
   }
+}
+
+export function readStoredGuestSecret(storage?: Storage | null): string | null {
+  if (!storage) return null;
+  try {
+    const raw = storage.getItem(GUEST_SECRET_STORAGE_KEY)?.trim() ?? '';
+    if (raw.length < 32 || raw.length > 128 || !/^[A-Za-z0-9_-]+$/.test(raw)) return null;
+    return raw;
+  } catch {
+    return null;
+  }
+}
+
+export function writeStoredGuestSecret(storage: Storage | undefined, secret: string): string | null {
+  const trimmed = secret.trim();
+  if (!storage || trimmed.length < 32 || trimmed.length > 128 || !/^[A-Za-z0-9_-]+$/.test(trimmed)) {
+    return null;
+  }
+  try {
+    storage.setItem(GUEST_SECRET_STORAGE_KEY, trimmed);
+    return trimmed;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A legacy code is `DGAC.body.sum`. A server-issued link is that code, `~`,
+ * and the secret. The secret is not part of the account-code checksum.
+ */
+export function parseAccountLink(raw: string): { code: string; secret: string | null } | null {
+  const trimmed = raw.trim();
+  const tilde = trimmed.indexOf('~');
+  const codePart = tilde === -1 ? trimmed : trimmed.slice(0, tilde);
+  const secretPart = tilde === -1 ? '' : trimmed.slice(tilde + 1).trim();
+  const code = normalizeAccountCode(codePart);
+  if (!code) return null;
+  if (!secretPart) return { code, secret: null };
+  if (secretPart.length < 32 || secretPart.length > 128 || !/^[A-Za-z0-9_-]+$/.test(secretPart)) {
+    return null;
+  }
+  return { code, secret: secretPart };
 }
 
 export type Storage = {
