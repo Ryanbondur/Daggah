@@ -69,6 +69,7 @@ import {
   preloadImages,
   safeImg,
 } from './safeImage';
+import { ensureHeavyScene } from './loadingScreen';
 
 const NODE_ICON: Record<NodeType, string> = {
   camp: ICON.camp,
@@ -1115,8 +1116,10 @@ export function mountUI(
         const id = d.id!;
         const dungeon = getDungeon(id);
         if (game.canAffordDungeonKeys(dungeon.actId)) {
-          void withStage(() => {
-            if (game.startDungeon(id)) ctx.setTab('camp');
+          void ensureHeavyScene('dungeon', id).finally(() => {
+            void withStage(() => {
+              if (game.startDungeon(id)) ctx.setTab('camp');
+            });
           });
         } else {
           showDungeonKeyBuy(ctx, { dungeonId: id, intent: 'enter' });
@@ -1144,10 +1147,12 @@ export function mountUI(
         break;
       }
       case 'clan-raid': {
-        void withStage(() => {
-          const err = game.startClanRaid();
-          if (err) game.toast(err, 'bad');
-          else ctx.setTab('camp');
+        void ensureHeavyScene('raid').finally(() => {
+          void withStage(() => {
+            const err = game.startClanRaid();
+            if (err) game.toast(err, 'bad');
+            else ctx.setTab('camp');
+          });
         });
         break;
       }
@@ -1300,7 +1305,7 @@ export function mountUI(
         break;
       }
       case 'clan-practice': {
-        showClanQueueWait(ctx, { practice: true });
+        void ensureHeavyScene('clan').finally(() => showClanQueueWait(ctx, { practice: true }));
         break;
       }
       case 'clan-queue': {
@@ -1308,7 +1313,7 @@ export function mountUI(
           game.toast('Need one of each class', 'bad');
           break;
         }
-        showClanQueueWait(ctx);
+        void ensureHeavyScene('clan').finally(() => showClanQueueWait(ctx));
         break;
       }
       case 'clan-queue-challenge': {
@@ -1316,7 +1321,7 @@ export function mountUI(
           game.toast('Need one of each class', 'bad');
           break;
         }
-        showClanQueueWait(ctx, { challengeUp: true });
+        void ensureHeavyScene('clan').finally(() => showClanQueueWait(ctx, { challengeUp: true }));
         break;
       }
       case 'clan-leave':
