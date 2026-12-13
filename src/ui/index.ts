@@ -78,6 +78,184 @@ const NODE_ICON: Record<NodeType, string> = {
   boss: ICON.boss,
 };
 
+/** Skip a DOM write when the value already applied. Used for per-frame HUD styles. */
+export function assignIfChanged(
+  cache: Map<string, string>,
+  key: string,
+  value: string,
+  apply: () => void,
+): boolean {
+  if (cache.get(key) === value) return false;
+  cache.set(key, value);
+  apply();
+  return true;
+}
+
+export interface FightTrackNode {
+  className: string;
+  iconHtml: string;
+  /** Null when the node has no percent label. Presence is part of the structure. */
+  pct: string | null;
+}
+
+export interface FightTrack {
+  mode: 'stage' | 'pvp';
+  portalHtml: string | null;
+  nodes: FightTrackNode[];
+  score: string;
+  dpsHtml: string | null;
+  dpsText: string | null;
+}
+
+const trackStructure = new WeakMap<HTMLElement, string>();
+
+export function fightTrackSignature(view: FightTrack): string {
+  if (view.mode === 'pvp') return `pvp|${view.dpsHtml ? 1 : 0}`;
+  return `stage|${view.portalHtml ? 1 : 0}|${view.nodes
+    .map((n) => `${n.pct != null ? 'p' : 'n'}${n.className.split(' ').includes('boss') ? 'b' : ''}`)
+    .join(',')}`;
+}
+
+export function fightTrackHtml(view: FightTrack): string {
+  if (view.mode === 'pvp') {
+    return `${view.portalHtml ?? ''}<span class="pvp-score">${view.score}</span>${view.dpsHtml ?? ''}`;
+  }
+  return (
+    (view.portalHtml ?? '') +
+    view.nodes
+      .map(
+        (n) =>
+          `<span class="${n.className}">${n.iconHtml}${n.pct != null ? `<span class="pct">${n.pct}</span>` : ''}</span>`,
+      )
+      .join('')
+  );
+}
+
+/**
+ * Update the fight track without replacing its nodes when only classes,
+ * the boss percent, or the 4v4 score text changed.
+ */
+export function applyFightTrack(track: HTMLElement, view: FightTrack): 'patched' | 'replaced' {
+  const sig = fightTrackSignature(view);
+  if (trackStructure.get(track) !== sig || track.childElementCount === 0) {
+    track.innerHTML = fightTrackHtml(view);
+    trackStructure.set(track, sig);
+    return 'replaced';
+  }
+  if (view.mode === 'pvp') {
+    const score = track.querySelector('.pvp-score');
+    if (score && score.textContent !== view.score) score.textContent = view.score;
+    const dps = track.querySelector('.pvp-dps-live');
+    if (dps && view.dpsText != null && dps.textContent !== view.dpsText) dps.textContent = view.dpsText;
+    return 'patched';
+  }
+  const nodes = track.querySelectorAll('.node');
+  view.nodes.forEach((n, i) => {
+    const el = nodes[i] as HTMLElement | undefined;
+    if (!el) return;
+    if (el.className !== n.className) el.className = n.className;
+    const pct = el.querySelector('.pct');
+    if (pct && n.pct != null && pct.textContent !== n.pct) pct.textContent = n.pct;
+  });
+  return 'patched';
+}
+
+/** Tags and attributes only, so a gold/key/CP text change can be patched in place. */
+export function markupSkeleton(html: string): string {
+  return html.replace(/>([^<]+)</g, '><');
+}
+
+export type PaneCommit = 'unchanged' | 'patched' | 'replaced';
+
+function paneContentNodes(parent: Node): ChildNode[] {
+  return [...parent.childNodes].filter((n) => !(n instanceof HTMLElement && n.id === 'tut-coach'));
+}
+
+function samePaneShape(a: Node, b: Node): boolean {
+  if (a.nodeType !== b.nodeType) return false;
+  if (a.nodeType !== Node.ELEMENT_NODE) return true;
+  const ae = a as Element;
+  const be = b as Element;
+  if (ae.tagName !== be.tagName) return false;
+  const ac = paneContentNodes(ae);
+  const bc = paneContentNodes(be);
+  if (ac.length !== bc.length) return false;
+  for (let i = 0; i < ac.length; i++) {
+    if (!samePaneShape(ac[i]!, bc[i]!)) return false;
+  }
+  return true;
+}
+
+function writePaneText(a: Node, b: Node): void {
+  if (a.nodeType === Node.TEXT_NODE) {
+    if (a.textContent !== b.textContent) a.textContent = b.textContent;
+    return;
+  }
+  if (a.nodeType !== Node.ELEMENT_NODE) return;
+  const ac = paneContentNodes(a);
+  const bc = paneContentNodes(b);
+  for (let i = 0; i < ac.length; i++) writePaneText(ac[i]!, bc[i]!);
+}
+
+function patchPaneText(pane: HTMLElement, html: string): boolean {
+  const tpl = document.createElement('template');
+  tpl.innerHTML = html;
+  const live = paneContentNodes(pane);
+  const next = paneContentNodes(tpl.content);
+  if (live.length === 0 || live.length !== next.length) return false;
+  for (let i = 0; i < live.length; i++) {
+    if (!samePaneShape(live[i]!, next[i]!)) return false;
+  }
+  for (let i = 0; i < live.length; i++) writePaneText(live[i]!, next[i]!);
+  return true;
+}
+
+function paneScrollers(pane: HTMLElement): { sc: HTMLElement | null; lb: HTMLElement | null } {
+  return {
+    sc: pane.querySelector('.pane-inner.scroll'),
+    lb: pane.querySelector('.lb-rows'),
+  };
+}
+
+function readPaneScroll(pane: HTMLElement): { top: number; lb: number } {
+  const { sc, lb } = paneScrollers(pane);
+  return { top: sc?.scrollTop ?? 0, lb: lb?.scrollTop ?? 0 };
+}
+
+function writePaneScroll(pane: HTMLElement, pos: { top: number; lb: number }, reset: boolean): void {
+  const { sc, lb } = paneScrollers(pane);
+  if (sc) sc.scrollTop = reset ? 0 : pos.top;
+  if (lb) lb.scrollTop = reset ? 0 : pos.lb;
+}
+
+/**
+ * Apply pane markup without tearing down the DOM when nothing structural changed.
+ * Identical markup is a no-op (no scroll read). Text-only changes patch existing
+ * nodes so scroll, focus, inputs, tooltips, and the tutorial plaque stay put.
+ */
+export function commitPaneHtml(
+  pane: HTMLElement,
+  html: string,
+  opts: { previous: string | null; keepScroll: boolean; resetScroll: boolean },
+): PaneCommit {
+  if (opts.previous === html && !opts.resetScroll) return 'unchanged';
+  const canPatch =
+    opts.previous !== null && markupSkeleton(opts.previous) === markupSkeleton(html) && pane.childNodes.length > 0;
+  if (canPatch && patchPaneText(pane, html)) {
+    if (opts.resetScroll) writePaneScroll(pane, { top: 0, lb: 0 }, true);
+    return 'patched';
+  }
+  const scroll = opts.keepScroll && !opts.resetScroll ? readPaneScroll(pane) : null;
+  const coach = pane.querySelector('#tut-coach');
+  pane.innerHTML = html;
+  if (coach instanceof HTMLElement && !pane.querySelector('#tut-coach')) {
+    pane.insertBefore(coach, pane.firstChild);
+  }
+  if (opts.resetScroll) writePaneScroll(pane, { top: 0, lb: 0 }, true);
+  else if (scroll) writePaneScroll(pane, scroll, false);
+  return 'replaced';
+}
+
 export function mountUI(
   game: Game,
   root: HTMLElement,
@@ -401,6 +579,34 @@ export function mountUI(
     placeTutorialRing(spot);
   }
 
+  /** Avoid clearing the plaque (and measuring the ring) when the step did not change. */
+  let coachPaintKey: string | null = null;
+  function paintTutorialCoachIfNeeded(): void {
+    const step = game.save.classPicked && !modalEl ? game.tutorialStep : null;
+    const key = step
+      ? `${step.id}|${game.save.tutorial.step}|${ctx.tab}|${frame.classList.contains('landscape-phone') ? 1 : 0}`
+      : '';
+    const alive = !!frame.querySelector('#tut-coach');
+    if (coachPaintKey === key && (key === '' ? !alive : alive)) return;
+    coachPaintKey = key;
+    paintTutorialCoach();
+  }
+
+  let lastPaneHtml: string | null = null;
+
+  function paneMarkup(): string {
+    switch (ctx.tab) {
+      case 'camp':
+        return renderCamp(ctx);
+      case 'skill':
+        return renderSkill(ctx);
+      case 'adventure':
+        return renderAdventure(ctx);
+      case 'clan':
+        return renderClan(ctx);
+    }
+  }
+
   function renderNow(): void {
     game.syncGlobalSeason();
     syncLandscapePhoneClass();
@@ -409,29 +615,15 @@ export function mountUI(
     pane.classList.toggle('wide', wide);
     const clanEnter = ctx.clanHallEnter;
     const keepScroll = scrollTab === ctx.tab && !clanEnter;
-    const scroll = keepScroll ? (pane.querySelector('.pane-inner.scroll')?.scrollTop ?? 0) : 0;
-    // Clan board ranks live in a nested scroller — keep that offset across modal close/re-render.
-    const lbScroll = keepScroll ? (pane.querySelector('.lb-rows')?.scrollTop ?? 0) : 0;
+    const html = paneMarkup();
+    const paneAction = commitPaneHtml(pane, html, {
+      previous: lastPaneHtml,
+      keepScroll,
+      resetScroll: clanEnter,
+    });
+    lastPaneHtml = html;
     scrollTab = ctx.tab;
-    switch (ctx.tab) {
-      case 'camp':
-        pane.innerHTML = renderCamp(ctx);
-        break;
-      case 'skill':
-        pane.innerHTML = renderSkill(ctx);
-        break;
-      case 'adventure':
-        pane.innerHTML = renderAdventure(ctx);
-        break;
-      case 'clan':
-        pane.innerHTML = renderClan(ctx);
-        break;
-    }
-    const sc = pane.querySelector('.pane-inner.scroll');
-    if (sc) sc.scrollTop = clanEnter ? 0 : scroll;
     ctx.clanHallEnter = false;
-    const lb = pane.querySelector('.lb-rows');
-    if (lb) lb.scrollTop = lbScroll;
     if (flash) {
       pane.querySelector(`.slot[data-slot="${flash}"]`)?.classList.add('flash');
       flash = null;
@@ -439,9 +631,9 @@ export function mountUI(
     root.querySelectorAll<HTMLElement>('.nav-btn[data-tab]').forEach((b) => {
       b.classList.toggle('active', b.dataset.tab === ctx.tab);
     });
-    paintTutorialCoach();
-    updateStageChrome(true);
-    warmVisibleImages();
+    paintTutorialCoachIfNeeded();
+    updateStageChrome(paneAction !== 'unchanged');
+    if (paneAction === 'replaced') warmVisibleImages();
   }
 
   let pvpArtKey = '';
@@ -478,7 +670,7 @@ export function mountUI(
       ? `${escapeHtml(m[1]!)} ${escapeHtml(m[2]!)}<br />${escapeHtml(m[3]!)}`
       : escapeHtml(title);
     if (titleEl.innerHTML !== html) titleEl.innerHTML = html;
-    $('#cp').textContent = fmt(game.cp);
+    setText('#cp', fmt(game.cp));
     const power = game.stagePowerReadout();
     const recEl = $('#cp-rec');
     const recHtml = `vs ${fmt(power.recCp)}${power.underpowered ? ' · farm' : ''}`;
@@ -501,6 +693,7 @@ export function mountUI(
     const key = `${nodes.join(',')}|${cur}|${pct}|${game.inBattle}|${game.mode}|${pvpScore}`;
     if (key === lastTrackKey && !force) return;
     lastTrackKey = key;
+    const track = $('#track');
     if (game.mode === 'pvp' && pb) {
       // Count kills already applied in playback for a live score pip + top DPS.
       let allyK = 0;
@@ -513,24 +706,33 @@ export function mountUI(
       }
       const board = dpsBoardFromPlayback(pb.result.fighters, pb.result.playback, pb.nextIdx, Math.max(0.1, pb.t));
       const lead = board.find((e) => e.team === 'ally' && e.damage > 0);
-      const dpsPip = lead
-        ? `<span class="pvp-dps-live" title="Top ally DPS">MVP ${escapeHtml(lead.name)} · ${fmt(lead.damage)}</span>`
-        : '';
-      $('#track').innerHTML = `<span class="portal">${ICON.swords}</span><span class="pvp-score">${allyK}–${enemyK}</span>${dpsPip}`;
+      const dpsText = lead ? `MVP ${lead.name} · ${fmt(lead.damage)}` : null;
+      applyFightTrack(track, {
+        mode: 'pvp',
+        portalHtml: `<span class="portal">${ICON.swords}</span>`,
+        nodes: [],
+        score: `${allyK}–${enemyK}`,
+        dpsHtml: dpsText
+          ? `<span class="pvp-dps-live" title="Top ally DPS">${escapeHtml(dpsText)}</span>`
+          : null,
+        dpsText,
+      });
       return;
     }
-    const portal = game.inBattle ? `<span class="portal">${ICON.portal}</span>` : '';
-    $('#track').innerHTML =
-      portal +
-      nodes
-        .map((n, i) => {
-          const cls = ['node', n === 'boss' ? 'boss' : '', i === cur && game.inBattle ? 'cur' : '', i < cur ? 'done' : '']
-            .filter(Boolean)
-            .join(' ');
-          const showPct = n === 'boss' && pct > 0 && pct < 100;
-          return `<span class="${cls}">${NODE_ICON[n]}${showPct ? `<span class="pct">${pct}%</span>` : ''}</span>`;
-        })
-        .join('');
+    applyFightTrack(track, {
+      mode: 'stage',
+      portalHtml: game.inBattle ? `<span class="portal">${ICON.portal}</span>` : null,
+      nodes: nodes.map((n, i) => {
+        const className = ['node', n === 'boss' ? 'boss' : '', i === cur && game.inBattle ? 'cur' : '', i < cur ? 'done' : '']
+          .filter(Boolean)
+          .join(' ');
+        const showPct = n === 'boss' && pct > 0 && pct < 100;
+        return { className, iconHtml: NODE_ICON[n], pct: showPct ? `${pct}%` : null };
+      }),
+      score: '',
+      dpsHtml: null,
+      dpsText: null,
+    });
   }
 
   function updateHud(): void {
@@ -548,14 +750,26 @@ export function mountUI(
       battle: b && game.inBattle ? b.hero : null,
       level: game.save.level,
     });
-    $('#hp-fill').style.height = `${(hp / hpMax) * 100}%`;
-    $('#en-fill').style.height = `${(en / enMax) * 100}%`;
+    const hpFill = $('#hp-fill');
+    const enFill = $('#en-fill');
+    const xpFill = $('#xp-fill');
+    const hpPct = `${(hp / hpMax) * 100}%`;
+    const enPct = `${(en / enMax) * 100}%`;
+    assignIfChanged(hudStyle, 'hp', hpPct, () => {
+      hpFill.style.height = hpPct;
+    });
+    assignIfChanged(hudStyle, 'en', enPct, () => {
+      enFill.style.height = enPct;
+    });
     setText('#hp-val', fmt(hp));
     setText('#en-val', fmt(en));
     const need = xpToNext(game.save.level);
     setText('#lvl', String(game.save.level));
     setText('#xp-txt', need ? `${fmt(game.save.xp)}/${fmt(need)}` : 'MAX');
-    $('#xp-fill').style.width = need ? `${(game.save.xp / need) * 100}%` : '100%';
+    const xpPct = need ? `${(game.save.xp / need) * 100}%` : '100%';
+    assignIfChanged(hudStyle, 'xp', xpPct, () => {
+      xpFill.style.width = xpPct;
+    });
     const fightBtn = $('#fight-toggle');
     fightBtn.classList.toggle('on', inBattle);
     let fightLabel = 'Battle';
@@ -578,18 +792,30 @@ export function mountUI(
     setText('#speed', `${game.speed}x`);
     const speedLabel = game.clanFightSpeedLocked ? 'Clan 4v4 locked to 1x' : `Battle speed ${game.speed}x`;
     speedBtn.classList.toggle('locked', game.clanFightSpeedLocked);
-    speedBtn.title = speedLabel;
-    speedBtn.setAttribute('aria-label', speedLabel);
-    speedBtn.setAttribute('aria-disabled', game.clanFightSpeedLocked ? 'true' : 'false');
+    assignIfChanged(hudStyle, 'speed-label', speedLabel, () => {
+      speedBtn.title = speedLabel;
+      speedBtn.setAttribute('aria-label', speedLabel);
+    });
+    const speedDisabled = game.clanFightSpeedLocked ? 'true' : 'false';
+    assignIfChanged(hudStyle, 'speed-dis', speedDisabled, () => {
+      speedBtn.setAttribute('aria-disabled', speedDisabled);
+    });
     setText('#crystal-val', fmt(game.save.crystals));
-    $('#new-badge').hidden = !game.newSkillsAvailable;
+    const newSkills = !game.newSkillsAvailable;
+    assignIfChanged(hudStyle, 'new-badge', newSkills ? '1' : '0', () => {
+      $('#new-badge').hidden = newSkills;
+    });
     const questFab = $('#quest-fab');
     const hideQuestFab = inBattle || ctx.modalOpen;
-    questFab.hidden = hideQuestFab;
-    questFab.setAttribute('aria-hidden', hideQuestFab ? 'true' : 'false');
+    assignIfChanged(hudStyle, 'quest-hide', hideQuestFab ? '1' : '0', () => {
+      questFab.hidden = hideQuestFab;
+      questFab.setAttribute('aria-hidden', hideQuestFab ? 'true' : 'false');
+    });
     const questPing = game.questReady() || game.dailyReady();
     const bang = $('#quest-fab-bang');
-    bang.hidden = !questPing;
+    assignIfChanged(hudStyle, 'quest-bang', questPing ? '1' : '0', () => {
+      bang.hidden = !questPing;
+    });
     questFab.classList.toggle('ready', questPing);
 
     const btn = $('#battle-btn');
@@ -605,10 +831,17 @@ export function mountUI(
     }
     const pvpSkipBtn = $('#pvp-skip');
     const canSkipPvp = inPvp && game.canSkipPvpPlayback;
-    pvpSkipBtn.hidden = !canSkipPvp;
+    assignIfChanged(hudStyle, 'pvp-skip', canSkipPvp ? '1' : '0', () => {
+      pvpSkipBtn.hidden = !canSkipPvp;
+    });
+    const setCd = (value: string) => {
+      assignIfChanged(hudStyle, 'cd', value, () => {
+        btn.style.setProperty('--cd', value);
+      });
+    };
     if (inPvp) {
       btn.classList.remove('ready');
-      btn.style.setProperty('--cd', '0%');
+      setCd('0%');
       const costEl = $('#battle-cost');
       const skipLabel = canSkipPvp ? 'Skip' : 'Watch';
       if (costEl.textContent !== skipLabel) costEl.textContent = skipLabel;
@@ -621,11 +854,11 @@ export function mountUI(
       const html = `${ICON.droplet}${cost}`;
       if (costEl.innerHTML !== html) costEl.innerHTML = html;
       const cd = b.cdFraction(prim);
-      btn.style.setProperty('--cd', `${cd * 100}%`);
+      setCd(`${cd * 100}%`);
       btn.classList.toggle('ready', cd === 0 && b.hero.energy >= cost && b.state === 'fight');
     } else {
       btn.classList.remove('ready');
-      btn.style.setProperty('--cd', '0%');
+      setCd('0%');
       const costEl = $('#battle-cost');
       if (costEl.textContent !== 'Battle') costEl.textContent = 'Battle';
       btn.classList.remove('fighting');
@@ -633,6 +866,7 @@ export function mountUI(
     updateStageChrome();
   }
 
+  const hudStyle = new Map<string, string>();
   const textCache = new Map<string, string>();
   function setText(sel: string, v: string): void {
     if (textCache.get(sel) === v) return;
