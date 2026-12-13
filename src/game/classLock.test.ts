@@ -187,6 +187,7 @@ describe('class-locked drops + equip', () => {
           speed: 1,
           simplifiedMenus: true,
           landscapePhoneUi: true,
+          repeatStage: false,
         },
         createdAt: Date.now(),
       }),

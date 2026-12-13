@@ -450,6 +450,11 @@ function renderNormalAdventureActs(ctx: UIContext): string {
           : `<div class="act-head"><span>Act ${act.id}: ${act.name}</span><small>Rec. Lv.${lo}-${hi}</small></div>`
       }
       <div class="stage-row">${chips}</div>
+      ${
+        s.currentStage >= base && s.currentStage < base + STAGES_PER_ACT
+          ? `<button type="button" class="repeat-switch${g.save.settings.repeatStage ? ' on' : ''}" data-action="repeat-stage" aria-pressed="${g.save.settings.repeatStage ? 'true' : 'false'}">Repeat this stage</button>`
+          : ''
+      }
       ${dungeon}
     </div>`;
   }).join('');

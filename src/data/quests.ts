@@ -178,9 +178,32 @@ export const DAILY_QUESTS: QuestDef[] = [
     progress: () => 0,
     reward: { crystals: 110, dust: 25 },
   },
+  {
+    id: 'daily-clean-3',
+    kind: 'daily',
+    text: 'Daily: Land 3 clean casts.',
+    goal: 3,
+    progress: () => 0,
+    reward: { crystals: 120, dust: 20 },
+  },
+  {
+    id: 'daily-brace-2',
+    kind: 'daily',
+    text: 'Daily: Brace 2 bosses.',
+    goal: 2,
+    progress: () => 0,
+    reward: { crystals: 120, dust: 20 },
+  },
 ];
 
-export type DailyCounterKey = 'stages' | 'dungeons' | 'salvage' | 'clan' | 'fullLoadout';
+export type DailyCounterKey =
+  | 'stages'
+  | 'dungeons'
+  | 'salvage'
+  | 'clan'
+  | 'fullLoadout'
+  | 'cleanCasts'
+  | 'braces';
 
 /** How many distinct dailies a player has on the board each calendar day. */
 export const DAILY_QUEST_COUNT = 3;
@@ -202,6 +225,8 @@ export interface DailyQuestSave {
   salvage: number;
   clan: number;
   fullLoadout: number;
+  cleanCasts: number;
+  braces: number;
   /** Ids from questIds that have been claimed today. */
   claimedIds: string[];
   rerolls: number;
@@ -309,6 +334,8 @@ export function normalizeDailyQuestSave(raw: unknown, fallback: DailyQuestSave):
     salvage: nonNegInt(d.salvage),
     clan: nonNegInt(d.clan),
     fullLoadout: nonNegInt(d.fullLoadout),
+    cleanCasts: nonNegInt(d.cleanCasts),
+    braces: nonNegInt(d.braces),
     claimedIds,
     rerolls: nonNegInt(d.rerolls),
   };
@@ -319,5 +346,7 @@ export function dailyCounterKey(questId: string): DailyCounterKey {
   if (questId.includes('salvage')) return 'salvage';
   if (questId.includes('clan')) return 'clan';
   if (questId.includes('skills') || questId.includes('loadout')) return 'fullLoadout';
+  if (questId.includes('clean')) return 'cleanCasts';
+  if (questId.includes('brace')) return 'braces';
   return 'stages';
 }

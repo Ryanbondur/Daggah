@@ -986,6 +986,8 @@ export class Game {
   stepSim(dt: number = STEP): void {
     const b: Battle | null = this.battle;
     if (!b) return;
+    b.setSimSpeed(this.speed);
+    b.setHandsOff(this.quiet);
     b.update(dt);
     const events = b.drain();
     // Skip per-hit FX during AFK catch-up — resume would flood the scene.
@@ -1115,6 +1117,8 @@ export class Game {
       guard += 1;
       const b: Battle | null = this.battle;
       if (!b) break;
+      b.setSimSpeed(this.speed);
+      b.setHandsOff(this.quiet);
       b.update(STEP);
       const events = b.drain();
       for (const ev of events) this.emit({ t: 'battle', ev });
@@ -1142,6 +1146,12 @@ export class Game {
         case 'heroDeath':
           this.onHeroDeath();
           return;
+        case 'skill':
+          if (ev.clean) this.bumpDaily('cleanCasts');
+          break;
+        case 'brace':
+          this.bumpDaily('braces');
+          break;
         default:
           break;
       }
@@ -1327,7 +1337,25 @@ export class Game {
       });
     }
     this.persist();
-    this.startStage();
+    if (this.quiet) {
+      this.startStage();
+      return;
+    }
+    if (actCleared) {
+      this.endRun();
+      return;
+    }
+    if (this.save.settings.repeatStage) {
+      this.save.currentStage = idx;
+      this.save.nodeProgress = 0;
+      this.startStage();
+      return;
+    }
+    if (!first) {
+      const cap = Math.min(this.save.stagesCleared, PLAYABLE_STAGES - 1);
+      this.save.currentStage = Math.min(idx + 1, cap);
+    }
+    this.endRun();
   }
 
   private onDungeonClear(): void {
@@ -1548,6 +1576,16 @@ export class Game {
 
   forceCast(): boolean {
     return this.battle?.forceCastPrimary() ?? false;
+  }
+
+  /** Tap the brace windup. False when no window is open. */
+  brace(): boolean {
+    return this.battle?.tryBrace() ?? false;
+  }
+
+  toggleRepeatStage(): void {
+    this.save.settings.repeatStage = !this.save.settings.repeatStage;
+    this.changed();
   }
 
   selectStage(index: number): boolean {
@@ -2440,6 +2478,8 @@ export class Game {
       salvage: 0,
       clan: 0,
       fullLoadout: this.save.loadout.length >= BAR_SIZE ? 1 : 0,
+      cleanCasts: 0,
+      braces: 0,
       claimedIds: [],
       rerolls: 0,
     };
@@ -2793,7 +2833,7 @@ export class Game {
     return true;
   }
 
-  private bumpDaily(key: 'stages' | 'dungeons' | 'salvage' | 'clan' | 'fullLoadout'): void {
+  private bumpDaily(key: 'stages' | 'dungeons' | 'salvage' | 'clan' | 'fullLoadout' | 'cleanCasts' | 'braces'): void {
     this.refreshDaily();
     this.save.daily[key] += 1;
   }

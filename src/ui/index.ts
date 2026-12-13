@@ -288,6 +288,7 @@ export function mountUI(
       <div class="chat-log" id="chat-log"></div>
       <div class="orb hp"><div class="ring"><div class="liquid"><div class="fill" id="hp-fill"></div></div></div><span class="val" id="hp-val"></span>${safeImg(asset('ui/gargoyle.webp'), { className: 'guard', fallback: 'crest', width: 415, height: 420 })}</div>
       <div class="orb en"><div class="ring"><div class="liquid"><div class="fill" id="en-fill"></div></div></div><span class="val" id="en-val"></span>${safeImg(asset('ui/hooded-statue.webp'), { className: 'guard', fallback: 'crest', width: 343, height: 420 })}</div>
+      <span class="stack-pip" id="stack-pip" hidden></span>
       <div class="lvl-badge">${ICON.hex}<span id="lvl">1</span></div>
       <div class="xpbar"><div class="fill" id="xp-fill"></div><i class="notch" style="left:33%"></i><i class="notch" style="left:66%"></i><div class="txt" id="xp-txt"></div></div>
       <button type="button" class="speed-btn" id="speed" data-action="speed" aria-label="Battle speed" title="Battle speed">1x</button>
@@ -823,9 +824,16 @@ export function mountUI(
     btn.classList.toggle('fighting', inBattle);
     const loadout = game.heroInput().loadout;
     const prim = game.save.primary && loadout.includes(game.save.primary) ? game.save.primary : defaultPrimary(loadout);
+    const bracing = !!(inBattle && b && b.bracing);
+    const cleaning = !!(inBattle && b && b.cleanSecondsLeft > 0 && !bracing);
     let battleLabel = 'Battle';
     if (inPvp) battleLabel = game.canSkipPvpPlayback ? 'Skip to end' : 'Watch fight';
+    else if (bracing) battleLabel = 'Brace';
     else if (inBattle && prim && SKILL_BY_ID[prim]) battleLabel = `Cast ${SKILL_BY_ID[prim].name}`;
+    const pip = $('#stack-pip');
+    const pipLabel = inBattle && b ? (b.stackLabel ?? '') : '';
+    if (pip.textContent !== pipLabel) pip.textContent = pipLabel;
+    pip.hidden = !pipLabel;
     if (btn.getAttribute('aria-label') !== battleLabel) {
       btn.setAttribute('aria-label', battleLabel);
       btn.title = battleLabel;
@@ -841,7 +849,7 @@ export function mountUI(
       });
     };
     if (inPvp) {
-      btn.classList.remove('ready');
+      btn.classList.remove('ready', 'clean', 'brace');
       setCd('0%');
       const costEl = $('#battle-cost');
       const skipLabel = canSkipPvp ? 'Skip' : 'Watch';
@@ -850,15 +858,22 @@ export function mountUI(
       const img = $('#battle-skill') as unknown as HTMLImageElement;
       assignSafeSrc(img, skillIcon(prim), iconFallbackUri());
       const cost = b.skillCost(prim);
-      setText('#battle-cost', '');
       const costEl = $('#battle-cost');
-      const html = `${ICON.droplet}${cost}`;
-      if (costEl.innerHTML !== html) costEl.innerHTML = html;
+      if (bracing) {
+        if (costEl.textContent !== 'Brace') costEl.textContent = 'Brace';
+      } else if (cleaning) {
+        if (costEl.textContent !== 'Clean') costEl.textContent = 'Clean';
+      } else {
+        const html = `${ICON.droplet}${cost}`;
+        if (costEl.innerHTML !== html) costEl.innerHTML = html;
+      }
       const cd = b.cdFraction(prim);
       setCd(`${cd * 100}%`);
-      btn.classList.toggle('ready', cd === 0 && b.hero.energy >= cost && b.state === 'fight');
+      btn.classList.toggle('ready', !bracing && !cleaning && cd === 0 && b.hero.energy >= cost && b.state === 'fight');
+      btn.classList.toggle('clean', cleaning);
+      btn.classList.toggle('brace', bracing);
     } else {
-      btn.classList.remove('ready');
+      btn.classList.remove('ready', 'clean', 'brace');
       setCd('0%');
       const costEl = $('#battle-cost');
       if (costEl.textContent !== 'Battle') costEl.textContent = 'Battle';
@@ -971,7 +986,8 @@ export function mountUI(
           if (game.canSkipPvpPlayback) game.finishPvpPlayback();
           else game.toast('Skip unlocks after 15s', 'info');
         } else if (game.inBattle) {
-          if (!game.forceCast()) game.toast('Primary skill not ready', 'info');
+          if (game.battle?.bracing) game.brace();
+          else if (!game.forceCast()) game.toast('Primary skill not ready', 'info');
         } else {
           void withStage(() => {
             game.startBattle();
@@ -1102,6 +1118,9 @@ export function mountUI(
         if (msg) game.toast(msg, 'bad');
         break;
       }
+      case 'repeat-stage':
+        game.toggleRepeatStage();
+        break;
       case 'stage': {
         const i = Number(d.i);
         if (game.selectStage(i)) {

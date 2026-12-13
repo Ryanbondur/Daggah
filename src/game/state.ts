@@ -126,6 +126,12 @@ export interface Settings {
    * Default ON — turn off in Settings to keep the portrait 9:16 column in landscape.
    */
   landscapePhoneUi: boolean;
+  /**
+   * Foreground farm: chain the stage you just cleared.
+   * Off (default): a clear waits at camp with the next stage selected.
+   * Offline catch-up ignores this and keeps advancing.
+   */
+  repeatStage: boolean;
 }
 
 export interface SaveData {
@@ -287,6 +293,7 @@ export function defaultSave(now = Date.now()): SaveData {
       speed: 1,
       simplifiedMenus: true,
       landscapePhoneUi: true,
+      repeatStage: false,
     },
     createdAt: now,
     clanTokens: 0,
@@ -323,6 +330,8 @@ export function defaultSave(now = Date.now()): SaveData {
       salvage: 0,
       clan: 0,
       fullLoadout: 0,
+      cleanCasts: 0,
+      braces: 0,
       claimedIds: [],
       rerolls: 0,
     },
@@ -554,6 +563,8 @@ function normalizeSettings(
   // Missing key → ON so phones get landscape reflow until opted out.
   merged.landscapePhoneUi =
     parsed && 'landscapePhoneUi' in parsed ? !!parsed.landscapePhoneUi : fresh.landscapePhoneUi;
+  // Missing key stays off so a clear still waits for Push.
+  merged.repeatStage = parsed && 'repeatStage' in parsed ? !!parsed.repeatStage : false;
   return merged;
 }
 

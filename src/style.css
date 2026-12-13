@@ -1371,8 +1371,33 @@ button {
   filter: drop-shadow(0 0.6cqw 0.6cqw rgba(0, 0, 0, 0.7));
 }
 .battle-btn.ready .frame-img,
-.battle-btn.ready .skill-face {
+.battle-btn.ready .skill-face,
+.battle-btn.clean .frame-img,
+.battle-btn.clean .skill-face {
   animation: glow 1.1s ease-in-out infinite;
+}
+.battle-btn.clean .frame-img,
+.battle-btn.clean .skill-face {
+  animation-duration: 0.55s;
+}
+.battle-btn.brace .cost {
+  color: #ffd0c2;
+}
+.stack-pip {
+  position: absolute;
+  right: 4.6cqw;
+  bottom: 0;
+  width: min(17.2cqw, 62cqh);
+  text-align: center;
+  font-family: var(--font-title);
+  font-weight: 800;
+  font-size: clamp(9px, 2.4cqw, 12px);
+  color: #ffe9a8;
+  -webkit-text-stroke: 0.35cqw #2b1200;
+  paint-order: stroke fill;
+  pointer-events: none;
+  z-index: 6;
+  line-height: 1;
 }
 @keyframes glow {
   50% {
@@ -2844,6 +2869,25 @@ button {
   color: #ff8a1a;
   -webkit-text-stroke: 0.35cqw #2b1200;
   paint-order: stroke fill;
+}
+.repeat-switch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 40px;
+  margin-top: 1.4cqw;
+  padding: 0 2cqw;
+  background: linear-gradient(#4a4554, #2c2933);
+  border: 0.4cqw solid #14111a;
+  font-family: var(--font-title);
+  font-weight: 800;
+  font-size: 3.2cqw;
+  color: #f2ead7;
+}
+.repeat-switch.on {
+  color: #ffe9a8;
+  box-shadow: 0 0 0 0.4cqw #ffd35a;
 }
 .dg {
   display: flex;
@@ -5652,6 +5696,16 @@ img.safe-img:not([data-ok]) {
   }
   #frame.landscape-phone .orb.en {
     right: max(12cqw, 56px);
+  }
+  #frame.landscape-phone .stack-pip {
+    right: max(12cqw, 56px);
+    bottom: calc(min(10cqw, 44cqh) + max(1cqh, 4px));
+    width: min(10cqw, 44cqh);
+    font-size: 10px;
+  }
+  #frame.landscape-phone .repeat-switch {
+    min-height: 40px;
+    font-size: 12px;
   }
   #frame.landscape-phone .orb .val {
     font-size: max(10px, min(2.6cqw, 12px));
