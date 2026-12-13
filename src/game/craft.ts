@@ -292,7 +292,7 @@ export function refineDustAmount(
   crystalsWanted: number,
 ): { dustSpent: number; crystals: number } | { error: string } {
   const preview = refinePreview(dust);
-  if (preview.excess <= 0) return { error: 'Dust is under the soft cap — nothing to refine.' };
+  if (preview.excess <= 0) return { error: 'Dust is under the soft cap.' };
   if (preview.maxCrystals <= 0) {
     return { error: `Need ${DUST_PER_CRYSTAL_REFINE} excess dust per crystal.` };
   }

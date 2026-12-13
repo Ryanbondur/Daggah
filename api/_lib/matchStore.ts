@@ -91,7 +91,18 @@ function seedFromBytes(): number {
   return raw || 1;
 }
 
-function rowToSnap(row: QueueRow, nowMs: number): MatchTicketSnap {
+function rowToSnap(
+  row: {
+    user_id: string;
+    clan_code: string;
+    avg_cp: number;
+    team_cp: number;
+    bracket: string;
+    at_top: boolean;
+    created_at: string | Date;
+  },
+  nowMs: number,
+): MatchTicketSnap {
   return {
     userId: row.user_id,
     clanCode: row.clan_code,
@@ -118,57 +129,41 @@ export async function getQueueTicket(userId: string): Promise<QueueRow | null> {
 }
 
 export async function upsertQueueTicket(input: EnqueueInput): Promise<QueueRow> {
-  const existing = await getQueueTicket(input.userId);
-  const id = existing?.id ?? `mq_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
-  // Keep original created_at so wait-time band widening continues across polls.
-  if (existing) {
-    await sql(
-      `update match_queue set
-         clan_code = $2,
-         clan_name = $3,
-         team_cp = $4,
-         avg_cp = $5,
-         bracket = $6,
-         challenge_up = $7,
-         at_top = $8,
-         roster_json = $9,
-         season_id = $10
-       where user_id = $1`,
-      [
-        input.userId,
-        input.clanCode,
-        input.clanName,
-        input.teamCp,
-        input.avgCp,
-        input.bracket,
-        input.challengeUp,
-        input.atTop,
-        input.rosterJson,
-        input.seasonId,
-      ],
-    );
-  } else {
-    await sql(
-      `insert into match_queue
-         (id, user_id, clan_code, clan_name, team_cp, avg_cp, bracket,
-          challenge_up, at_top, roster_json, season_id, created_at)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11, now())`,
-      [
-        id,
-        input.userId,
-        input.clanCode,
-        input.clanName,
-        input.teamCp,
-        input.avgCp,
-        input.bracket,
-        input.challengeUp,
-        input.atTop,
-        input.rosterJson,
-        input.seasonId,
-      ],
-    );
-  }
-  const row = await getQueueTicket(input.userId);
+  const id = `mq_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
+  // ON CONFLICT keeps the original id and created_at so wait-time band
+  // widening continues across polls. One round trip instead of read-write-read.
+  const rows = await sql<QueueRow>(
+    `insert into match_queue
+       (id, user_id, clan_code, clan_name, team_cp, avg_cp, bracket,
+        challenge_up, at_top, roster_json, season_id, created_at)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11, now())
+     on conflict (user_id) do update set
+       clan_code = excluded.clan_code,
+       clan_name = excluded.clan_name,
+       team_cp = excluded.team_cp,
+       avg_cp = excluded.avg_cp,
+       bracket = excluded.bracket,
+       challenge_up = excluded.challenge_up,
+       at_top = excluded.at_top,
+       roster_json = excluded.roster_json,
+       season_id = excluded.season_id
+     returning id, user_id, clan_code, clan_name, team_cp, avg_cp, bracket,
+               challenge_up, at_top, roster_json, season_id, created_at`,
+    [
+      id,
+      input.userId,
+      input.clanCode,
+      input.clanName,
+      input.teamCp,
+      input.avgCp,
+      input.bracket,
+      input.challengeUp,
+      input.atTop,
+      input.rosterJson,
+      input.seasonId,
+    ],
+  );
+  const row = rows[0];
   if (!row) throw new Error('queue_upsert_failed');
   return row;
 }
@@ -184,16 +179,24 @@ async function insertMatch(
   const seed = seedFromBytes();
   const bandLabel = matchBandLabelForPair(snapA, snapB);
   const bracket = a.bracket;
-  await sql(
-    `insert into matches
-       (id, seed, bracket, band_label,
-        team_a_user_id, team_b_user_id,
-        team_a_clan_code, team_b_clan_code,
-        team_a_clan_name, team_b_clan_name,
-        team_a_roster, team_b_roster,
-        team_a_team_cp, team_b_team_cp,
-        status, created_at)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'ready', now())`,
+  const rows = await sql<MatchRow>(
+    `with inserted as (
+       insert into matches
+         (id, seed, bracket, band_label,
+          team_a_user_id, team_b_user_id,
+          team_a_clan_code, team_b_clan_code,
+          team_a_clan_name, team_b_clan_name,
+          team_a_roster, team_b_roster,
+          team_a_team_cp, team_b_team_cp,
+          status, created_at)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'ready', now())
+       returning ${MATCH_COLUMNS}
+     ),
+     removed as (
+       delete from match_queue where user_id = any($15::text[])
+       returning id
+     )
+     select inserted.*, (select count(*) from removed) as removed_n from inserted`,
     [
       id,
       seed,
@@ -209,46 +212,190 @@ async function insertMatch(
       b.roster_json,
       a.team_cp,
       b.team_cp,
+      [a.user_id, b.user_id],
     ],
   );
-  await sql(`delete from match_queue where user_id = any($1::text[])`, [
-    [a.user_id, b.user_id],
-  ]);
-  const rows = await sql<MatchRow>(`select * from matches where id = $1`, [id]);
   const row = rows[0];
   if (!row) throw new Error('match_insert_failed');
   return row;
 }
 
-/** Try to pair `userId`'s ticket with the oldest compatible peer in-band. */
-export async function tryFormMatch(userId: string): Promise<MatchRow | null> {
-  const mine = await getQueueTicket(userId);
-  if (!mine || !isValidBracket(mine.bracket)) return null;
-  const nowMs = Date.now();
-  const peers = await sql<QueueRow>(
-    `select id, user_id, clan_code, clan_name, team_cp, avg_cp, bracket,
-            challenge_up, at_top, roster_json, season_id, created_at
-     from match_queue
-     where bracket = $1
-       and user_id <> $2
-       and clan_code <> $3
-     order by created_at asc
-     limit 40`,
-    [mine.bracket, mine.user_id, mine.clan_code],
-  );
-  const mySnap = rowToSnap(mine, nowMs);
-  for (const peer of peers) {
-    if (!ticketsCompatible(mySnap, rowToSnap(peer, nowMs))) continue;
-    return insertMatch(mine, peer, nowMs);
+const MATCH_COLUMNS = `id, seed, bracket, band_label,
+         team_a_user_id, team_b_user_id,
+         team_a_clan_code, team_b_clan_code,
+         team_a_clan_name, team_b_clan_name,
+         team_a_roster, team_b_roster,
+         team_a_team_cp, team_b_team_cp,
+         status, created_at`;
+
+/** Peer scan columns. roster_json stays off this list — it is loaded only for the peer that pairs. */
+type QueuePeer = Omit<QueueRow, 'roster_json'>;
+
+export type PollSnapshot = {
+  ready: MatchRow | null;
+  ticket: QueueRow | null;
+  peers: QueuePeer[];
+};
+
+export type FormMatchResult = {
+  match: MatchRow | null;
+  ticket: QueueRow | null;
+};
+
+function asJson<T>(value: unknown): T | null {
+  if (value == null) return null;
+  if (typeof value === 'string') {
+    try {
+      return JSON.parse(value) as T;
+    } catch {
+      return null;
+    }
   }
+  if (typeof value === 'object') return value as T;
   return null;
+}
+
+function asJsonArray<T>(value: unknown): T[] {
+  if (Array.isArray(value)) return value as T[];
+  const parsed = asJson<unknown>(value);
+  return Array.isArray(parsed) ? (parsed as T[]) : [];
+}
+
+const MINE_AND_PEERS = `mine as (
+       select id, user_id, clan_code, clan_name, team_cp, avg_cp, bracket,
+              challenge_up, at_top, roster_json, season_id, created_at
+       from match_queue
+       where user_id = $1
+       limit 1
+     ),
+     peers as (
+       select q.id, q.user_id, q.clan_code, q.clan_name, q.team_cp, q.avg_cp, q.bracket,
+              q.challenge_up, q.at_top, q.season_id, q.created_at
+       from match_queue q
+       where q.bracket = (select bracket from mine)
+         and q.user_id <> (select user_id from mine)
+         and q.clan_code <> (select clan_code from mine)
+       order by q.created_at asc
+       limit 40
+     )`;
+
+const PEERS_JSON = `coalesce(
+         (select json_agg(peers_json order by peers_created)
+          from (
+            select row_to_json(peers) as peers_json, created_at as peers_created
+            from peers
+          ) ordered_peers),
+         '[]'::json
+       )`;
+
+type QueueSideRow = { mine: unknown; peers: unknown; ready?: unknown };
+
+function queueSideFrom(row: QueueSideRow | undefined): { ticket: QueueRow | null; peers: QueuePeer[] } {
+  return {
+    ticket: asJson<QueueRow>(row?.mine),
+    peers: asJsonArray<QueuePeer>(row?.peers),
+  };
+}
+
+async function loadQueueSide(userId: string): Promise<{ ticket: QueueRow | null; peers: QueuePeer[] }> {
+  const rows = await sql<QueueSideRow>(
+    `with ${MINE_AND_PEERS}
+     select
+       (select row_to_json(mine) from mine) as mine,
+       ${PEERS_JSON} as peers`,
+    [userId],
+  );
+  return queueSideFrom(rows[0]);
+}
+
+/**
+ * One round trip for a queue poll: the newest ready match (two partial indexes
+ * via UNION ALL), the caller's ticket, and up to 40 peers without their rosters.
+ */
+export async function readPollSnapshot(userId: string): Promise<PollSnapshot> {
+  const rows = await sql<QueueSideRow>(
+    `with ready_side as (
+       (
+         select ${MATCH_COLUMNS}
+         from matches
+         where status = 'ready' and team_a_user_id = $1
+         order by created_at desc
+         limit 1
+       )
+       union all
+       (
+         select ${MATCH_COLUMNS}
+         from matches
+         where status = 'ready' and team_b_user_id = $1
+         order by created_at desc
+         limit 1
+       )
+     ),
+     best_ready as (
+       select * from ready_side order by created_at desc limit 1
+     ),
+     ${MINE_AND_PEERS}
+     select
+       (select row_to_json(best_ready) from best_ready) as ready,
+       (select row_to_json(mine) from mine) as mine,
+       ${PEERS_JSON} as peers`,
+    [userId],
+  );
+  const row = rows[0];
+  const side = queueSideFrom(row);
+  return { ready: asJson<MatchRow>(row?.ready), ticket: side.ticket, peers: side.peers };
+}
+
+async function rosterForQueueUser(userId: string): Promise<string | null> {
+  const rows = await sql<{ roster_json: string }>(
+    `select roster_json from match_queue where user_id = $1`,
+    [userId],
+  );
+  const roster = rows[0]?.roster_json;
+  return typeof roster === 'string' ? roster : null;
+}
+
+/** Try to pair `userId`'s ticket with the oldest compatible peer in-band. */
+export async function tryFormMatch(
+  userId: string,
+  preloaded?: PollSnapshot,
+): Promise<FormMatchResult> {
+  const loaded = preloaded ?? (await loadQueueSide(userId));
+  const ticket = loaded.ticket;
+  // An invalid bracket still leaves the ticket queued; only pairing is skipped.
+  if (!ticket || !isValidBracket(ticket.bracket)) return { match: null, ticket };
+  const nowMs = Date.now();
+  const mySnap = rowToSnap(ticket, nowMs);
+  for (const peer of loaded.peers) {
+    if (!ticketsCompatible(mySnap, rowToSnap(peer, nowMs))) continue;
+    const roster = await rosterForQueueUser(peer.user_id);
+    if (roster === null) continue;
+    const match = await insertMatch(ticket, { ...peer, roster_json: roster }, nowMs);
+    return { match, ticket: null };
+  }
+  return { match: null, ticket };
 }
 
 export async function findReadyMatchForUser(userId: string): Promise<MatchRow | null> {
   const rows = await sql<MatchRow>(
-    `select * from matches
-     where status = 'ready'
-       and (team_a_user_id = $1 or team_b_user_id = $1)
+    `select ${MATCH_COLUMNS}
+     from (
+       (
+         select ${MATCH_COLUMNS}
+         from matches
+         where status = 'ready' and team_a_user_id = $1
+         order by created_at desc
+         limit 1
+       )
+       union all
+       (
+         select ${MATCH_COLUMNS}
+         from matches
+         where status = 'ready' and team_b_user_id = $1
+         order by created_at desc
+         limit 1
+       )
+     ) ready
      order by created_at desc
      limit 1`,
     [userId],

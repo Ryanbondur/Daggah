@@ -1,12 +1,5 @@
-import '@fontsource/playfair-display/700.css';
-import '@fontsource/playfair-display/800.css';
-import '@fontsource/playfair-display/900.css';
-import '@fontsource/inter/500.css';
-import '@fontsource/inter/600.css';
-import '@fontsource/inter/700.css';
-import '@fontsource/inter/800.css';
-import '@fontsource/lilita-one/400.css';
 import './style.css';
+import './fonts.css';
 import { fetchMe, readAuthSession } from './game/authSession';
 import { getCloudLinkStatus, syncCloudSave } from './game/cloudSave';
 import { Game } from './game/game';
@@ -20,6 +13,33 @@ import {
   criticalUiUrls,
   openBootScreen,
 } from './ui/loadingScreen';
+
+/**
+ * Phaser draws names and combat text once, so those faces need to be ready
+ * before the canvas starts. The login sheet does not wait on this.
+ */
+function canvasFontsReady(): Promise<void> {
+  const loads = Promise.all([
+    document.fonts.load('900 16px "Playfair Display"'),
+    document.fonts.load('800 16px "Playfair Display"'),
+    document.fonts.load('700 16px "Playfair Display"'),
+    document.fonts.load('500 16px Inter'),
+    document.fonts.load('600 16px Inter'),
+    document.fonts.load('700 16px Inter'),
+    document.fonts.load('800 16px Inter'),
+    document.fonts.load('400 16px "Lilita One"'),
+  ]).then(
+    () => undefined,
+    () => undefined,
+  );
+  return new Promise((resolve) => {
+    const timer = window.setTimeout(resolve, 1500);
+    loads.then(() => {
+      window.clearTimeout(timer);
+      resolve();
+    });
+  });
+}
 
 async function boot(): Promise<void> {
   const screen = openBootScreen();
@@ -83,11 +103,16 @@ async function boot(): Promise<void> {
   screen.preload('camp', BOOT_WEIGHT.camp, campUrls());
   screen.armStage();
 
+  // Prefetch the lazy Phaser chunk while the shell paints. Fonts preload from index.html.
+  void Promise.all([import('phaser'), import('./stage/StageScene')]).catch(() => undefined);
+  const fontsReady = canvasFontsReady();
+
   const root = document.getElementById('app')!;
   let phaserParent: HTMLElement | null = null;
 
   const ensureStage = async (): Promise<void> => {
     if (!phaserParent) return;
+    await fontsReady;
     const phaser = await ensurePhaser(game, phaserParent);
     (window as unknown as { __daggah: unknown }).__daggah = { game, phaser };
   };
