@@ -30,7 +30,7 @@ describe('gear round buttons', () => {
   it('names Arsenal, Bag, Hero, and Settings', () => {
     const html = renderCamp(ctx(new Game(memoryStorage())));
     expect(html).toContain('aria-label="Arsenal"');
-    expect(html).toContain('title="Arsenal — loadouts, craft, and sets"');
+    expect(html).toContain('title="Arsenal"');
     expect(html).not.toContain('round-cap');
     expect(html).toContain(ICON.anvil);
     expect(html).toContain('aria-label="Bag"');
@@ -67,7 +67,7 @@ describe('gear round buttons', () => {
     game.save.settings.simplifiedMenus = false;
     const html = renderCamp(ctx(game));
     expect(html).toContain('aria-label="Gear kits"');
-    expect(html).toContain('title="Swap saved gear kits"');
+    expect(html).toContain('title="Gear kits"');
     expect(html).not.toContain('>Kits<');
     expect(html).toContain(ICON.swap);
     expect(html).not.toContain(ICON.anvil);
