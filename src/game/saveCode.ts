@@ -90,7 +90,7 @@ export function importSaveCode(code: string, now = Date.now()): ImportResult {
   }
   const [, body, sum] = parts;
   if (!body || !sum || checksum32(body) !== sum) {
-    return { ok: false, error: 'Save code checksum failed — check for missing characters.' };
+    return { ok: false, error: 'Save code checksum failed. Check for missing characters.' };
   }
   const bytes = fromBase64Url(body);
   if (!bytes) return { ok: false, error: 'Save code could not be decoded.' };

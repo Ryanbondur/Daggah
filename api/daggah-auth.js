@@ -232,12 +232,74 @@ function validatePresentedPassword(raw) {
   return null;
 }
 
+// api/_lib/webCrypto.ts
+var textEncoder = new TextEncoder();
+function bytesToBase64Url(bytes) {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+function base64UrlToBytes(text) {
+  const padded = text.replace(/-/g, "+").replace(/_/g, "/");
+  const pad = padded.length % 4 === 0 ? "" : "=".repeat(4 - padded.length % 4);
+  const bin = atob(padded + pad);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+function bytesToHex(bytes) {
+  return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+function randomBytes(size) {
+  const out = new Uint8Array(size);
+  crypto.getRandomValues(out);
+  return out;
+}
+function randomUUID() {
+  return crypto.randomUUID();
+}
+async function sha256Hex(text) {
+  const digest = await crypto.subtle.digest("SHA-256", textEncoder.encode(text));
+  return bytesToHex(new Uint8Array(digest));
+}
+async function pbkdf2Sha256(password, salt, iterations, keyLen) {
+  const baseKey = await crypto.subtle.importKey(
+    "raw",
+    textEncoder.encode(password),
+    "PBKDF2",
+    false,
+    ["deriveBits"]
+  );
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt, iterations, hash: "SHA-256" },
+    baseKey,
+    keyLen * 8
+  );
+  return new Uint8Array(bits);
+}
+function timingSafeEqual(a, b) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+  return diff === 0;
+}
+
 // api/_lib/db.ts
 var databaseUrl = process.env.DATABASE_URL?.trim() ?? "";
 var hosted = Boolean(process.env.VERCEL || process.env.CURSOR_APP_ID);
 var client;
 var schemaReady;
 var localSql;
+var captureSql = false;
+var capturedSql = [];
+var fingerprintMemo;
+function inlineSchemaDecision(stored, current) {
+  return stored !== null && stored.length > 0 && stored === current ? "skip" : "apply";
+}
+function inlineSchemaFingerprint() {
+  fingerprintMemo ??= sha256Hex(INLINE_SCHEMA_STATEMENTS.join("\n"));
+  return fingerprintMemo;
+}
 var DatabaseUnavailableError = class extends Error {
   code = "database_unavailable";
   constructor(message = "database_unavailable") {
@@ -256,6 +318,7 @@ function isUndefinedTable(error) {
   return msg.includes("does not exist") && msg.includes("relation");
 }
 async function sql(text, params = []) {
+  if (captureSql) capturedSql.push(text);
   if (databaseUrl !== "") {
     const c = await getClient();
     await ensurePostgresSchema(c);
@@ -289,14 +352,37 @@ async function getClient() {
 async function ensurePostgresSchema(c) {
   if (schemaReady) return schemaReady;
   schemaReady = (async () => {
+    const current = await inlineSchemaFingerprint();
+    const stored = await readSchemaFingerprint(c);
+    if (inlineSchemaDecision(stored, current) === "skip") return;
     for (const statement of INLINE_SCHEMA_STATEMENTS) {
       await c.unsafe(statement);
     }
+    await c.unsafe(
+      `insert into app_schema_guard (id, fingerprint, checked_at)
+       values (1, $1, now())
+       on conflict (id) do update set
+         fingerprint = excluded.fingerprint,
+         checked_at = now()`,
+      [current]
+    );
   })().catch((error) => {
     schemaReady = void 0;
     throw error;
   });
   return schemaReady;
+}
+async function readSchemaFingerprint(c) {
+  try {
+    const rows = await c.unsafe(
+      `select fingerprint from app_schema_guard where id = 1`
+    );
+    const fingerprint = rows[0]?.fingerprint;
+    return typeof fingerprint === "string" ? fingerprint : null;
+  } catch (error) {
+    if (isUndefinedTable(error)) return null;
+    throw error;
+  }
 }
 var INLINE_SCHEMA_STATEMENTS = [
   `create table if not exists saves (
@@ -454,60 +540,77 @@ var INLINE_SCHEMA_STATEMENTS = [
     created_at timestamptz not null default now()
   )`,
   `create index if not exists guest_credentials_created_at_idx
-    on guest_credentials (created_at)`
+    on guest_credentials (created_at)`,
+  // 010: board sort, guest-save count, ready-match lookup. Keep the score
+  // expression identical to listClanResults (humans * 40 = CLAN_SCORE_PER_HUMAN).
+  `create index if not exists clan_results_season_board_idx
+    on clan_results (
+      season_id,
+      (wins * 100 + tokens + members * 8 + humans * 40 - losses * 12) desc,
+      clan_name asc nulls last,
+      clan_code asc
+    )`,
+  `create index if not exists saves_guest_ac_idx
+    on saves (owner_key)
+    where owner_key like 'ac:%'`,
+  `create index if not exists matches_ready_team_a_created_idx
+    on matches (team_a_user_id, created_at desc)
+    where status = 'ready'`,
+  `create index if not exists matches_ready_team_b_created_idx
+    on matches (team_b_user_id, created_at desc)
+    where status = 'ready'`,
+  `create table if not exists app_schema_guard (
+    id integer primary key,
+    fingerprint text not null,
+    checked_at timestamptz not null default now()
+  )`,
+  `create table if not exists save_counters (
+    key text primary key,
+    n bigint not null
+  )`,
+  `create or replace function saves_guest_count_trg()
+    returns trigger
+    language plpgsql
+    as $$
+    begin
+      if tg_op = 'INSERT' then
+        if new.owner_key like 'ac:%' then
+          update save_counters set n = n + 1 where key = 'guest_ac';
+        end if;
+        return new;
+      elsif tg_op = 'DELETE' then
+        if old.owner_key like 'ac:%' then
+          update save_counters set n = n - 1 where key = 'guest_ac';
+        end if;
+        return old;
+      elsif tg_op = 'UPDATE' then
+        if (old.owner_key like 'ac:%') is distinct from (new.owner_key like 'ac:%') then
+          if new.owner_key like 'ac:%' then
+            update save_counters set n = n + 1 where key = 'guest_ac';
+          else
+            update save_counters set n = n - 1 where key = 'guest_ac';
+          end if;
+        end if;
+        return new;
+      end if;
+      return null;
+    end;
+    $$`,
+  `drop trigger if exists saves_guest_count on saves`,
+  `create trigger saves_guest_count
+    after insert or update or delete on saves
+    for each row execute function saves_guest_count_trg()`,
+  `do $$
+    begin
+      lock table saves in share row exclusive mode;
+      insert into save_counters (key, n)
+      select 'guest_ac', count(*)::bigint
+      from saves
+      where owner_key like 'ac:%'
+      on conflict (key) do update set n = excluded.n;
+    end;
+    $$`
 ];
-
-// api/_lib/webCrypto.ts
-var textEncoder = new TextEncoder();
-function bytesToBase64Url(bytes) {
-  let bin = "";
-  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-}
-function base64UrlToBytes(text) {
-  const padded = text.replace(/-/g, "+").replace(/_/g, "/");
-  const pad = padded.length % 4 === 0 ? "" : "=".repeat(4 - padded.length % 4);
-  const bin = atob(padded + pad);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
-}
-function bytesToHex(bytes) {
-  return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-function randomBytes(size) {
-  const out = new Uint8Array(size);
-  crypto.getRandomValues(out);
-  return out;
-}
-function randomUUID() {
-  return crypto.randomUUID();
-}
-async function sha256Hex(text) {
-  const digest = await crypto.subtle.digest("SHA-256", textEncoder.encode(text));
-  return bytesToHex(new Uint8Array(digest));
-}
-async function pbkdf2Sha256(password, salt, iterations, keyLen) {
-  const baseKey = await crypto.subtle.importKey(
-    "raw",
-    textEncoder.encode(password),
-    "PBKDF2",
-    false,
-    ["deriveBits"]
-  );
-  const bits = await crypto.subtle.deriveBits(
-    { name: "PBKDF2", salt, iterations, hash: "SHA-256" },
-    baseKey,
-    keyLen * 8
-  );
-  return new Uint8Array(bits);
-}
-function timingSafeEqual(a, b) {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
-  return diff === 0;
-}
 
 // api/_lib/auth.ts
 var SESSION_HEADER = "x-daggah-session";
