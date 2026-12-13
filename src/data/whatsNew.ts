@@ -14,12 +14,11 @@ export interface WhatsNewEntry {
 /** Current release notes shown until dismissed (stored as lastSeenContentVersion). */
 export const WHATS_NEW: WhatsNewEntry = {
   version: APP_CONTENT_VERSION,
-  title: "What's new",
+  title: 'Changes',
   bullets: [
-    'Gear Loadouts — save up to 3 kits (PvE / PvP / Farm) and one-tap swap before Acts or 4v4.',
-    'Loadouts live on Camp, Adventure, Clan Hall, and Town — Blacksmith-style sheet, no card clutter.',
-    'Cape slot — class-locked capes with unique effects (Acts 7–10 / Nightscar).',
-    'Clan Raid + Ascended Nightscar — seal-gated endgame with better BiS odds.',
+    'Three gear kits. Swap before an Act or a 4v4.',
+    'Class capes drop in Acts 7-10 and Nightscar.',
+    'Clan Raid and Ascended Nightscar pay seals. Better odds on the best piece.',
   ],
 };
 

@@ -17,6 +17,22 @@ ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "art-src"
 OUT = ROOT / "public" / "assets"
 
+# Sizes are the largest device-pixel box these images actually paint at, measured
+# in the phone column (390×844 and 430×932 at dpr 2 and 3, and a 1440×900 dpr 2
+# window). Exporting above that only adds decode cost.
+# Parchment/stone: longest 2× cover was 984 px, so 992.
+# Gear/armor/weapons: about 49 CSS px, 152 at 3×.
+# Nav glyphs: about 36 CSS px, 112 at 3×.
+# Capes in compare cards: about 64 CSS px, 192 at 3×.
+# Skill-bar slots are 80–100 CSS px, so they stay at 160 (the 2× phone size).
+UI_TEX_MAX = 992
+GEAR_ICON_MAX = 152
+NAV_ICON_MAX = 112
+CAPE_ICON_MAX = 192
+SKILL_ICON_MAX = 160
+TOKEN_ICON_MAX = 96
+ICON_WEBP_QUALITY = 86
+
 
 def key_magenta(img: Image.Image) -> Image.Image:
     rgb = np.asarray(img.convert("RGB")).astype(np.float32)
@@ -121,15 +137,16 @@ def finalize_icon(img: Image.Image, max_side: int) -> Image.Image:
     """Trim → mass-center in square → fit. Keeps inventory/detail icons centered."""
     return square_center(img, max_side)
 
-def save(img: Image.Image, path: Path) -> None:
+def save(img: Image.Image, path: Path, quality: int = 92) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    img.save(path, "WEBP", quality=92, method=6)
+    # exact keeps the RGB of transparent pixels so lossy WebP does not fringe edges.
+    img.save(path, "WEBP", quality=quality, method=6, alpha_quality=100, exact=True)
     print("wrote", path.relative_to(ROOT), img.size)
 
 
-def single(name: str, out: str, max_side: int) -> None:
+def single(name: str, out: str, max_side: int, quality: int = 92) -> None:
     img = Image.open(SRC / f"{name}.jpg")
-    save(finalize_icon(key_magenta(img), max_side), OUT / out)
+    save(finalize_icon(key_magenta(img), max_side), OUT / out, quality)
 
 
 def save_bg(name: str) -> None:
@@ -232,7 +249,7 @@ def _detect_grid_cols(img: Image.Image, n_names: int) -> int:
 
 
 def slice_sheet(name: str, outdir: str, names: list[str], max_side: int, dilate: int = 14,
-                keyer=None, rows: list[int] | None = None) -> None:
+                keyer=None, rows: list[int] | None = None, quality: int = ICON_WEBP_QUALITY) -> None:
     """Slice a magenta-keyed icon sheet.
 
     Gear sheets mix layouts (packs b/c/d are 3×4; most others are 4×3). Fixed
@@ -256,7 +273,7 @@ def slice_sheet(name: str, outdir: str, names: list[str], max_side: int, dilate:
         break
     if chosen is None:
         print(f"warn {name}: no dilate yielded {len(names)} blobs — using grid crop")
-        grid_crop(img, outdir, names, max_side)
+        grid_crop(img, outdir, names, max_side, quality)
         return
     d, _boxes, labels, ordered, row_lens = chosen
     print(f"slice {name}: dilate={d} rows={row_lens}")
@@ -267,10 +284,11 @@ def slice_sheet(name: str, outdir: str, names: list[str], max_side: int, dilate:
         piece = arr[sl].copy()
         piece[..., 3] = np.where(mask, piece[..., 3], 0)
         tile = Image.fromarray(piece, "RGBA")
-        save(finalize_icon(tile, max_side), OUT / outdir / f"{nm}.webp")
+        save(finalize_icon(tile, max_side), OUT / outdir / f"{nm}.webp", quality)
 
 
-def grid_crop(img: Image.Image, outdir: str, names: list[str], max_side: int) -> None:
+def grid_crop(img: Image.Image, outdir: str, names: list[str], max_side: int,
+              quality: int = ICON_WEBP_QUALITY) -> None:
     """Fallback: evenly divide the content bbox into a detected 3- or 4-col grid."""
     cols = _detect_grid_cols(img, len(names))
     rows = int(np.ceil(len(names) / cols))
@@ -290,7 +308,7 @@ def grid_crop(img: Image.Image, outdir: str, names: list[str], max_side: int) ->
         right = int(x0 + (c + 1) * cell_w)
         bottom = int(y0 + (r + 1) * cell_h)
         tile = img.crop((left, top, right, bottom))
-        save(finalize_icon(tile, max_side), OUT / outdir / f"{nm}.webp")
+        save(finalize_icon(tile, max_side), OUT / outdir / f"{nm}.webp", quality)
 
 
 GEAR_SLOTS = [
@@ -336,13 +354,13 @@ NAV = ["camp", "skill", "adventure", "town", "crystal", "key"]
 def process_capes() -> None:
     """One cape per art-src/cape-<id>.jpg (magenta bg) -> icons/capes/<id>.webp."""
     for cape in CAPES:
-        single(f"cape-{cape}", f"icons/capes/{cape}.webp", 256)
+        single(f"cape-{cape}", f"icons/capes/{cape}.webp", CAPE_ICON_MAX, ICON_WEBP_QUALITY)
 
 
 def process_weapons() -> None:
     """icons-weapons-<type>.jpg (8-up) -> icons/weapons/<type>/<pack>.webp."""
     for wtype, packs in WEAPON_SHEETS.items():
-        slice_sheet(f"icons-weapons-{wtype}", f"icons/weapons/{wtype}", packs, 160, dilate=6,
+        slice_sheet(f"icons-weapons-{wtype}", f"icons/weapons/{wtype}", packs, GEAR_ICON_MAX, dilate=6,
                     keyer=key_distance)
 
 
@@ -360,7 +378,7 @@ def process_armor(only: list[str] | None = None) -> None:
             if not (SRC / f"{name}.jpg").exists():
                 print(f"skip {name}: sheet missing (runtime falls back to pack a)")
                 continue
-            slice_sheet(name, f"icons/armor/{atype}/{pack}", ARMOR_SLOTS, 160, dilate=6,
+            slice_sheet(name, f"icons/armor/{atype}/{pack}", ARMOR_SLOTS, GEAR_ICON_MAX, dilate=6,
                         keyer=key_distance, rows=[4, 3])
 
 
@@ -408,27 +426,18 @@ def main() -> None:
     for e in enemies:
         single(e, f"sprites/{e}.webp", 380)
 
-    slice_sheet("icons-gear-a", "icons/gear-a", GEAR_SLOTS, 160)
-    slice_sheet("icons-gear-b", "icons/gear-b", GEAR_SLOTS, 160)
-    slice_sheet("icons-gear-c", "icons/gear-c", GEAR_SLOTS, 160)
-    slice_sheet("icons-gear-d", "icons/gear-d", GEAR_SLOTS, 160)
-    slice_sheet("icons-gear-e", "icons/gear-e", GEAR_SLOTS, 160)
-    slice_sheet("icons-gear-f", "icons/gear-f", GEAR_SLOTS, 160)
-    slice_sheet("icons-gear-g", "icons/gear-g", GEAR_SLOTS, 160)
-    slice_sheet("icons-gear-h", "icons/gear-h", GEAR_SLOTS, 160)
-    slice_sheet("icons-gear-i", "icons/gear-i", GEAR_SLOTS, 160)
-    slice_sheet("icons-gear-j", "icons/gear-j", GEAR_SLOTS, 160)
-    slice_sheet("icons-gear-k", "icons/gear-k", GEAR_SLOTS, 160)
+    for pack in "abcdefghijk":
+        slice_sheet(f"icons-gear-{pack}", f"icons/gear-{pack}", GEAR_SLOTS, GEAR_ICON_MAX)
     # Dedicated pauldron art (packs b/c/d sheet cells were helmet-like / chest-like).
     for pack in ("b", "c", "d"):
         src = SRC / f"shoulders-pack-{pack}.jpg"
         if src.exists():
-            single(f"shoulders-pack-{pack}", f"icons/gear-{pack}/shoulders.webp", 160)
-    slice_sheet("icons-skills-warrior", "icons/skills", SKILLS_WARRIOR, 160, dilate=6)
-    slice_sheet("icons-skills-mage", "icons/skills", SKILLS_MAGE, 160, dilate=6)
-    slice_sheet("icons-skills-ranger", "icons/skills", SKILLS_RANGER, 160, dilate=6)
-    slice_sheet("icons-skills-rogue", "icons/skills", SKILLS_ROGUE, 160, dilate=6)
-    slice_sheet("icons-nav", "icons/nav", NAV, 160)
+            single(f"shoulders-pack-{pack}", f"icons/gear-{pack}/shoulders.webp", GEAR_ICON_MAX, ICON_WEBP_QUALITY)
+    slice_sheet("icons-skills-warrior", "icons/skills", SKILLS_WARRIOR, SKILL_ICON_MAX, dilate=6)
+    slice_sheet("icons-skills-mage", "icons/skills", SKILLS_MAGE, SKILL_ICON_MAX, dilate=6)
+    slice_sheet("icons-skills-ranger", "icons/skills", SKILLS_RANGER, SKILL_ICON_MAX, dilate=6)
+    slice_sheet("icons-skills-rogue", "icons/skills", SKILLS_ROGUE, SKILL_ICON_MAX, dilate=6)
+    slice_sheet("icons-nav", "icons/nav", NAV, NAV_ICON_MAX)
     process_capes()
     process_weapons()
     process_armor()
@@ -436,17 +445,26 @@ def main() -> None:
     single("ui-gargoyle", "ui/gargoyle.webp", 420)
     single("ui-hooded-statue", "ui/hooded-statue.webp", 420)
     single("ui-battle-button", "ui/battle-button.webp", 320)
-    single("ui-clan-token", "ui/clan-token.webp", 220)
+    single("ui-clan-token", "ui/clan-token.webp", TOKEN_ICON_MAX, ICON_WEBP_QUALITY)
     single("ui-clan-hall", "ui/clan-hall.webp", 220)
     single("ui-season-board", "ui/season-board.webp", 220)
 
-    # Seamless UI textures (no chroma key) — public + Vite CSS import path
+    # Seamless UI textures (no chroma key). CSS imports src/assets/ui only.
+    # public/assets/ui/tex-*.jpg was a duplicate nothing requested.
+    save_ui_textures()
+
+
+def save_ui_textures() -> None:
+    """Write the parchment and stone JPEGs at the largest 2× size they paint at."""
     for tex in ("tex-parchment.jpg", "tex-stone.jpg"):
-        src = SRC / tex
-        for dest in (OUT / "ui" / tex, ROOT / "src" / "assets" / "ui" / tex):
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            Image.open(src).convert("RGB").save(dest, "JPEG", quality=90)
-            print("wrote", dest.relative_to(ROOT))
+        img = Image.open(SRC / tex).convert("RGB")
+        if max(img.size) > UI_TEX_MAX:
+            img = img.resize((UI_TEX_MAX, UI_TEX_MAX), Image.LANCZOS)
+        dest = ROOT / "src" / "assets" / "ui" / tex
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        # 4:4:4 keeps the fiber and mortar; the old 1024 q90 files were 4:2:0.
+        img.save(dest, "JPEG", quality=86, optimize=True, subsampling=0)
+        print("wrote", dest.relative_to(ROOT), img.size)
 
 
 if __name__ == "__main__":

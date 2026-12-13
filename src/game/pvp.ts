@@ -596,10 +596,10 @@ export function simulatePvp(
     text: won
       ? timedOut
         ? `Victory on HP (${Math.round(allyHpLeft)} vs ${Math.round(enemyHpLeft)})`
-        : `Victory — ${allyKills} kills`
+        : `Victory. ${allyKills} kills`
       : timedOut
         ? `Defeat on HP (${Math.round(allyHpLeft)} vs ${Math.round(enemyHpLeft)})`
-        : `Defeat — enemy ${enemyKills} kills`,
+        : `Defeat. Enemy ${enemyKills} kills`,
     time,
   });
 
