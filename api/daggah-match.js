@@ -162,12 +162,40 @@ function humanIdForUser(userId) {
   return `human_${userId}`;
 }
 
+// api/_lib/webCrypto.ts
+var textEncoder = new TextEncoder();
+function bytesToHex(bytes) {
+  return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+function randomBytes(size) {
+  const out = new Uint8Array(size);
+  crypto.getRandomValues(out);
+  return out;
+}
+function randomUUID() {
+  return crypto.randomUUID();
+}
+async function sha256Hex(text) {
+  const digest = await crypto.subtle.digest("SHA-256", textEncoder.encode(text));
+  return bytesToHex(new Uint8Array(digest));
+}
+
 // api/_lib/db.ts
 var databaseUrl = process.env.DATABASE_URL?.trim() ?? "";
 var hosted = Boolean(process.env.VERCEL || process.env.CURSOR_APP_ID);
 var client;
 var schemaReady;
 var localSql;
+var captureSql = false;
+var capturedSql = [];
+var fingerprintMemo;
+function inlineSchemaDecision(stored, current) {
+  return stored !== null && stored.length > 0 && stored === current ? "skip" : "apply";
+}
+function inlineSchemaFingerprint() {
+  fingerprintMemo ??= sha256Hex(INLINE_SCHEMA_STATEMENTS.join("\n"));
+  return fingerprintMemo;
+}
 var DatabaseUnavailableError = class extends Error {
   code = "database_unavailable";
   constructor(message = "database_unavailable") {
@@ -186,6 +214,7 @@ function isUndefinedTable(error) {
   return msg.includes("does not exist") && msg.includes("relation");
 }
 async function sql(text, params = []) {
+  if (captureSql) capturedSql.push(text);
   if (databaseUrl !== "") {
     const c = await getClient();
     await ensurePostgresSchema(c);
@@ -219,14 +248,37 @@ async function getClient() {
 async function ensurePostgresSchema(c) {
   if (schemaReady) return schemaReady;
   schemaReady = (async () => {
+    const current = await inlineSchemaFingerprint();
+    const stored = await readSchemaFingerprint(c);
+    if (inlineSchemaDecision(stored, current) === "skip") return;
     for (const statement of INLINE_SCHEMA_STATEMENTS) {
       await c.unsafe(statement);
     }
+    await c.unsafe(
+      `insert into app_schema_guard (id, fingerprint, checked_at)
+       values (1, $1, now())
+       on conflict (id) do update set
+         fingerprint = excluded.fingerprint,
+         checked_at = now()`,
+      [current]
+    );
   })().catch((error) => {
     schemaReady = void 0;
     throw error;
   });
   return schemaReady;
+}
+async function readSchemaFingerprint(c) {
+  try {
+    const rows = await c.unsafe(
+      `select fingerprint from app_schema_guard where id = 1`
+    );
+    const fingerprint = rows[0]?.fingerprint;
+    return typeof fingerprint === "string" ? fingerprint : null;
+  } catch (error) {
+    if (isUndefinedTable(error)) return null;
+    throw error;
+  }
 }
 var INLINE_SCHEMA_STATEMENTS = [
   `create table if not exists saves (
@@ -384,7 +436,76 @@ var INLINE_SCHEMA_STATEMENTS = [
     created_at timestamptz not null default now()
   )`,
   `create index if not exists guest_credentials_created_at_idx
-    on guest_credentials (created_at)`
+    on guest_credentials (created_at)`,
+  // 010: board sort, guest-save count, ready-match lookup. Keep the score
+  // expression identical to listClanResults (humans * 40 = CLAN_SCORE_PER_HUMAN).
+  `create index if not exists clan_results_season_board_idx
+    on clan_results (
+      season_id,
+      (wins * 100 + tokens + members * 8 + humans * 40 - losses * 12) desc,
+      clan_name asc nulls last,
+      clan_code asc
+    )`,
+  `create index if not exists saves_guest_ac_idx
+    on saves (owner_key)
+    where owner_key like 'ac:%'`,
+  `create index if not exists matches_ready_team_a_created_idx
+    on matches (team_a_user_id, created_at desc)
+    where status = 'ready'`,
+  `create index if not exists matches_ready_team_b_created_idx
+    on matches (team_b_user_id, created_at desc)
+    where status = 'ready'`,
+  `create table if not exists app_schema_guard (
+    id integer primary key,
+    fingerprint text not null,
+    checked_at timestamptz not null default now()
+  )`,
+  `create table if not exists save_counters (
+    key text primary key,
+    n bigint not null
+  )`,
+  `create or replace function saves_guest_count_trg()
+    returns trigger
+    language plpgsql
+    as $$
+    begin
+      if tg_op = 'INSERT' then
+        if new.owner_key like 'ac:%' then
+          update save_counters set n = n + 1 where key = 'guest_ac';
+        end if;
+        return new;
+      elsif tg_op = 'DELETE' then
+        if old.owner_key like 'ac:%' then
+          update save_counters set n = n - 1 where key = 'guest_ac';
+        end if;
+        return old;
+      elsif tg_op = 'UPDATE' then
+        if (old.owner_key like 'ac:%') is distinct from (new.owner_key like 'ac:%') then
+          if new.owner_key like 'ac:%' then
+            update save_counters set n = n + 1 where key = 'guest_ac';
+          else
+            update save_counters set n = n - 1 where key = 'guest_ac';
+          end if;
+        end if;
+        return new;
+      end if;
+      return null;
+    end;
+    $$`,
+  `drop trigger if exists saves_guest_count on saves`,
+  `create trigger saves_guest_count
+    after insert or update or delete on saves
+    for each row execute function saves_guest_count_trg()`,
+  `do $$
+    begin
+      lock table saves in share row exclusive mode;
+      insert into save_counters (key, n)
+      select 'guest_ac', count(*)::bigint
+      from saves
+      where owner_key like 'ac:%'
+      on conflict (key) do update set n = excluded.n;
+    end;
+    $$`
 ];
 
 // api/_lib/clanHallStore.ts
@@ -683,24 +804,6 @@ var COMMON_PASSWORDS = [
 ];
 var COMMON = new Set(COMMON_PASSWORDS);
 
-// api/_lib/webCrypto.ts
-var textEncoder = new TextEncoder();
-function bytesToHex(bytes) {
-  return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-function randomBytes(size) {
-  const out = new Uint8Array(size);
-  crypto.getRandomValues(out);
-  return out;
-}
-function randomUUID() {
-  return crypto.randomUUID();
-}
-async function sha256Hex(text) {
-  const digest = await crypto.subtle.digest("SHA-256", textEncoder.encode(text));
-  return bytesToHex(new Uint8Array(digest));
-}
-
 // api/_lib/auth.ts
 var SESSION_HEADER = "x-daggah-session";
 async function hashToken(token) {
@@ -875,66 +978,40 @@ function rowToSnap(row, nowMs) {
 async function removeQueueTicket(userId) {
   await sql(`delete from match_queue where user_id = $1`, [userId]);
 }
-async function getQueueTicket(userId) {
-  const rows = await sql(
-    `select id, user_id, clan_code, clan_name, team_cp, avg_cp, bracket,
-            challenge_up, at_top, roster_json, season_id, created_at
-     from match_queue where user_id = $1 limit 1`,
-    [userId]
-  );
-  return rows[0] ?? null;
-}
 async function upsertQueueTicket(input) {
-  const existing = await getQueueTicket(input.userId);
-  const id = existing?.id ?? `mq_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
-  if (existing) {
-    await sql(
-      `update match_queue set
-         clan_code = $2,
-         clan_name = $3,
-         team_cp = $4,
-         avg_cp = $5,
-         bracket = $6,
-         challenge_up = $7,
-         at_top = $8,
-         roster_json = $9,
-         season_id = $10
-       where user_id = $1`,
-      [
-        input.userId,
-        input.clanCode,
-        input.clanName,
-        input.teamCp,
-        input.avgCp,
-        input.bracket,
-        input.challengeUp,
-        input.atTop,
-        input.rosterJson,
-        input.seasonId
-      ]
-    );
-  } else {
-    await sql(
-      `insert into match_queue
-         (id, user_id, clan_code, clan_name, team_cp, avg_cp, bracket,
-          challenge_up, at_top, roster_json, season_id, created_at)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11, now())`,
-      [
-        id,
-        input.userId,
-        input.clanCode,
-        input.clanName,
-        input.teamCp,
-        input.avgCp,
-        input.bracket,
-        input.challengeUp,
-        input.atTop,
-        input.rosterJson,
-        input.seasonId
-      ]
-    );
-  }
-  const row = await getQueueTicket(input.userId);
+  const id = `mq_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
+  const rows = await sql(
+    `insert into match_queue
+       (id, user_id, clan_code, clan_name, team_cp, avg_cp, bracket,
+        challenge_up, at_top, roster_json, season_id, created_at)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11, now())
+     on conflict (user_id) do update set
+       clan_code = excluded.clan_code,
+       clan_name = excluded.clan_name,
+       team_cp = excluded.team_cp,
+       avg_cp = excluded.avg_cp,
+       bracket = excluded.bracket,
+       challenge_up = excluded.challenge_up,
+       at_top = excluded.at_top,
+       roster_json = excluded.roster_json,
+       season_id = excluded.season_id
+     returning id, user_id, clan_code, clan_name, team_cp, avg_cp, bracket,
+               challenge_up, at_top, roster_json, season_id, created_at`,
+    [
+      id,
+      input.userId,
+      input.clanCode,
+      input.clanName,
+      input.teamCp,
+      input.avgCp,
+      input.bracket,
+      input.challengeUp,
+      input.atTop,
+      input.rosterJson,
+      input.seasonId
+    ]
+  );
+  const row = rows[0];
   if (!row) throw new Error("queue_upsert_failed");
   return row;
 }
@@ -945,16 +1022,24 @@ async function insertMatch(a, b, nowMs) {
   const seed = seedFromBytes();
   const bandLabel = matchBandLabelForPair(snapA, snapB);
   const bracket = a.bracket;
-  await sql(
-    `insert into matches
-       (id, seed, bracket, band_label,
-        team_a_user_id, team_b_user_id,
-        team_a_clan_code, team_b_clan_code,
-        team_a_clan_name, team_b_clan_name,
-        team_a_roster, team_b_roster,
-        team_a_team_cp, team_b_team_cp,
-        status, created_at)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'ready', now())`,
+  const rows = await sql(
+    `with inserted as (
+       insert into matches
+         (id, seed, bracket, band_label,
+          team_a_user_id, team_b_user_id,
+          team_a_clan_code, team_b_clan_code,
+          team_a_clan_name, team_b_clan_name,
+          team_a_roster, team_b_roster,
+          team_a_team_cp, team_b_team_cp,
+          status, created_at)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'ready', now())
+       returning ${MATCH_COLUMNS}
+     ),
+     removed as (
+       delete from match_queue where user_id = any($15::text[])
+       returning id
+     )
+     select inserted.*, (select count(*) from removed) as removed_n from inserted`,
     [
       id,
       seed,
@@ -969,44 +1054,155 @@ async function insertMatch(a, b, nowMs) {
       a.roster_json,
       b.roster_json,
       a.team_cp,
-      b.team_cp
+      b.team_cp,
+      [a.user_id, b.user_id]
     ]
   );
-  await sql(`delete from match_queue where user_id = any($1::text[])`, [
-    [a.user_id, b.user_id]
-  ]);
-  const rows = await sql(`select * from matches where id = $1`, [id]);
   const row = rows[0];
   if (!row) throw new Error("match_insert_failed");
   return row;
 }
-async function tryFormMatch(userId) {
-  const mine = await getQueueTicket(userId);
-  if (!mine || !isValidBracket(mine.bracket)) return null;
-  const nowMs = Date.now();
-  const peers = await sql(
-    `select id, user_id, clan_code, clan_name, team_cp, avg_cp, bracket,
-            challenge_up, at_top, roster_json, season_id, created_at
-     from match_queue
-     where bracket = $1
-       and user_id <> $2
-       and clan_code <> $3
-     order by created_at asc
-     limit 40`,
-    [mine.bracket, mine.user_id, mine.clan_code]
-  );
-  const mySnap = rowToSnap(mine, nowMs);
-  for (const peer of peers) {
-    if (!ticketsCompatible(mySnap, rowToSnap(peer, nowMs))) continue;
-    return insertMatch(mine, peer, nowMs);
+var MATCH_COLUMNS = `id, seed, bracket, band_label,
+         team_a_user_id, team_b_user_id,
+         team_a_clan_code, team_b_clan_code,
+         team_a_clan_name, team_b_clan_name,
+         team_a_roster, team_b_roster,
+         team_a_team_cp, team_b_team_cp,
+         status, created_at`;
+function asJson(value) {
+  if (value == null) return null;
+  if (typeof value === "string") {
+    try {
+      return JSON.parse(value);
+    } catch {
+      return null;
+    }
   }
+  if (typeof value === "object") return value;
   return null;
+}
+function asJsonArray(value) {
+  if (Array.isArray(value)) return value;
+  const parsed = asJson(value);
+  return Array.isArray(parsed) ? parsed : [];
+}
+var MINE_AND_PEERS = `mine as (
+       select id, user_id, clan_code, clan_name, team_cp, avg_cp, bracket,
+              challenge_up, at_top, roster_json, season_id, created_at
+       from match_queue
+       where user_id = $1
+       limit 1
+     ),
+     peers as (
+       select q.id, q.user_id, q.clan_code, q.clan_name, q.team_cp, q.avg_cp, q.bracket,
+              q.challenge_up, q.at_top, q.season_id, q.created_at
+       from match_queue q
+       where q.bracket = (select bracket from mine)
+         and q.user_id <> (select user_id from mine)
+         and q.clan_code <> (select clan_code from mine)
+       order by q.created_at asc
+       limit 40
+     )`;
+var PEERS_JSON = `coalesce(
+         (select json_agg(peers_json order by peers_created)
+          from (
+            select row_to_json(peers) as peers_json, created_at as peers_created
+            from peers
+          ) ordered_peers),
+         '[]'::json
+       )`;
+function queueSideFrom(row) {
+  return {
+    ticket: asJson(row?.mine),
+    peers: asJsonArray(row?.peers)
+  };
+}
+async function loadQueueSide(userId) {
+  const rows = await sql(
+    `with ${MINE_AND_PEERS}
+     select
+       (select row_to_json(mine) from mine) as mine,
+       ${PEERS_JSON} as peers`,
+    [userId]
+  );
+  return queueSideFrom(rows[0]);
+}
+async function readPollSnapshot(userId) {
+  const rows = await sql(
+    `with ready_side as (
+       (
+         select ${MATCH_COLUMNS}
+         from matches
+         where status = 'ready' and team_a_user_id = $1
+         order by created_at desc
+         limit 1
+       )
+       union all
+       (
+         select ${MATCH_COLUMNS}
+         from matches
+         where status = 'ready' and team_b_user_id = $1
+         order by created_at desc
+         limit 1
+       )
+     ),
+     best_ready as (
+       select * from ready_side order by created_at desc limit 1
+     ),
+     ${MINE_AND_PEERS}
+     select
+       (select row_to_json(best_ready) from best_ready) as ready,
+       (select row_to_json(mine) from mine) as mine,
+       ${PEERS_JSON} as peers`,
+    [userId]
+  );
+  const row = rows[0];
+  const side = queueSideFrom(row);
+  return { ready: asJson(row?.ready), ticket: side.ticket, peers: side.peers };
+}
+async function rosterForQueueUser(userId) {
+  const rows = await sql(
+    `select roster_json from match_queue where user_id = $1`,
+    [userId]
+  );
+  const roster = rows[0]?.roster_json;
+  return typeof roster === "string" ? roster : null;
+}
+async function tryFormMatch(userId, preloaded) {
+  const loaded = preloaded ?? await loadQueueSide(userId);
+  const ticket = loaded.ticket;
+  if (!ticket || !isValidBracket(ticket.bracket)) return { match: null, ticket };
+  const nowMs = Date.now();
+  const mySnap = rowToSnap(ticket, nowMs);
+  for (const peer of loaded.peers) {
+    if (!ticketsCompatible(mySnap, rowToSnap(peer, nowMs))) continue;
+    const roster = await rosterForQueueUser(peer.user_id);
+    if (roster === null) continue;
+    const match = await insertMatch(ticket, { ...peer, roster_json: roster }, nowMs);
+    return { match, ticket: null };
+  }
+  return { match: null, ticket };
 }
 async function findReadyMatchForUser(userId) {
   const rows = await sql(
-    `select * from matches
-     where status = 'ready'
-       and (team_a_user_id = $1 or team_b_user_id = $1)
+    `select ${MATCH_COLUMNS}
+     from (
+       (
+         select ${MATCH_COLUMNS}
+         from matches
+         where status = 'ready' and team_a_user_id = $1
+         order by created_at desc
+         limit 1
+       )
+       union all
+       (
+         select ${MATCH_COLUMNS}
+         from matches
+         where status = 'ready' and team_b_user_id = $1
+         order by created_at desc
+         limit 1
+       )
+     ) ready
      order by created_at desc
      limit 1`,
     [userId]
@@ -1343,7 +1539,8 @@ async function POST(request) {
       return json({ ok: true, status: "cancelled" });
     }
     if (action === "poll" || action === "enqueue") {
-      const ready = await findReadyMatchForUser(user.id);
+      const snap = action === "poll" ? await readPollSnapshot(user.id) : null;
+      const ready = snap ? snap.ready : await findReadyMatchForUser(user.id);
       if (ready) {
         const view = matchForUser(ready, user.id);
         if (view) {
@@ -1395,12 +1592,12 @@ async function POST(request) {
           seasonId
         });
       }
-      const formed = await tryFormMatch(user.id);
-      if (formed) {
-        const view = matchForUser(formed, user.id);
+      const formed = await tryFormMatch(user.id, snap ?? void 0);
+      if (formed.match) {
+        const view = matchForUser(formed.match, user.id);
         if (view) return json({ ok: true, status: "matched", match: publicMatch(view) });
       }
-      const ticket = await getQueueTicket(user.id);
+      const ticket = formed.ticket;
       if (!ticket) {
         if (action === "poll") {
           return json({ ok: true, status: "idle", fallbackAfterS: LIVE_QUEUE_FALLBACK_S });

@@ -3,7 +3,7 @@ import { POST as authPost } from '../../api/_lib/authApi';
 import { POST as clanPost } from '../../api/_lib/clanApi';
 import { POST as matchPost, resolveReportRosterCounts } from '../../api/_lib/matchApi';
 import { SESSION_HEADER, ownerKeyForUser, resetRateLimitsForTests } from './auth';
-import { dbMode, sql } from './db';
+import { captureSqlForTests, capturedSqlTexts, dbMode, sql } from './db';
 import { resetPgliteForTests } from './dbPglite';
 import { upsertSave } from './saves';
 import { HERO_CLASSES } from '../data/types';
@@ -152,6 +152,60 @@ describe('4v4 matchmaking API (PGlite)', () => {
       }),
     );
     expect(res.status).toBe(401);
+  });
+
+  it('keeps the original queue time when the same player enqueues again', async () => {
+    const a = await register('Waiter');
+    const firstRes = await enqueueAs(
+      a,
+      enqueueBody({ clanCode: 'WAIT01', clanName: 'Waiters', avgCp: 800, teamCp: 3200 }),
+    );
+    expect(((await firstRes.json()) as { status: string }).status).toBe('queued');
+    const first = await sql<{ id: string; created_at: string | Date }>(
+      `select id, created_at from match_queue where user_id = $1`,
+      [a.userId],
+    );
+    const secondRes = await enqueueAs(
+      a,
+      enqueueBody({ clanCode: 'WAIT01', clanName: 'Waiters', avgCp: 810, teamCp: 3240 }),
+    );
+    expect(((await secondRes.json()) as { status: string }).status).toBe('queued');
+    const second = await sql<{ id: string; created_at: string | Date; avg_cp: number }>(
+      `select id, created_at, avg_cp from match_queue where user_id = $1`,
+      [a.userId],
+    );
+    expect(second).toHaveLength(1);
+    expect(second[0]!.id).toBe(first[0]!.id);
+    expect(new Date(second[0]!.created_at).toISOString()).toBe(
+      new Date(first[0]!.created_at).toISOString(),
+    );
+    expect(Number(second[0]!.avg_cp)).toBe(810);
+  });
+
+  it('reads a waiting poll in one match query and does not pull peer rosters', async () => {
+    const a = await register('PollOnce');
+    const enq = await enqueueAs(a, enqueueBody({ clanCode: 'POLLA1', clanName: 'Poll A' }));
+    const queued = (await enq.json()) as { status: string; ticketId: string };
+    expect(queued.status).toBe('queued');
+    const random = Math.random;
+    Math.random = () => 0.99;
+    captureSqlForTests(true);
+    try {
+      const poll = await postMatch(a.token, { action: 'poll' });
+      const texts = capturedSqlTexts().filter((q) => /match_queue|\bmatches\b/i.test(q));
+      expect(poll.status).toBe(200);
+      const body = (await poll.json()) as { status: string; ticketId: string; bracket: string };
+      expect(body).toMatchObject({
+        status: 'queued',
+        ticketId: queued.ticketId,
+        bracket: 'veteran',
+      });
+      expect(texts).toHaveLength(1);
+      expect(texts[0]!.split('roster_json').length - 1).toBe(1);
+    } finally {
+      captureSqlForTests(false);
+      Math.random = random;
+    }
   });
 
   it('queues a solo ticket then cancels', async () => {
