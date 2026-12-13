@@ -128,9 +128,9 @@ function friendlyAuthError(code: string): string {
   switch (code) {
     case 'username_taken':
     case 'registration_failed':
-      return "Couldn't create that account — try a different username";
+      return "Couldn't create that account. Try another username.";
     case 'registration_closed':
-      return 'New accounts are paused — play as guest';
+      return 'New accounts are paused. Play as guest.';
     case 'invalid_credentials':
       return 'Wrong username or password';
     case 'invalid_username':
@@ -138,17 +138,17 @@ function friendlyAuthError(code: string): string {
     case 'weak_password':
       return `Password must be at least ${MIN_PASSWORD_LEN} characters and not a common password`;
     case 'rate_limited':
-      return 'Too many tries — wait a minute';
+      return 'Too many tries. Wait a minute.';
     case 'unreachable':
-      return 'Server unreachable — progress stays on this device';
+      return 'Server unreachable. Progress stays on this device.';
     case 'database_unavailable':
     case 'schema_missing':
-      return 'Cloud login is temporarily unavailable. Try guest play for now.';
+      return 'Cloud login is down. Play as guest.';
     case 'server_error':
     case 'internal':
     case 'http_500':
     case 'http 500':
-      return 'Server error — try again, or continue as guest.';
+      return 'Server error. Try again, or play as guest.';
     default:
       // Hints are already human sentences; codes become spaced words.
       if (code.includes(' ') || code.includes('—')) return code;
@@ -201,7 +201,6 @@ export function showLogin(ctx: UIContext, opts: { allowGuest?: boolean } = {}): 
     `<div class="sheet login-sheet" role="dialog" aria-labelledby="login-title">
       <div class="login-stone-bar" aria-hidden="true"></div>
       <h2 id="login-title">Daggah</h2>
-      <p class="login-tag">Keep progress on your account across devices.</p>
       <div class="body">
         <div class="login-tabs" role="tablist">
           <button type="button" class="chip on" data-action="mode-login" role="tab" aria-selected="true">Log in</button>
@@ -211,7 +210,7 @@ export function showLogin(ctx: UIContext, opts: { allowGuest?: boolean } = {}): 
         <input id="login-username" class="login-input" type="text" autocomplete="username" maxlength="24" spellcheck="false" placeholder="hero_name (no spaces)" />
         <label class="tagline" for="login-password">Password</label>
         <input id="login-password" class="login-input" type="password" autocomplete="current-password" maxlength="128" placeholder="••••••••••" />
-        <p class="tagline login-hint" id="login-hint">Username: letters, digits, _ or -. Password: 8+ characters.</p>
+        <p class="tagline login-hint" id="login-hint">Username: letters, digits, _ or -. Use the password you signed up with.</p>
         <p class="login-error" id="login-error" hidden></p>
       </div>
       <div class="btns login-btns">
@@ -306,7 +305,7 @@ export function showLogin(ctx: UIContext, opts: { allowGuest?: boolean } = {}): 
       setError(friendlyAuthError(result.error));
       return;
     }
-    g.toast(mode === 'register' ? `Welcome, ${result.session.username}` : `Signed in as ${result.session.username}`, 'good');
+    g.toast(`Signed in as ${result.session.username}`, 'good');
     ctx.closeModal();
     await afterAuthSync(ctx);
     if (!g.save.classPicked) ctx.showClassPick();
@@ -329,7 +328,7 @@ export function showLogin(ctx: UIContext, opts: { allowGuest?: boolean } = {}): 
         break;
       case 'guest':
         markGuestPlay(g.storage);
-        g.toast('Playing as guest — progress stays on this device until you log in', 'info');
+        g.toast('Guest. Saves stay on this device.', 'info');
         finishGate();
         break;
       case 'close':
@@ -819,16 +818,15 @@ export function showSettings(ctx: UIContext): void {
     `<div class="sheet">
       <h2>Settings</h2>
       <div class="body">
-        <button class="toggle" data-action="set-mute"><span>Mute combat SFX<small>Hit and skill sounds (persists)</small></span><i class="sw ${s.muted ? 'on' : ''}"></i></button>
-        <button class="toggle" data-action="set-simplified-menus"><span>Simplified menus<small>Arsenal hub, act accordion, Clan Hall|Services — off restores the old layout</small></span><i class="sw ${s.simplifiedMenus !== false ? 'on' : ''}"></i></button>
-        <button class="toggle" data-action="set-landscape-phone-ui"><span>Landscape phone layout<small>Stage beside menus on short landscape phones — off keeps the portrait column</small></span><i class="sw ${s.landscapePhoneUi !== false ? 'on' : ''}"></i></button>
-        <button class="toggle" data-action="set-auto-replaced"><span>Auto-salvage replaced gear<small>Default for the Replace dialog</small></span><i class="sw ${s.autoSalvageReplaced ? 'on' : ''}"></i></button>
-        <button class="toggle" data-action="set-auto-worse"><span>Auto-salvage non-upgrades<small>Skip compare when a drop would lower your CP</small></span><i class="sw ${s.autoSalvageWorse ? 'on' : ''}"></i></button>
+        <button class="toggle" data-action="set-mute"><span>Mute combat SFX</span><i class="sw ${s.muted ? 'on' : ''}"></i></button>
+        <button class="toggle" data-action="set-simplified-menus"><span>Simplified menus</span><i class="sw ${s.simplifiedMenus !== false ? 'on' : ''}"></i></button>
+        <button class="toggle" data-action="set-landscape-phone-ui"><span>Landscape phone layout</span><i class="sw ${s.landscapePhoneUi !== false ? 'on' : ''}"></i></button>
+        <button class="toggle" data-action="set-auto-replaced"><span>Auto-salvage replaced gear</span><i class="sw ${s.autoSalvageReplaced ? 'on' : ''}"></i></button>
+        <button class="toggle" data-action="set-auto-worse"><span>Auto-salvage non-upgrades</span><i class="sw ${s.autoSalvageWorse ? 'on' : ''}"></i></button>
         <h3>Auto-salvage rarity</h3>
-        <p class="tagline">Loot at or below this rarity is salvaged on pickup so your bag stays clear.</p>
         <div class="chip-row">${rarityChips}</div>
         <h3>Battle speed</h3>
-        ${pvpSpeedLock ? '<p class="tagline">Clan 4v4 fights run at 1x only. Adventure speeds return after the match.</p>' : ''}
+        ${pvpSpeedLock ? '<p class="tagline">4v4 is locked at 1x.</p>' : ''}
         <div class="btns" style="margin-top:0">${speedChips}</div>
         <h3>Playtest tools</h3>
         <div class="chip-row">
@@ -841,14 +839,14 @@ export function showSettings(ctx: UIContext): void {
           <button class="chip" data-action="dev-practice-4v4">Queue vs AI</button>
         </div>
         <h3>Season</h3>
-        <p>One 30-day season for every player. When it ends, level, gear, currencies, acts, and clan record reset together. Clan membership stays. This button only wipes your progress for playtesting — it does not start a private next season.</p>
+        <p>Wipes level, gear, gold, acts, and the clan record. Membership stays. Does not start the next season.</p>
         <button class="chip" data-action="season-reset">Wipe season progress (playtest)</button>
         <h3>Account</h3>
         ${
           (() => {
             const session = readAuthSession(g.storage);
             if (session) {
-              return `<p>Signed in as <b id="account-username">${escapeHtml(session.username)}</b>. Progress syncs to this account.</p>
+              return `<p>Signed in as <b id="account-username">${escapeHtml(session.username)}</b>.</p>
         <div class="chip-row">
           <button class="chip" data-action="account-logout">Log out</button>
           <button class="chip" data-action="account-change-password">Change password</button>
@@ -863,7 +861,7 @@ export function showSettings(ctx: UIContext): void {
           <button class="chip" data-action="account-change-password-submit">Save new password</button>
         </div>`;
             }
-            return `<p>Not signed in — progress stays on this device (and optional account code below) until you log in.</p>
+            return `<p>Not signed in.</p>
         <div class="chip-row">
           <button class="chip" data-action="account-open-login">Log in / Register</button>
           <button class="chip" data-action="cloud-sync-now">Sync now</button>
@@ -871,13 +869,13 @@ export function showSettings(ctx: UIContext): void {
           })()
         }
         <h3>Account code sync</h3>
-        <p>Optional code if you'd rather skip a username. Cursor sign-in links automatically when available. Keep Export/Import as a backup. A new code includes a secret after ~ — copy the whole line. Codes you already use keep working.</p>
+        <p>A new code has a secret after ~. Copy the whole line. Older codes still work.</p>
         <p class="tagline" id="cloud-sync-status">${escapeHtml(
           (() => {
             const st = getCloudLinkStatus(g.storage);
             if (st.username) return `Logged in as ${st.username}`;
             if (st.accountCode) return `Code linked · ends …${st.accountCode.slice(-6)}`;
-            return 'Not linked — log in or paste a code to sync';
+            return 'Not linked.';
           })(),
         )}</p>
         <div class="chip-row">
@@ -891,7 +889,6 @@ export function showSettings(ctx: UIContext): void {
           getCloudLinkStatus(g.storage).accountCode ?? '',
         )}</textarea>
         <h3>Save</h3>
-        <p>Progress autosaves in this browser. Export a code before switching devices or if a republish changes the site origin.</p>
         <div class="chip-row">
           <button class="chip" data-action="export-save">Export save code</button>
           <button class="chip" data-action="import-save">Import save code</button>
@@ -917,7 +914,7 @@ export function showSettings(ctx: UIContext): void {
     if (statusEl) {
       if (st.username) statusEl.textContent = `Logged in as ${st.username}`;
       else if (st.accountCode) statusEl.textContent = `Code linked · ends …${st.accountCode.slice(-6)}`;
-      else statusEl.textContent = 'Not linked — log in or paste a code to sync';
+      else statusEl.textContent = 'Not linked.';
     }
     const box = accountBox();
     if (box && st.accountCode && !box.value.trim()) box.value = st.accountCode;
@@ -942,7 +939,7 @@ export function showSettings(ctx: UIContext): void {
         logoutArmed = false;
         void (async () => {
           await logoutAccount(g.storage);
-          g.toast('Logged out — local save kept on this device', 'info');
+          g.toast('Logged out. Save stays on this device.', 'info');
           ctx.closeModal();
           showSettings(ctx);
         })();
@@ -980,10 +977,10 @@ export function showSettings(ctx: UIContext): void {
           if (!issued.ok) {
             const msg =
               issued.error === 'rate_limited'
-                ? 'Too many sync codes from this network — wait and try again'
+                ? 'Too many sync codes from this network. Wait and try again.'
                 : issued.error === 'guest_saves_full'
-                  ? 'Guest cloud saves are full — log in to sync'
-                  : 'Could not create a sync code — try again';
+                  ? 'Guest cloud saves are full. Log in to sync.'
+                  : 'Could not create a sync code. Try again.';
             g.toast(msg, 'bad');
             return;
           }
@@ -994,7 +991,7 @@ export function showSettings(ctx: UIContext): void {
           else {
             box?.focus();
             box?.select();
-            g.toast('Sync code ready — select & copy the whole line', 'info');
+            g.toast('Sync code ready. Copy the whole line.', 'info');
           }
         })();
         break;
@@ -1060,7 +1057,7 @@ export function showSettings(ctx: UIContext): void {
             return;
           }
           if (result.status === 'pushed') {
-            g.toast('Linked — progress uploaded', 'good');
+            g.toast('Linked. Progress uploaded.', 'good');
             return;
           }
           g.toast(`Link saved (${result.status === 'skipped' ? result.reason : result.status})`, 'info');
@@ -1183,7 +1180,7 @@ export function showSettings(ctx: UIContext): void {
         break;
       case 'dev-fill-ai': {
         if (!g.clan) {
-          g.toast('Create or join a clan first (or use Queue vs AI)', 'info');
+          g.toast('Create or join a clan first.', 'info');
           break;
         }
         const err = g.fillAiClanRoster();
@@ -1219,7 +1216,7 @@ export function showSettings(ctx: UIContext): void {
           } else {
             box?.focus();
             box?.select();
-            g.toast('Save code ready — copy from the box', 'info');
+            g.toast('Save code ready. Copy it from the box.', 'info');
           }
         })();
         break;
@@ -1352,13 +1349,13 @@ export function showDungeonKeyBuy(
             : '';
 
     const confirmLabel = canAfford
-      ? `Confirm — spend ${fmt(cost)} Crystals`
-      : `Can't afford (${fmt(cost)} Crystals)`;
+      ? `Spend ${fmt(cost)} Crystals`
+      : `Need ${fmt(cost)} Crystals`;
 
     const html = `<div class="sheet key-buy-sheet" role="dialog" aria-labelledby="key-buy-title">
       <h2 id="key-buy-title">Buy Keys with Crystals</h2>
       <div class="body">
-        <p class="key-buy-lead"><b>This spends Crystals.</b> ${escapeHtml(actionLabel)} is not free — you are buying Keys for <b>${escapeHtml(d.name)}</b>.</p>
+        <p class="key-buy-lead">Keys for <b>${escapeHtml(d.name)}</b>.</p>
         <div class="row"><span>${escapeHtml(actionLabel)} cost</span><b>${escapeHtml(formatDungeonKeyCost(keysNeeded))} <small>(${fmt(runCrystalCost)} Crystals / run)</small></b></div>
         <div class="row"><span>Your Keys</span><b>${safeImg(navIcon('key'), { className: 'inline-ico', width: 160, height: 118 })} ${s.keys}/${KEY_CAP}</b></div>
         <div class="row"><span>Bought today</span><b>${boughtToday}/${CRYSTAL_KEY_DAY_CAP}</b></div>
@@ -1372,7 +1369,7 @@ export function showDungeonKeyBuy(
         <div class="key-buy-presets">${presetChips}</div>
         <div class="row on"><span>Total Crystal cost</span><b>${safeImg(navIcon('crystal'), { className: 'inline-ico', width: 160, height: 118 })} ${fmt(cost)}</b></div>
         <div class="row"><span>After purchase</span><b>${afterPreview}/${KEY_CAP} Keys · ${runsAfter} ${actionLabel}${runsAfter === 1 ? '' : 's'}</b></div>
-        <p class="tagline">${DUNGEON_CRYSTAL_COST_PER_KEY} Crystals per Key. Bulk buys fill the pouch; ${escapeHtml(actionLabel)} still spends Keys after Confirm.</p>
+        <p class="tagline">${DUNGEON_CRYSTAL_COST_PER_KEY} Crystals per Key.</p>
         ${warn}
       </div>
       <div class="btns">
@@ -1479,8 +1476,8 @@ export function showClanQueueWait(
   let lastPollAt = 0;
   let statusLine = practiceOnly
     ? opts.practice
-      ? 'Queuing vs AI — filling with bots'
-      : 'Not signed in — AI practice only'
+      ? 'Queuing vs AI. Filling with bots.'
+      : 'Not signed in. AI practice only.'
     : 'Joining live queue…';
   let enqueued = false;
   /** True while an enqueue request is in flight (cancel must still drop the ticket). */
@@ -1799,7 +1796,7 @@ export function showClanQueueWait(
         }
         if (!res.ok) {
           if (res.fallback) {
-            finishAi(waitS, 'Matchmaking offline — AI practice');
+            finishAi(waitS, 'Matchmaking offline. AI practice.');
             return;
           }
           const msg = friendlyApiError({
@@ -1811,7 +1808,7 @@ export function showClanQueueWait(
           if (isRateLimitFailure({ error: res.error, status: res.status })) {
             // Don't spin the queue against a hard rate limit — fall back to practice.
             void g.cancelLivePvp();
-            finishAi(waitS, 'Matchmaking rate-limited — AI practice');
+            finishAi(waitS, 'Matchmaking rate-limited. AI practice.');
             return;
           }
           leaveQueue();
@@ -1822,7 +1819,7 @@ export function showClanQueueWait(
           return;
         }
         enqueued = true;
-        statusLine = 'In live queue — waiting for peers';
+        statusLine = 'In live queue. Waiting for peers.';
         syncPaint(waitS);
       });
     } else if (enqueued && !pollBusy && performance.now() - lastPollAt > 900) {
@@ -1834,7 +1831,7 @@ export function showClanQueueWait(
         if (!res.ok) {
           if (res.fallback) {
             void g.cancelLivePvp();
-            finishAi(waitS, 'Matchmaking offline — AI practice');
+            finishAi(waitS, 'Matchmaking offline. AI practice.');
             return;
           }
           const msg = friendlyApiError({
@@ -1845,7 +1842,7 @@ export function showClanQueueWait(
           g.toast(msg, 'bad');
           if (isRateLimitFailure({ error: res.error, status: res.status })) {
             void g.cancelLivePvp();
-            finishAi(waitS, 'Matchmaking rate-limited — AI practice');
+            finishAi(waitS, 'Matchmaking rate-limited. AI practice.');
           }
           return;
         }
@@ -1862,7 +1859,7 @@ export function showClanQueueWait(
 
     if (waitS >= QUEUE_BAND_METER_S) {
       void g.cancelLivePvp();
-      finishAi(waitS, 'No peers in band — AI practice');
+      finishAi(waitS, 'No peers in band. AI practice.');
       return;
     }
     raf = requestAnimationFrame(tick);
@@ -1882,7 +1879,7 @@ export function showClanQueueWait(
         ev.preventDefault();
         if (closed || practiceOnly) return;
         const waitNow = (performance.now() - started) / 1000;
-        finishAi(waitNow, 'Filled with bots — AI practice');
+        finishAi(waitNow, 'Filled with bots. AI practice.');
       }
     },
     true,
@@ -3054,11 +3051,10 @@ export function showWhatsNew(ctx: UIContext): void {
     `<div class="sheet tutorial-sheet whats-new-sheet">
       <h2>${escapeHtml(WHATS_NEW.title)}</h2>
       <div class="body">
-        <p class="tagline">Since your last visit</p>
         <ul class="whats-new-list">${bullets}</ul>
       </div>
       <div class="btns">
-        <button class="btn gold" data-action="whats-new-ok">Got it</button>
+        <button class="btn gold" data-action="whats-new-ok">Close</button>
       </div>
     </div>`,
     {
@@ -3105,7 +3101,7 @@ export function showResult(ctx: UIContext, r: RunResult): void {
       ${frags ? `<div class="row"><span>Seal Fragments</span><b>+${frags}</b></div>` : ''}
       <div class="row"><span>Seals owned</span><b>${g.save.ascendedSeals}</b></div>
       ${r.success && r.note ? `<p>${escapeHtml(r.note)}</p>` : ''}
-      <p class="menu-note">Seals only — no gear, marks, or chests.</p>
+      <p class="menu-note">Seals only.</p>
       ${fightBlock}`;
     buttons = `<button class="btn gold" data-action="res-ok">OK</button>`;
   } else if (r.kind === 'dungeon') {
@@ -3137,7 +3133,7 @@ export function showResult(ctx: UIContext, r: RunResult): void {
         <div class="row"><span>Stage rec. CP</span><b>${fmt(rec)}</b></div>
         <div class="row"><span>Delta</span><b class="${low ? 'bad' : 'good'}">${low ? '' : '+'}${fmt(your - rec)}</b></div>
       </div>
-      <p class="farm-nudge">${escapeHtml(r.farmHint ?? 'Farm gear → retry.')}</p>
+      ${r.farmHint ? `<p class="farm-nudge">${escapeHtml(r.farmHint)}</p>` : ''}
       ${fightBlock}`;
     buttons = `<button class="btn stone" data-action="res-farm">Farm Dungeon</button>
       <button class="btn gold" data-action="res-retry">Retry Stage</button>`;
@@ -3239,7 +3235,7 @@ export function showGearLoadouts(ctx: UIContext, opts: { hub?: boolean } = {}): 
         return `<div class="vendor-row loadout-row loadout-row-filled empty" data-slot="${i}">
           <div class="loadout-head">
             <b>${escapeHtml(name)}</b>
-            <small>Empty — save current gear</small>
+            <small>Empty</small>
           </div>
           <div class="loadout-actions loadout-actions-one">
             <button type="button" class="btn stone loadout-btn" data-action="loadout-save" data-i="${i}">Save</button>

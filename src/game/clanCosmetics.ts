@@ -9,7 +9,7 @@ export type ClanBannerId = typeof CLANFORGED_BANNER_ID;
 
 export const CLANFORGED_BANNER_LABEL = 'Clanforged Crest';
 export const CLANFORGED_BANNER_BLURB =
-  'Season top-3 exclusive parchment crest — cosmetic only.';
+  'Season top 3. Cosmetic.';
 
 /** Rank cutoff for the season Clanforged banner. */
 export const CLANFORGED_TOP_RANK = 3;

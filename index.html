@@ -7,12 +7,139 @@
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
     <meta name="theme-color" content="#0b0a12" />
-    <meta name="description" content="Daggah - a dark-fantasy auto-combat RPG for browser and mobile." />
+    <meta name="color-scheme" content="dark" />
+    <meta name="description" content="Daggah. Dark-fantasy auto-combat." />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%276%27 fill=%27%2316141d%27/%3E%3Cpath d=%27M8 6l16 20M24 6L8 26%27 stroke=%27%23e9b44c%27 stroke-width=%273%27 stroke-linecap=%27round%27/%3E%3C/svg%3E" />
     <title>Daggah</title>
+    <!-- Critical paint: dark full-viewport plate before the stylesheet and JS arrive. -->
+    <style>
+      html, body { margin: 0; height: 100%; background: #05040a; }
+      #boot-screen { position: fixed; inset: 0; z-index: 100000; background: #05040a; color: #e9e4d6; overflow: hidden; }
+      #boot-screen[hidden] { display: none !important; }
+    </style>
+    <link rel="stylesheet" href="/src/ui/loadingScreen.css" />
   </head>
   <body>
+    <div id="boot-screen" aria-busy="true">
+      <picture class="boot-art">
+        <source
+          media="(orientation: landscape)"
+          srcset="assets/ui/splash/boot-land-1x.webp 1x, assets/ui/splash/boot-land-2x.webp 2x, assets/ui/splash/boot-land-3x.webp 3x"
+        />
+        <img
+          src="assets/ui/splash/boot-port-1x.webp"
+          srcset="assets/ui/splash/boot-port-1x.webp 1x, assets/ui/splash/boot-port-2x.webp 2x, assets/ui/splash/boot-port-3x.webp 3x"
+          alt=""
+          width="720"
+          height="1280"
+          fetchpriority="high"
+          decoding="async"
+        />
+      </picture>
+      <div class="boot-scrim" aria-hidden="true"></div>
+      <div class="boot-ui">
+        <div class="boot-logo">
+          <svg class="boot-mark" viewBox="0 0 32 32" aria-hidden="true">
+            <path d="M16 2.2c.7 3.2 1.5 6.4 1.7 11 .2 4.2.1 8.4-.3 12.6-.2 1.8-.9 3.6-1.4 4.6-.5-1-1.2-2.8-1.4-4.6-.4-4.2-.5-8.4-.3-12.6.2-4.6 1-7.8 1.7-11z" fill="#e9b44c" />
+            <path d="M10.5 15.2h11" stroke="#e9b44c" stroke-width="1.7" stroke-linecap="round" />
+            <path d="M12.4 17.2h7.2" stroke="#c4923a" stroke-width="1.3" stroke-linecap="round" />
+          </svg>
+          <h1>Daggah</h1>
+        </div>
+        <div class="boot-foot">
+          <div
+            class="boot-bar"
+            role="progressbar"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow="0"
+            aria-label="Loading Daggah"
+          >
+            <div class="boot-bar-fill"></div>
+            <span class="boot-pct">0%</span>
+          </div>
+          <p class="boot-flavor" id="boot-flavor">The Hungering does not sleep. Neither should you.</p>
+          <p class="boot-status" id="boot-status" hidden>The road is dark. Check your connection.</p>
+          <button type="button" class="boot-retry" id="boot-retry" hidden>Retry</button>
+        </div>
+      </div>
+    </div>
     <div id="app"></div>
     <script type="module" src="/src/main.ts"></script>
+    <!--
+      Cache the hashed build. The published host sends max-age=0 and does not
+      compress, so repeat visits would otherwise revalidate every file.
+      Vite dev (the /src/main.ts tag above) never registers. Kill switch:
+      ?sw=off sticks in localStorage until ?sw=on. Decisions match src/sw/policy.ts.
+      A new worker waits until this tab closes so an open game and its save
+      are not swapped out from under the player.
+    -->
+    <script>
+      (function () {
+        if (!('serviceWorker' in navigator)) return;
+        var dev = !!document.querySelector('script[type="module"][src*="/src/main.ts"]');
+        var flag = null;
+        try { flag = new URLSearchParams(location.search).get('sw'); } catch (e) { flag = null; }
+        var stored = null;
+        try { stored = localStorage.getItem('daggah.sw'); } catch (e) { stored = null; }
+        function wipe() {
+          if (navigator.serviceWorker.controller) {
+            try { navigator.serviceWorker.controller.postMessage({ type: 'KILL' }); } catch (e) {}
+          }
+          navigator.serviceWorker.getRegistrations().then(function (regs) {
+            for (var i = 0; i < regs.length; i++) regs[i].unregister();
+          }).catch(function () {});
+          if (window.caches && caches.keys) {
+            caches.keys().then(function (keys) {
+              for (var i = 0; i < keys.length; i++) {
+                if (keys[i].indexOf('daggah-') === 0) caches.delete(keys[i]);
+              }
+            }).catch(function () {});
+          }
+        }
+        if (dev) { wipe(); return; }
+        if (flag === 'off') {
+          try { localStorage.setItem('daggah.sw', 'off'); } catch (e) {}
+          wipe();
+          return;
+        }
+        if (flag === 'on') {
+          try { localStorage.removeItem('daggah.sw'); } catch (e) {}
+        } else if (stored === 'off') {
+          wipe();
+          return;
+        }
+        var hadController = !!navigator.serviceWorker.controller;
+        navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (reg) {
+          function gaps() {
+            if (hadController) return;
+            var worker = navigator.serviceWorker.controller || reg.active;
+            if (!worker) return;
+            var paths = [];
+            var entries = performance.getEntriesByType('resource');
+            for (var i = 0; i < entries.length; i++) {
+              if (!entries[i].responseEnd) continue;
+              try { paths.push(new URL(entries[i].name).pathname); } catch (e) {}
+            }
+            try { worker.postMessage({ type: 'FILL_GAPS', paths: paths }); } catch (e) {}
+          }
+          window.addEventListener('load', function () {
+            gaps();
+            var timer = 0;
+            var quiet = 0;
+            try {
+              var obs = new PerformanceObserver(function () {
+                quiet += 1;
+                if (quiet > 80) { obs.disconnect(); return; }
+                window.clearTimeout(timer);
+                timer = window.setTimeout(gaps, 1000);
+              });
+              obs.observe({ type: 'resource', buffered: false });
+              window.setTimeout(function () { try { obs.disconnect(); } catch (e) {} }, 120000);
+            } catch (e) {}
+          });
+        }).catch(function () {});
+      })();
+    </script>
   </body>
 </html>

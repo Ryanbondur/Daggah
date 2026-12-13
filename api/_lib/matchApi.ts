@@ -20,10 +20,10 @@ import { TEN_MINUTES_MS, envLimit, guardIpAndGlobal } from './traffic';
 import {
   findReadyMatchForUser,
   getMatch,
-  getQueueTicket,
   listMatchReports,
   matchForUser,
   pruneStaleQueue,
+  readPollSnapshot,
   recordMatchReport,
   removeQueueTicket,
   tryFormMatch,
@@ -335,8 +335,10 @@ export async function POST(request: Request): Promise<Response> {
     }
 
     if (action === 'poll' || action === 'enqueue') {
-      // Already matched?
-      const ready = await findReadyMatchForUser(user.id);
+      // A poll reads the ready match, the ticket, and peer headers in one query.
+      // Enqueue still checks for a ready match before it writes a ticket.
+      const snap = action === 'poll' ? await readPollSnapshot(user.id) : null;
+      const ready = snap ? snap.ready : await findReadyMatchForUser(user.id);
       if (ready) {
         const view = matchForUser(ready, user.id);
         if (view) {
@@ -390,13 +392,13 @@ export async function POST(request: Request): Promise<Response> {
         });
       }
 
-      const formed = await tryFormMatch(user.id);
-      if (formed) {
-        const view = matchForUser(formed, user.id);
+      const formed = await tryFormMatch(user.id, snap ?? undefined);
+      if (formed.match) {
+        const view = matchForUser(formed.match, user.id);
         if (view) return json({ ok: true, status: 'matched', match: publicMatch(view) });
       }
 
-      const ticket = await getQueueTicket(user.id);
+      const ticket = formed.ticket;
       if (!ticket) {
         if (action === 'poll') {
           return json({ ok: true, status: 'idle', fallbackAfterS: LIVE_QUEUE_FALLBACK_S });

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "heroClass": "Warrior",
+  "level": 4,
+  "xp": 20,
+  "gold": 37,
+  "crystals": 15,
+  "dust": 4,
+  "classPicked": true,
+  "stagesCleared": 2,
+  "loadout": ["cleave", "shield-bash"]
+}

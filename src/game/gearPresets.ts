@@ -155,7 +155,7 @@ export function applyGearPreset(
   for (const it of bag) pushBag(it);
 
   if (nextBag.length > BAG_CAP) {
-    return { ok: false, error: `Bag full (${nextBag.length}/${BAG_CAP}) — free space, then swap.` };
+    return { ok: false, error: `Bag full (${nextBag.length}/${BAG_CAP}).` };
   }
 
   let changed = nextBag.length !== bag.length;

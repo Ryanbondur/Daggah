@@ -124,3 +124,83 @@ describe('referenced image assets', () => {
     expect(ARMOR_SLOTS.length).toBeGreaterThan(0);
   });
 });
+
+/** JPEG SOF or WebP VP8/VP8L/VP8X canvas size. Enough to lock the image diet. */
+function imageSize(buf: Buffer): { w: number; h: number } {
+  if (buf[0] === 0xff && buf[1] === 0xd8) {
+    let i = 2;
+    while (i + 8 < buf.length) {
+      if (buf[i] !== 0xff) break;
+      const marker = buf[i + 1]!;
+      if (marker === 0xd8 || marker === 0xd9) {
+        i += 2;
+        continue;
+      }
+      const len = buf.readUInt16BE(i + 2);
+      if (marker >= 0xc0 && marker <= 0xc2) {
+        return { h: buf.readUInt16BE(i + 5), w: buf.readUInt16BE(i + 7) };
+      }
+      i += 2 + len;
+    }
+  }
+  if (buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') {
+    const chunk = buf.toString('ascii', 12, 16);
+    if (chunk === 'VP8X' && buf.length >= 30) {
+      return { w: 1 + buf.readUIntLE(24, 3), h: 1 + buf.readUIntLE(27, 3) };
+    }
+    if (chunk === 'VP8 ' && buf.length >= 30) {
+      return { w: buf.readUInt16LE(26) & 0x3fff, h: buf.readUInt16LE(28) & 0x3fff };
+    }
+    if (chunk === 'VP8L' && buf.length >= 25) {
+      const bits = buf.readUInt32LE(21);
+      return { w: (bits & 0x3fff) + 1, h: ((bits >> 14) & 0x3fff) + 1 };
+    }
+  }
+  throw new Error('unrecognized image');
+}
+
+function publicAssetSize(rel: string): { w: number; h: number } {
+  return imageSize(readFileSync(resolve(ROOT, 'public/assets', rel)));
+}
+
+describe('image diet', () => {
+  it('does not ship the unused public parchment and stone copies', () => {
+    expect(existsSync(resolve(ROOT, 'public/assets/ui/tex-parchment.jpg'))).toBe(false);
+    expect(existsSync(resolve(ROOT, 'public/assets/ui/tex-stone.jpg'))).toBe(false);
+    for (const name of ['tex-parchment.jpg', 'tex-stone.jpg']) {
+      const buf = readFileSync(resolve(ROOT, 'src/assets/ui', name));
+      const { w, h } = imageSize(buf);
+      expect(w, name).toBeLessThanOrEqual(992);
+      expect(h, name).toBeLessThanOrEqual(992);
+      expect(w, name).toBeGreaterThan(900);
+    }
+  });
+
+  it('keeps small icons at the size they are displayed', () => {
+    const caps: { dir: string; max: number }[] = [
+      { dir: 'icons/nav', max: 112 },
+      { dir: 'icons/capes', max: 192 },
+    ];
+    for (const pack of 'abcdefghijk') caps.push({ dir: `icons/gear-${pack}`, max: 152 });
+    const tooBig: string[] = [];
+    const walk = (dir: string, max: number) => {
+      const abs = resolve(ROOT, 'public/assets', dir);
+      for (const name of readdirSync(abs)) {
+        const p = join(abs, name);
+        if (statSync(p).isDirectory()) walk(join(dir, name), max);
+        else if (name.endsWith('.webp')) {
+          const { w, h } = imageSize(readFileSync(p));
+          if (w > max || h > max) tooBig.push(`${join(dir, name)} ${w}x${h} > ${max}`);
+        }
+      }
+    };
+    for (const { dir, max } of caps) walk(dir, max);
+    walk('icons/armor', 152);
+    walk('icons/weapons', 152);
+    const quest = publicAssetSize('ui/quest-hub.webp');
+    expect(Math.max(quest.w, quest.h)).toBeLessThanOrEqual(256);
+    const token = publicAssetSize('ui/clan-token.webp');
+    expect(Math.max(token.w, token.h)).toBeLessThanOrEqual(96);
+    expect(tooBig, tooBig.join('\n')).toEqual([]);
+  });
+});
