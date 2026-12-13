@@ -79,11 +79,11 @@ export function friendlyApiError(input: string | ApiErrorInput): string {
   if (isRateLimitFailure({ error: raw, status }) || status === 429) {
     const wait = formatRetryWait(opts.retryAfterSec);
     return wait
-      ? `${surfaceNoun(surface)} is rate-limited — try again in ${wait}`
-      : `${surfaceNoun(surface)} is rate-limited — wait a minute and try again`;
+      ? `${surfaceNoun(surface)} is rate-limited. Try again in ${wait}`
+      : `${surfaceNoun(surface)} is rate-limited. Wait a minute and try again`;
   }
   if (isNetworkFailure({ error: raw, status }) || status === 0) {
-    return `${surfaceNoun(surface)} unreachable — check your connection`;
+    return `${surfaceNoun(surface)} unreachable. Check your connection.`;
   }
   if (
     code === 'database_unavailable' ||
@@ -93,10 +93,10 @@ export function friendlyApiError(input: string | ApiErrorInput): string {
     return `${surfaceNoun(surface)} cloud is temporarily offline`;
   }
   if (status !== undefined && status >= 500) {
-    return `${surfaceNoun(surface)} server error — try again shortly`;
+    return `${surfaceNoun(surface)} server error. Try again shortly.`;
   }
   if (code.startsWith('http_5') || /^http_?5\d\d$/.test(code)) {
-    return `${surfaceNoun(surface)} server error — try again shortly`;
+    return `${surfaceNoun(surface)} server error. Try again shortly.`;
   }
   // Already human (spaces / em dash) — pass through.
   if (raw.includes(' ') || raw.includes('—')) return raw;

@@ -1,0 +1,101 @@
+{
+  "version": 4,
+  "heroClass": "Warrior",
+  "classPicked": true,
+  "level": 8,
+  "xp": 40,
+  "gold": 220,
+  "crystals": 30,
+  "clanHumanId": "human_signed_in",
+  "clanWins": 6,
+  "clanLosses": 1,
+  "clanTokens": 90,
+  "clanScoreWins": 5,
+  "clanScoreWinsToday": 2,
+  "clanScoreWinsDayKey": "2026-12-01",
+  "crystalKeysBoughtToday": 3,
+  "crystalKeysDayKey": "2026-12-01",
+  "clanTokensEarnedToday": 40,
+  "clanTokensDayKey": "2026-12-01",
+  "nightscarPity": 1,
+  "createdAt": 1700000000000,
+  "savedAt": 1700000100000,
+  "season": { "seasonId": 3, "startedAt": 1700000000000, "endsAt": 1702592000000 },
+  "clan": {
+    "id": "clan_home",
+    "name": "Home Clan",
+    "code": "HOME01",
+    "wins": 6,
+    "losses": 1,
+    "tokens": 90,
+    "seasonId": 3,
+    "members": [
+      {
+        "id": "human_signed_in",
+        "name": "Ryan",
+        "heroClass": "Warrior",
+        "role": "leader",
+        "isPlayer": true,
+        "isAi": false,
+        "level": 8,
+        "cp": 500,
+        "loadout": ["cleave", "shield-bash"],
+        "primary": "cleave"
+      }
+    ]
+  },
+  "livingAiWorld": {
+    "seasonId": 3,
+    "simAt": 1700000003000,
+    "statsDay": 2,
+    "clans": [
+      {
+        "id": "ai_signed_a",
+        "name": "Bone Choir",
+        "code": "BONE11",
+        "playedWins": 2,
+        "playedLosses": 0,
+        "playedTokens": 40,
+        "lastMatchAt": 1700000003000,
+        "members": [
+          {
+            "id": "mx",
+            "name": "Stub",
+            "heroClass": "Ranger",
+            "role": "leader",
+            "isPlayer": false,
+            "isAi": true,
+            "level": 8,
+            "cp": 110,
+            "loadout": [],
+            "primary": null
+          }
+        ]
+      },
+      {
+        "id": "ai_signed_b",
+        "name": "Rime Circle",
+        "code": "RIME22",
+        "playedWins": 0,
+        "playedLosses": 2,
+        "playedTokens": 10,
+        "lastMatchAt": 1700000003000,
+        "members": [
+          {
+            "id": "my",
+            "name": "Stub",
+            "heroClass": "Warrior",
+            "role": "member",
+            "isPlayer": false,
+            "isAi": true,
+            "level": 8,
+            "cp": 100,
+            "loadout": [],
+            "primary": null
+          }
+        ]
+      }
+    ],
+    "activity": []
+  }
+}

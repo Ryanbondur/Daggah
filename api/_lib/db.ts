@@ -3,6 +3,7 @@
 // some hosted runtimes at module load (FUNCTION_INVOCATION_FAILED).
 
 import type postgres from 'postgres';
+import { sha256Hex } from './webCrypto';
 
 type SqlFn = <T = Record<string, unknown>>(text: string, params?: unknown[]) => Promise<T[]>;
 
@@ -12,6 +13,39 @@ const hosted = Boolean(process.env.VERCEL || process.env.CURSOR_APP_ID);
 let client: ReturnType<typeof postgres> | undefined;
 let schemaReady: Promise<void> | undefined;
 let localSql: SqlFn | undefined;
+let dbEpoch = 0;
+let captureSql = false;
+const capturedSql: string[] = [];
+let fingerprintMemo: Promise<string> | undefined;
+
+/** Bumps when tests drop the local database, so process caches cannot skip a write. */
+export function localDbEpoch(): number {
+  return dbEpoch;
+}
+
+/** Test hook: record every statement passed to sql(). */
+export function captureSqlForTests(on: boolean): void {
+  captureSql = on;
+  if (on) capturedSql.length = 0;
+}
+
+export function capturedSqlTexts(): readonly string[] {
+  return capturedSql;
+}
+
+/** `skip` once a cold isolate has already applied this exact inline DDL list. */
+export function inlineSchemaDecision(stored: string | null, current: string): 'apply' | 'skip' {
+  return stored !== null && stored.length > 0 && stored === current ? 'skip' : 'apply';
+}
+
+export function inlineSchemaStatementCount(): number {
+  return INLINE_SCHEMA_STATEMENTS.length;
+}
+
+export function inlineSchemaFingerprint(): Promise<string> {
+  fingerprintMemo ??= sha256Hex(INLINE_SCHEMA_STATEMENTS.join('\n'));
+  return fingerprintMemo;
+}
 
 export class DatabaseUnavailableError extends Error {
   readonly code = 'database_unavailable' as const;
@@ -48,6 +82,7 @@ export async function sql<T = Record<string, unknown>>(
   text: string,
   params: unknown[] = [],
 ): Promise<T[]> {
+  if (captureSql) capturedSql.push(text);
   if (databaseUrl !== '') {
     const c = await getClient();
     await ensurePostgresSchema(c);
@@ -83,14 +118,30 @@ async function getClient(): Promise<ReturnType<typeof postgres>> {
 /**
  * Idempotent DDL safety net when build-time migrate.mjs did not run
  * (common on hosted publish if DATABASE_URL was unset during `npm run build`).
- * Keeps migrations in sync: saves, users, rate limits, clan halls, guest credentials.
+ * Keeps migrations in sync, including guest credentials from 009.
+ *
+ * A cold isolate used to run every statement below. It now reads
+ * app_schema_guard and skips the list when the stored hash still matches.
+ * Any edit to INLINE_SCHEMA_STATEMENTS changes the hash, so the next cold
+ * start applies the idempotent list once and stores the new hash.
  */
 async function ensurePostgresSchema(c: ReturnType<typeof postgres>): Promise<void> {
   if (schemaReady) return schemaReady;
   schemaReady = (async () => {
+    const current = await inlineSchemaFingerprint();
+    const stored = await readSchemaFingerprint(c);
+    if (inlineSchemaDecision(stored, current) === 'skip') return;
     for (const statement of INLINE_SCHEMA_STATEMENTS) {
       await c.unsafe(statement);
     }
+    await c.unsafe(
+      `insert into app_schema_guard (id, fingerprint, checked_at)
+       values (1, $1, now())
+       on conflict (id) do update set
+         fingerprint = excluded.fingerprint,
+         checked_at = now()`,
+      [current],
+    );
   })().catch((error: unknown) => {
     schemaReady = undefined;
     throw error;
@@ -98,7 +149,22 @@ async function ensurePostgresSchema(c: ReturnType<typeof postgres>): Promise<voi
   return schemaReady;
 }
 
-/** Mirrors migrations/001 – 007 as individual statements (postgres.js-safe). */
+async function readSchemaFingerprint(
+  c: ReturnType<typeof postgres>,
+): Promise<string | null> {
+  try {
+    const rows = await c.unsafe<{ fingerprint?: unknown }[]>(
+      `select fingerprint from app_schema_guard where id = 1`,
+    );
+    const fingerprint = rows[0]?.fingerprint;
+    return typeof fingerprint === 'string' ? fingerprint : null;
+  } catch (error) {
+    if (isUndefinedTable(error)) return null;
+    throw error;
+  }
+}
+
+/** Mirrors migrations/001 – 010 as individual statements (postgres.js-safe). */
 const INLINE_SCHEMA_STATEMENTS = [
   `create table if not exists saves (
     owner_key text primary key,
@@ -256,6 +322,75 @@ const INLINE_SCHEMA_STATEMENTS = [
   )`,
   `create index if not exists guest_credentials_created_at_idx
     on guest_credentials (created_at)`,
+  // 010: board sort, guest-save count, ready-match lookup. Keep the score
+  // expression identical to listClanResults (humans * 40 = CLAN_SCORE_PER_HUMAN).
+  `create index if not exists clan_results_season_board_idx
+    on clan_results (
+      season_id,
+      (wins * 100 + tokens + members * 8 + humans * 40 - losses * 12) desc,
+      clan_name asc nulls last,
+      clan_code asc
+    )`,
+  `create index if not exists saves_guest_ac_idx
+    on saves (owner_key)
+    where owner_key like 'ac:%'`,
+  `create index if not exists matches_ready_team_a_created_idx
+    on matches (team_a_user_id, created_at desc)
+    where status = 'ready'`,
+  `create index if not exists matches_ready_team_b_created_idx
+    on matches (team_b_user_id, created_at desc)
+    where status = 'ready'`,
+  `create table if not exists app_schema_guard (
+    id integer primary key,
+    fingerprint text not null,
+    checked_at timestamptz not null default now()
+  )`,
+  `create table if not exists save_counters (
+    key text primary key,
+    n bigint not null
+  )`,
+  `create or replace function saves_guest_count_trg()
+    returns trigger
+    language plpgsql
+    as $$
+    begin
+      if tg_op = 'INSERT' then
+        if new.owner_key like 'ac:%' then
+          update save_counters set n = n + 1 where key = 'guest_ac';
+        end if;
+        return new;
+      elsif tg_op = 'DELETE' then
+        if old.owner_key like 'ac:%' then
+          update save_counters set n = n - 1 where key = 'guest_ac';
+        end if;
+        return old;
+      elsif tg_op = 'UPDATE' then
+        if (old.owner_key like 'ac:%') is distinct from (new.owner_key like 'ac:%') then
+          if new.owner_key like 'ac:%' then
+            update save_counters set n = n + 1 where key = 'guest_ac';
+          else
+            update save_counters set n = n - 1 where key = 'guest_ac';
+          end if;
+        end if;
+        return new;
+      end if;
+      return null;
+    end;
+    $$`,
+  `drop trigger if exists saves_guest_count on saves`,
+  `create trigger saves_guest_count
+    after insert or update or delete on saves
+    for each row execute function saves_guest_count_trg()`,
+  `do $$
+    begin
+      lock table saves in share row exclusive mode;
+      insert into save_counters (key, n)
+      select 'guest_ac', count(*)::bigint
+      from saves
+      where owner_key like 'ac:%'
+      on conflict (key) do update set n = excluded.n;
+    end;
+    $$`,
 ];
 
 /** Test helper: drop cached client / local registration so the next sql() rebuilds. */
@@ -266,4 +401,5 @@ export function resetLocalDbForTests(): void {
   client = undefined;
   schemaReady = undefined;
   localSql = undefined;
+  dbEpoch += 1;
 }

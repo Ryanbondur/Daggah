@@ -135,13 +135,13 @@ function renderCampGear(ctx: UIContext): string {
     ? roundIconButton({
         action: 'gear-hub',
         label: 'Arsenal',
-        title: 'Arsenal — loadouts, craft, and sets',
+        title: 'Arsenal',
         icon: ICON.anvil,
       })
     : roundIconButton({
         action: 'gear-loadouts',
         label: 'Gear kits',
-        title: 'Swap saved gear kits',
+        title: 'Gear kits',
         icon: ICON.swap,
       });
   const utilButtons = [
@@ -270,7 +270,7 @@ export function renderSkill(ctx: UIContext): string {
   const locked = g.mode !== 'camp' ? '<div class="note">In battle: retreat to camp to swap skills.</div>' : '';
   const committed = playstyleCommitted(loadout, style);
   const identity = committed
-    ? `<div class="note good">Playstyle locked in — ${PLAYSTYLES[style].name} set bonuses at full power.</div>`
+    ? `<div class="note good">Playstyle locked. ${PLAYSTYLES[style].name} set bonuses at full power.</div>`
     : '';
   const tabRow = styles.length > 2 ? 'tabs tabs-3' : 'tabs';
   return `<div class="pane-inner scroll">
@@ -326,7 +326,7 @@ function renderAscendedNightscarRow(ctx: UIContext): string {
       open
         ? `${d.floors} floors  -  Gear Lv.${d.glBand[0]}-${d.glBand[1]}  -  ${clears} clears${sweepHint}  -  better BiS odds${pityHint}`
         : 'Clear Nightscar Depths to unlock'
-    }</span><br /><span>Costs ${costLabel}. Clearable without full Legendary — BiS is lucky upside.</span></div>
+    }</span><br /><span>Costs ${costLabel}. Clearable without full Legendary. BiS is luck.</span></div>
     ${buttons}
   </div>`;
 }
@@ -387,12 +387,12 @@ function actDungeonBlock(ctx: UIContext, actId: number): string {
     : '';
   const enterTitle = keysOk
     ? `Enter for ${keyCostLabel}`
-    : `Out of Keys — buy with Crystals (${keyCostLabel}; you have ${s.keys})`;
+    : `Out of Keys. Buy with Crystals (${keyCostLabel}; you have ${s.keys})`;
   const sweepTitle = !sweepReady
     ? `Clear ${SWEEP_UNLOCK_CLEARS} times to unlock Sweep (${clears}/${SWEEP_UNLOCK_CLEARS})`
     : keysOk
       ? `Sweep for ${keyCostLabel}`
-      : `Out of Keys — buy with Crystals (${keyCostLabel}; you have ${s.keys})`;
+      : `Out of Keys. Buy with Crystals (${keyCostLabel}; you have ${s.keys})`;
   // Enter stays clickable when short on keys (opens crystal buy confirm). Sweep stays locked until unlock.
   const buttons = open
     ? `<button class="btn red" data-action="dungeon-enter" data-id="${d.id}" title="${escapeHtml(enterTitle)}">Enter<br /><small style="font-size:2.2cqw">${keyCostLabel}</small></button>
@@ -468,8 +468,8 @@ function gearLoadoutQuickBar(ctx: UIContext): string {
     .filter(Boolean)
     .join('');
   const manage = g.simplifiedMenus
-    ? `<button type="button" class="chip" data-action="gear-hub" aria-label="Arsenal" title="Arsenal — loadouts, craft, and sets">${ICON.anvil} Arsenal</button>`
-    : `<button type="button" class="chip" data-action="gear-loadouts" aria-label="Gear kits" title="Swap saved gear kits">${ICON.swap} Loadouts</button>`;
+    ? `<button type="button" class="chip" data-action="gear-hub" aria-label="Arsenal" title="Arsenal">${ICON.anvil} Arsenal</button>`
+    : `<button type="button" class="chip" data-action="gear-loadouts" aria-label="Gear kits" title="Gear kits">${ICON.swap} Loadouts</button>`;
   return `<div class="loadout-bar" role="group" aria-label="Gear loadouts">
     ${manage}
     ${chips}
