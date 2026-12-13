@@ -18,6 +18,12 @@ import {
   sanitizeClanName,
 } from './clan';
 import type { LivingAiWorld } from './livingAiClans';
+import {
+  ledgerFromLegacyWorld,
+  normalizeLivingAiLedger,
+  projectLedger,
+  type LivingAiLedger,
+} from './livingAiLedger';
 import { normalizeNonNegInt } from './ascended';
 import {
   defaultClanCosmetics,
@@ -187,9 +193,14 @@ export interface SaveData {
   clanHumanId: string;
   /**
    * Seeded AI clans that fight off-screen and appear on the local season board.
-   * Null until first sanitize/seed (Game.ensureLivingAiWorld).
+   * Runtime only. {@link writeSave} stores {@link livingAiLedger} instead of this blob.
    */
   livingAiWorld: LivingAiWorld | null;
+  /**
+   * Seed + played fight record for the living-AI world.
+   * Null until the world is minted or an older blob is migrated.
+   */
+  livingAiLedger: LivingAiLedger | null;
   season: SeasonData;
   /** First-run tutorial coach. */
   tutorial: TutorialState;
@@ -298,6 +309,7 @@ export function defaultSave(now = Date.now()): SaveData {
     clan: null,
     clanHumanId: '',
     livingAiWorld: null,
+    livingAiLedger: null,
     season: defaultSeason(now),
     tutorial: defaultTutorial(),
     lastSeenContentVersion: APP_CONTENT_VERSION,
@@ -545,6 +557,18 @@ function normalizeSettings(
   return merged;
 }
 
+/** Cloud cap is 256 KB. Persisted saves should stay under this with room to spare. */
+export const PERSISTED_SAVE_HEADROOM_BYTES = 200_000;
+
+function resolveLivingAiLedger(parsed: Partial<SaveData>, now: number): LivingAiLedger | null {
+  const stored = normalizeLivingAiLedger(parsed.livingAiLedger);
+  if (stored) return stored;
+  return ledgerFromLegacyWorld(parsed.livingAiWorld, {
+    createdAt: typeof parsed.createdAt === 'number' ? parsed.createdAt : now,
+    level: typeof parsed.level === 'number' ? parsed.level : 1,
+  });
+}
+
 function migrateClanFields(parsed: Partial<SaveData>, fresh: SaveData, now: number): Pick<
   SaveData,
   | 'clanTokens'
@@ -567,6 +591,7 @@ function migrateClanFields(parsed: Partial<SaveData>, fresh: SaveData, now: numb
   | 'clan'
   | 'clanHumanId'
   | 'livingAiWorld'
+  | 'livingAiLedger'
   | 'season'
   | 'tutorial'
   | 'lastSeenContentVersion'
@@ -650,11 +675,9 @@ function migrateClanFields(parsed: Partial<SaveData>, fresh: SaveData, now: numb
       typeof parsed.clanHumanId === 'string' && parsed.clanHumanId.trim()
         ? sanitizeDomId(parsed.clanHumanId, 48)
         : '',
-    // Full sanitize/seed needs rng + level — Game.ensureLivingAiWorld does that on boot.
-    livingAiWorld:
-      parsed.livingAiWorld && typeof parsed.livingAiWorld === 'object'
-        ? (parsed.livingAiWorld as LivingAiWorld)
-        : null,
+    // Members stay off disk. A stored ledger wins; an old blob is folded into one.
+    livingAiWorld: null,
+    livingAiLedger: resolveLivingAiLedger(parsed, now),
     season: parsed.season?.startedAt ? parsed.season : defaultSeason(parsed.createdAt ?? now),
     tutorial,
     lastSeenContentVersion,
@@ -854,28 +877,51 @@ export function loadSave(storage: Storage | undefined, now = Date.now()): SaveDa
     return fresh;
   }
 
-  // Migrate legacy versioned keys onto the stable key once.
-  if (found.fromKey !== SAVE_KEY) {
-    writeSave(storage, migrated);
-    return migrated;
-  }
-  // Backfill missing schema fields (e.g. savedAt) without churning every load.
-  try {
-    const peek = JSON.parse(found.raw) as { version?: number; savedAt?: number };
-    if (peek.version !== SAVE_VERSION || typeof peek.savedAt !== 'number') {
-      writeSave(storage, migrated);
-    }
-  } catch {
+  // Legacy versioned keys, schema backfill, or a living-AI member blob → rewrite once.
+  if (found.fromKey !== SAVE_KEY || saveNeedsRewrite(found.raw)) {
     writeSave(storage, migrated);
   }
   return migrated;
+}
+
+/** True when the stored JSON should be rewritten onto the slim ledger. */
+function saveNeedsRewrite(raw: string): boolean {
+  if (/"livingAiWorld"\s*:\s*\{/.test(raw)) return true;
+  try {
+    const peek = JSON.parse(raw) as { version?: number; savedAt?: number };
+    return peek.version !== SAVE_VERSION || typeof peek.savedAt !== 'number';
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Save written to localStorage and the cloud.
+ * `livingAiWorld` is nulled; the ledger is refreshed from the live world when one is in memory.
+ */
+export function toPersistedSave(save: SaveData): SaveData {
+  return {
+    ...save,
+    livingAiWorld: null,
+    livingAiLedger: projectLedger(save.livingAiWorld, save.livingAiLedger),
+  };
+}
+
+/** Identity of a persisted save, ignoring `savedAt`, for the dirty check. */
+export function canonicalSave(save: SaveData): string {
+  const persisted = toPersistedSave(save);
+  persisted.savedAt = 0;
+  return JSON.stringify(persisted);
 }
 
 export function writeSave(storage: Storage | undefined, save: SaveData, now = Date.now()): void {
   if (!storage) return;
   try {
     save.savedAt = now;
-    storage.setItem(SAVE_KEY, JSON.stringify(save));
+    const persisted = toPersistedSave(save);
+    persisted.savedAt = now;
+    save.livingAiLedger = persisted.livingAiLedger;
+    storage.setItem(SAVE_KEY, JSON.stringify(persisted));
     clearLegacyKeys(storage);
   } catch {
     /* storage full or unavailable */

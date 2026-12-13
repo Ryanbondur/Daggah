@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { GET as seasonGet } from '../../api/_lib/seasonApi';
+import { forgetRecordedSeasonForTests, GET as seasonGet } from '../../api/_lib/seasonApi';
 import { globalSeasonAt, seasonDayNumber, seasonWholeDaysLeft } from '../game/seasonClock';
-import { sql } from './db';
+import { captureSqlForTests, capturedSqlTexts, sql } from './db';
 import { resetPgliteForTests } from './dbPglite';
 
 describe('GET /api/daggah-season', () => {
@@ -34,6 +34,32 @@ describe('GET /api/daggah-season', () => {
     );
     expect(Number(rows[0]?.season_id)).toBe(window.seasonId);
     expect(Number(rows[0]?.started_at)).toBe(window.startedAt);
+    expect(body).not.toHaveProperty('lengthMs');
+    expect(body).not.toHaveProperty('epochMs');
+    expect(body).not.toHaveProperty('remainingMs');
+  });
+
+  it('does not rewrite the stored window on a later read', async () => {
+    await seasonGet();
+    const first = await sql<{ updated_at: string | Date }>(
+      `select updated_at from season_clock where id = 1`,
+    );
+    forgetRecordedSeasonForTests();
+    const again = await seasonGet();
+    expect(again.status).toBe(200);
+    const second = await sql<{ updated_at: string | Date }>(
+      `select updated_at from season_clock where id = 1`,
+    );
+    expect(new Date(second[0]!.updated_at).toISOString()).toBe(
+      new Date(first[0]!.updated_at).toISOString(),
+    );
+
+    captureSqlForTests(true);
+    const cached = await seasonGet();
+    const texts = capturedSqlTexts();
+    captureSqlForTests(false);
+    expect(cached.status).toBe(200);
+    expect(texts.some((q) => q.includes('season_clock'))).toBe(false);
   });
 
   it('rate-limits season reads per IP and globally before they pile onto the clock write', async () => {

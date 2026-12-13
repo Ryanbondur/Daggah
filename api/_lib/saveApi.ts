@@ -191,8 +191,9 @@ export async function PUT(request: Request): Promise<Response> {
       // stops the save table itself from growing without bound.
       await reclaimIdleGuestSaves();
       const cap = maxAccountCodeSaves();
+      // save_counters.guest_ac mirrors `count(*) where owner_key like 'ac:%'`.
       const rows = await sql<{ n: number | string }>(
-        `select count(*) as n from saves where owner_key like 'ac:%'`,
+        `select n from save_counters where key = 'guest_ac'`,
       );
       if (Number(rows[0]?.n ?? 0) >= cap) {
         return json({ error: 'guest_saves_full', hint: 'Guest cloud saves are full. Log in to sync.' }, 503);

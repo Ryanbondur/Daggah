@@ -7,12 +7,87 @@
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
     <meta name="theme-color" content="#0b0a12" />
-    <meta name="description" content="Daggah - a dark-fantasy auto-combat RPG for browser and mobile." />
+    <meta name="description" content="Daggah. Dark-fantasy auto-combat." />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%276%27 fill=%27%2316141d%27/%3E%3Cpath d=%27M8 6l16 20M24 6L8 26%27 stroke=%27%23e9b44c%27 stroke-width=%273%27 stroke-linecap=%27round%27/%3E%3C/svg%3E" />
     <title>Daggah</title>
   </head>
   <body>
     <div id="app"></div>
     <script type="module" src="/src/main.ts"></script>
+    <!--
+      Cache the hashed build. The published host sends max-age=0 and does not
+      compress, so repeat visits would otherwise revalidate every file.
+      Vite dev (the /src/main.ts tag above) never registers. Kill switch:
+      ?sw=off sticks in localStorage until ?sw=on. Decisions match src/sw/policy.ts.
+      A new worker waits until this tab closes so an open game and its save
+      are not swapped out from under the player.
+    -->
+    <script>
+      (function () {
+        if (!('serviceWorker' in navigator)) return;
+        var dev = !!document.querySelector('script[type="module"][src*="/src/main.ts"]');
+        var flag = null;
+        try { flag = new URLSearchParams(location.search).get('sw'); } catch (e) { flag = null; }
+        var stored = null;
+        try { stored = localStorage.getItem('daggah.sw'); } catch (e) { stored = null; }
+        function wipe() {
+          if (navigator.serviceWorker.controller) {
+            try { navigator.serviceWorker.controller.postMessage({ type: 'KILL' }); } catch (e) {}
+          }
+          navigator.serviceWorker.getRegistrations().then(function (regs) {
+            for (var i = 0; i < regs.length; i++) regs[i].unregister();
+          }).catch(function () {});
+          if (window.caches && caches.keys) {
+            caches.keys().then(function (keys) {
+              for (var i = 0; i < keys.length; i++) {
+                if (keys[i].indexOf('daggah-') === 0) caches.delete(keys[i]);
+              }
+            }).catch(function () {});
+          }
+        }
+        if (dev) { wipe(); return; }
+        if (flag === 'off') {
+          try { localStorage.setItem('daggah.sw', 'off'); } catch (e) {}
+          wipe();
+          return;
+        }
+        if (flag === 'on') {
+          try { localStorage.removeItem('daggah.sw'); } catch (e) {}
+        } else if (stored === 'off') {
+          wipe();
+          return;
+        }
+        var hadController = !!navigator.serviceWorker.controller;
+        navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (reg) {
+          function gaps() {
+            if (hadController) return;
+            var worker = navigator.serviceWorker.controller || reg.active;
+            if (!worker) return;
+            var paths = [];
+            var entries = performance.getEntriesByType('resource');
+            for (var i = 0; i < entries.length; i++) {
+              if (!entries[i].responseEnd) continue;
+              try { paths.push(new URL(entries[i].name).pathname); } catch (e) {}
+            }
+            try { worker.postMessage({ type: 'FILL_GAPS', paths: paths }); } catch (e) {}
+          }
+          window.addEventListener('load', function () {
+            gaps();
+            var timer = 0;
+            var quiet = 0;
+            try {
+              var obs = new PerformanceObserver(function () {
+                quiet += 1;
+                if (quiet > 80) { obs.disconnect(); return; }
+                window.clearTimeout(timer);
+                timer = window.setTimeout(gaps, 1000);
+              });
+              obs.observe({ type: 'resource', buffered: false });
+              window.setTimeout(function () { try { obs.disconnect(); } catch (e) {} }, 120000);
+            } catch (e) {}
+          });
+        }).catch(function () {});
+      })();
+    </script>
   </body>
 </html>
