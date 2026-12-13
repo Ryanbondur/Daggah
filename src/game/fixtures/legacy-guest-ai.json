@@ -1,0 +1,98 @@
+{
+  "version": 4,
+  "heroClass": "Rogue",
+  "classPicked": true,
+  "level": 6,
+  "xp": 10,
+  "gold": 88,
+  "crystals": 12,
+  "dust": 3,
+  "keys": 4,
+  "stagesCleared": 5,
+  "clanWins": 1,
+  "clanLosses": 2,
+  "clanTokens": 15,
+  "clanScoreWins": 1,
+  "clanScoreWinsToday": 1,
+  "clanScoreWinsDayKey": "2026-12-01",
+  "crystalKeysBoughtToday": 2,
+  "crystalKeysDayKey": "2026-12-01",
+  "clanTokensEarnedToday": 15,
+  "clanTokensDayKey": "2026-12-01",
+  "nightscarPity": 2,
+  "createdAt": 1700000000000,
+  "savedAt": 1700000005000,
+  "season": { "seasonId": 3, "startedAt": 1700000000000, "endsAt": 1702592000000 },
+  "livingAiWorld": {
+    "seasonId": 3,
+    "simAt": 1700000001000,
+    "statsDay": 4,
+    "clans": [
+      {
+        "id": "ai_legacy_a",
+        "name": "Mire Fang",
+        "code": "MIRE01",
+        "wins": 5,
+        "losses": 2,
+        "tokens": 80,
+        "playedWins": 3,
+        "playedLosses": 1,
+        "playedTokens": 65,
+        "fightCp": 1000,
+        "lastMatchAt": 1700000001000,
+        "members": [
+          {
+            "id": "m1",
+            "name": "Stub",
+            "heroClass": "Warrior",
+            "role": "leader",
+            "isPlayer": false,
+            "isAi": true,
+            "level": 8,
+            "cp": 100,
+            "loadout": ["cleave"],
+            "primary": null
+          }
+        ]
+      },
+      {
+        "id": "ai_legacy_b",
+        "name": "Ashen Pact",
+        "code": "ASHN02",
+        "wins": 1,
+        "losses": 4,
+        "tokens": 10,
+        "playedWins": 0,
+        "playedLosses": 2,
+        "playedTokens": 10,
+        "fightCp": 800,
+        "lastMatchAt": 1700000002000,
+        "members": [
+          {
+            "id": "m2",
+            "name": "Stub2",
+            "heroClass": "Mage",
+            "role": "member",
+            "isPlayer": false,
+            "isAi": true,
+            "level": 8,
+            "cp": 90,
+            "loadout": ["firebolt"],
+            "primary": null
+          }
+        ]
+      }
+    ],
+    "activity": [
+      {
+        "id": "vs1",
+        "at": 1700000001000,
+        "seasonDay": 4,
+        "winnerName": "Your clan",
+        "loserName": "Mire Fang",
+        "simulated": false,
+        "kind": "vs-player"
+      }
+    ]
+  }
+}

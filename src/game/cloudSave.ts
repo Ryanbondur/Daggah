@@ -18,7 +18,7 @@ import {
 } from './accountCode';
 import { alignSaveToGlobalSeason } from './seasonReset';
 import type { SaveData, Storage } from './state';
-import { loadSaveFromRaw, writeSave } from './state';
+import { loadSaveFromRaw, toPersistedSave, writeSave } from './state';
 
 /**
  * Cloud sync via GET/PUT /api/daggah-save.
@@ -208,7 +208,10 @@ export async function pushCloudSave(
 ): Promise<CloudSyncResult> {
   if (cloudDisabled()) return { status: 'skipped', reason: 'cloud sync off' };
   const linked = isLinked(storage);
-  // Without session/account code, still attempt identity-based sync (private/team).
+  // Guests with no session and no account code only ever 401. Identity-only
+  // hosts still GET on boot; automatic and explicit PUTs wait until we know
+  // a link (session or account code). Guest-secret headers stay in authHeaders.
+  if (!linked) return { status: 'skipped', reason: 'not linked' };
   try {
     const url = opts.force ? `${CLOUD_SAVE_PATH}?force=1` : CLOUD_SAVE_PATH;
     const res = await fetch(url, {
@@ -218,7 +221,7 @@ export async function pushCloudSave(
         ...authHeaders(storage),
         'content-type': 'application/json',
       },
-      body: JSON.stringify(save),
+      body: JSON.stringify(toPersistedSave(save)),
     });
     if (res.status === 204 || res.status === 200) {
       const result: CloudSyncResult = { status: 'pushed' };
@@ -329,9 +332,17 @@ export async function syncCloudSave(
   };
 }
 
-/** Debounced auto-push after meaningful progress (requires session, account code, or identity). */
+/** Debounced auto-push after a real local write. Skipped when the client knows it is unlinked. */
 export function scheduleCloudPush(storage: Storage | undefined, save: SaveData, delayMs = 2500): void {
-  if (cloudDisabled()) return;
+  if (cloudDisabled() || !isLinked(storage)) {
+    if (pushTimer) {
+      clearTimeout(pushTimer);
+      pushTimer = null;
+    }
+    pendingSave = null;
+    pendingStorage = undefined;
+    return;
+  }
   pendingSave = save;
   pendingStorage = storage;
   if (pushTimer) clearTimeout(pushTimer);
@@ -362,7 +373,15 @@ export function flushCloudPush(
   storage: Storage | undefined,
   save: SaveData,
 ): void {
-  if (cloudDisabled()) return;
+  if (cloudDisabled() || !isLinked(storage)) {
+    if (pushTimer) {
+      clearTimeout(pushTimer);
+      pushTimer = null;
+    }
+    pendingSave = null;
+    pendingStorage = undefined;
+    return;
+  }
   if (pushTimer) {
     clearTimeout(pushTimer);
     pushTimer = null;
