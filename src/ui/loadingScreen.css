@@ -1,0 +1,236 @@
+/* Boot / scene loading plate.
+   First paint also has a tiny inline block in index.html so the page is never white
+   while this file is still on the wire. Sizes use svmin: the short side of the
+   viewport, same rule as the landscape phone scale (svh inside a wide frame). */
+
+#boot-screen {
+  --boot-title: clamp(32px, 9.2svmin, 76px);
+  --boot-title-fb: clamp(32px, 9.2vmin, 76px);
+  --boot-flavor: clamp(12px, 3.15svmin, 16px);
+  --boot-flavor-fb: clamp(12px, 3.15vmin, 16px);
+  --boot-bar-w: min(78svmin, 440px);
+  --boot-bar-w-fb: min(78vmin, 440px);
+  --boot-bar-h: clamp(20px, 4.8svmin, 28px);
+  --boot-bar-h-fb: clamp(20px, 4.8vmin, 28px);
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  display: grid;
+  overflow: hidden;
+  background: #05040a;
+  color: #e9e4d6;
+  font-family: Georgia, 'Times New Roman', serif;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: opacity 420ms ease;
+}
+
+#boot-screen[hidden] {
+  display: none !important;
+}
+
+#boot-screen.is-done {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.boot-art {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+}
+
+.boot-art img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 42%;
+}
+
+@media (orientation: landscape) {
+  .boot-art img {
+    object-position: center 62%;
+  }
+}
+
+.boot-scrim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(to bottom, rgba(5, 4, 10, 0.82) 0%, rgba(5, 4, 10, 0.28) 24%, transparent 42%),
+    linear-gradient(to top, rgba(5, 4, 10, 0.94) 0%, rgba(5, 4, 10, 0.72) 16%, rgba(5, 4, 10, 0.18) 40%, transparent 58%);
+}
+
+.boot-ui {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  height: 100%;
+  box-sizing: border-box;
+  padding:
+    calc(env(safe-area-inset-top, 0px) + clamp(16px, 5svmin, 48px))
+    calc(env(safe-area-inset-right, 0px) + clamp(16px, 5svmin, 40px))
+    calc(env(safe-area-inset-bottom, 0px) + clamp(18px, 5svmin, 48px))
+    calc(env(safe-area-inset-left, 0px) + clamp(16px, 5svmin, 40px));
+}
+
+.boot-logo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(6px, 1.4svmin, 12px);
+  text-align: center;
+}
+
+.boot-mark {
+  width: clamp(28px, 7svmin, 44px);
+  height: clamp(28px, 7svmin, 44px);
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.8));
+}
+
+.boot-logo h1 {
+  margin: 0;
+  font-family: 'Playfair Display', Georgia, 'Times New Roman', serif;
+  font-weight: 900;
+  font-size: var(--boot-title-fb);
+  font-size: var(--boot-title);
+  line-height: 0.95;
+  letter-spacing: 0.045em;
+  color: #f4a23a;
+  -webkit-text-stroke: 0.045em #2b1500;
+  paint-order: stroke fill;
+  text-shadow: 0 0.08em 0.14em rgba(0, 0, 0, 0.85);
+}
+
+.boot-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: var(--boot-bar-w-fb);
+  width: var(--boot-bar-w);
+  gap: clamp(8px, 2svmin, 14px);
+}
+
+.boot-bar {
+  position: relative;
+  width: 100%;
+  height: var(--boot-bar-h-fb);
+  height: var(--boot-bar-h);
+  border-radius: 999px;
+  overflow: hidden;
+  border: 2px solid #17130c;
+  background:
+    linear-gradient(180deg, rgba(0, 0, 0, 0.28), rgba(0, 0, 0, 0.08)),
+    url('../assets/ui/tex-stone.jpg');
+  background-size: auto, cover;
+  box-shadow:
+    inset 0 0 0 1px #7a6e50,
+    0 0.45em 1em rgba(0, 0, 0, 0.55);
+}
+
+.boot-bar-fill {
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  bottom: 2px;
+  width: calc(100% - 4px);
+  transform: scaleX(0);
+  transform-origin: left center;
+  border-radius: inherit;
+  background: linear-gradient(180deg, #ffe7a2 0%, #e9b44c 46%, #c4842a 100%);
+  box-shadow:
+    0 0 12px rgba(233, 180, 76, 0.85),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+
+.boot-pct {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-family: 'Lilita One', 'Arial Black', system-ui, sans-serif;
+  font-size: clamp(11px, 3.2svmin, 16px);
+  letter-spacing: 0.03em;
+  color: #fff6d4;
+  -webkit-text-stroke: 3px #1a1208;
+  paint-order: stroke fill;
+  pointer-events: none;
+}
+
+.boot-flavor,
+.boot-status {
+  margin: 0;
+  min-height: 1.35em;
+  max-width: 100%;
+  text-align: center;
+  font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-weight: 600;
+  font-size: var(--boot-flavor-fb);
+  font-size: var(--boot-flavor);
+  line-height: 1.35;
+  color: #e6dcc4;
+  text-shadow: 0 1px 2px #000;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: opacity 160ms ease;
+}
+
+.boot-status {
+  color: #f0c9a0;
+  white-space: normal;
+}
+
+.boot-flavor[hidden],
+.boot-status[hidden],
+.boot-retry[hidden] {
+  display: none !important;
+}
+
+.boot-retry {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 1.4em;
+  border-radius: 10px;
+  border: 2px solid #e9b44c;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.16), transparent 42%),
+    url('../assets/ui/tex-stone.jpg');
+  background-size: auto, cover;
+  color: #ffe7a8;
+  font-family: 'Playfair Display', Georgia, 'Times New Roman', serif;
+  font-weight: 800;
+  font-size: clamp(15px, 3.6svmin, 18px);
+  letter-spacing: 0.03em;
+  box-shadow:
+    inset 0 0 0 1px #7a6e50,
+    0 4px 12px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+}
+
+.boot-retry:focus-visible {
+  outline: 2px solid #e2a53a;
+  outline-offset: 3px;
+}
+
+.boot-retry:active {
+  transform: translateY(1px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #boot-screen,
+  #boot-screen * {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .boot-bar-fill {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  }
+}

@@ -342,6 +342,27 @@ export function preloadImages(urls: Iterable<string>): Promise<void> {
   return Promise.all([...urls].map((url) => preloadOne(url))).then(() => undefined);
 }
 
+/** True once a URL has decoded. Data URLs and empty strings are not tracked. */
+export function imageUrlReady(url: string): boolean {
+  const clean = cleanImageUrl(url);
+  return !!clean && !clean.startsWith('data:') && ready.has(clean);
+}
+
+/**
+ * Decode one URL the same way as {@link preloadImages}, including the single retry.
+ * A previous hard failure is cleared so a Retry click can try the network again.
+ */
+export function preloadImage(url: string): Promise<boolean> {
+  const clean = cleanImageUrl(url);
+  if (!clean || clean.startsWith('data:')) return Promise.resolve(true);
+  if (failedUrls.has(clean)) {
+    failedUrls.delete(clean);
+    needsRetry.delete(clean);
+    inflight.delete(clean);
+  }
+  return preloadOne(clean).then(() => ready.has(clean));
+}
+
 export function battleResultImageUrls(classes: Iterable<HeroClass>, arena: string): string[] {
   const urls = new Set<string>();
   for (const heroClass of classes) urls.add(heroSprite(heroClass));

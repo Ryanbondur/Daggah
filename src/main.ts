@@ -11,10 +11,18 @@ import { fetchMe, readAuthSession } from './game/authSession';
 import { getCloudLinkStatus, syncCloudSave } from './game/cloudSave';
 import { Game } from './game/game';
 import { refreshSeasonClock } from './game/seasonAuthority';
-import { ensurePhaser } from './stage/bootPhaser';
+import { ensurePhaser, syncStageProgress } from './stage/bootPhaser';
 import { mountUI } from './ui';
+import {
+  BOOT_WEIGHT,
+  campUrls,
+  classArtUrls,
+  criticalUiUrls,
+  openBootScreen,
+} from './ui/loadingScreen';
 
 async function boot(): Promise<void> {
+  const screen = openBootScreen();
   const storage = (() => {
     try {
       return window.localStorage;
@@ -23,44 +31,57 @@ async function boot(): Promise<void> {
     }
   })();
   const game = new Game(storage);
+  screen.settle('save', BOOT_WEIGHT.save);
 
   // Refresh session username if logged in; drop stale tokens.
   if (readAuthSession(storage)) {
-    void fetchMe(storage);
+    screen.watch('session', BOOT_WEIGHT.session, () => fetchMe(storage).then(() => undefined));
+  } else {
+    screen.settle('session', BOOT_WEIGHT.session);
   }
 
   // Pull on boot when linked (username session / account code) or when identity may be present.
   const linked = getCloudLinkStatus(storage).linked;
-  void syncCloudSave(storage, game.save, Date.now(), { askOnConflict: linked }).then(({ save, result }) => {
-    if (result.status === 'pulled') {
-      game.replaceSave(save);
-      game.toast('Restored newer cloud save', 'good');
-      return;
-    }
-    if (result.status === 'conflict' && linked) {
-      const cloudNewer = (result.cloud.savedAt ?? 0) > (result.local.savedAt ?? 0);
-      // Newer wins automatically on boot; Settings → Sync now can ask.
-      if (cloudNewer) {
-        game.replaceSave(result.cloud);
-        game.toast('Loaded newer cloud save', 'good');
+  screen.watch('cloud', BOOT_WEIGHT.cloud, () =>
+    syncCloudSave(storage, game.save, Date.now(), { askOnConflict: linked }).then(({ save, result }) => {
+      if (result.status === 'pulled') {
+        game.replaceSave(save);
+        game.toast('Restored newer cloud save', 'good');
+        return;
       }
-    }
+      if (result.status === 'conflict' && linked) {
+        const cloudNewer = (result.cloud.savedAt ?? 0) > (result.local.savedAt ?? 0);
+        // Newer wins automatically on boot; Settings → Sync now can ask.
+        if (cloudNewer) {
+          game.replaceSave(result.cloud);
+          game.toast('Loaded newer cloud save', 'good');
+        }
+      }
+    }),
+  );
+
+  screen.watch('season', BOOT_WEIGHT.season, () =>
+    refreshSeasonClock().then((ok) => {
+      if (!ok) return;
+      game.syncGlobalSeason();
+      game.emit({ t: 'change' });
+    }),
+  );
+
+  screen.watch('fonts', BOOT_WEIGHT.fonts, () => {
+    const fonts = document.fonts;
+    if (!fonts?.load) return Promise.resolve();
+    return Promise.all([
+      fonts.load('900 20px "Playfair Display"'),
+      fonts.load('400 20px "Lilita One"'),
+      fonts.load('700 20px "Inter"'),
+    ]).then(() => undefined);
   });
 
-  void refreshSeasonClock().then((ok) => {
-    if (!ok) return;
-    game.syncGlobalSeason();
-    game.emit({ t: 'change' });
-  });
-
-  // Prefetch the lazy Phaser chunk while fonts warm so Camp cold-start paints sooner.
-  void Promise.all([import('phaser'), import('./stage/StageScene')]).catch(() => undefined);
-
-  await Promise.all([
-    document.fonts.load('900 20px "Playfair Display"'),
-    document.fonts.load('400 20px "Lilita One"'),
-    document.fonts.load('700 20px "Inter"'),
-  ]).catch(() => undefined);
+  screen.preload('ui', BOOT_WEIGHT.ui, criticalUiUrls());
+  screen.preload('classes', BOOT_WEIGHT.classes, classArtUrls());
+  screen.preload('camp', BOOT_WEIGHT.camp, campUrls());
+  screen.armStage();
 
   const root = document.getElementById('app')!;
   let phaserParent: HTMLElement | null = null;
@@ -75,9 +96,16 @@ async function boot(): Promise<void> {
 
   // Camp is the cold-start home screen — mount the stage so backdrop/fire/tent/hero
   // paint without requiring a Battle round-trip first (keeps Phaser lazy-chunked).
-  void ensureStage();
+  void ensureStage().catch(() => screen.fail('stage'));
 
   (window as unknown as { __daggah: unknown }).__daggah = { game, phaser: null };
+
+  screen.setRetryHook(async () => {
+    syncStageProgress();
+    await ensureStage();
+  });
+
+  await screen.finish();
 
   // While the app is open, the season end (timer at zero) uses the same rollover as boot.
   window.setInterval(() => {
