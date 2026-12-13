@@ -22,6 +22,19 @@ import {
 } from '../data/skillTuning';
 import type { HeroClass, SkillId, Stats } from '../data/types';
 import { maxEnergy } from '../data/xp';
+import {
+  BRACE_ADDS_S,
+  BRACE_HIT_MUL,
+  BRACE_SPIKE_S,
+  CLEAN_WINDOW_S,
+  bracedAddCount,
+  cleanCastMul,
+  playstyleOf,
+  spikeAtkMul,
+  stackIsFull,
+  stackPipLabel,
+  type StackSnap,
+} from './engagement';
 import { goldFromKill } from './shop';
 import type { Rng } from './rng';
 
@@ -104,7 +117,8 @@ export type BattleEvent =
   | { t: 'swing' }
   | { t: 'hit'; enemyId: number; dmg: number; crit: boolean; skill?: SkillId; aoe?: boolean }
   | { t: 'heroHit'; dmg: number; enemyId: number; absorbed: boolean }
-  | { t: 'skill'; id: SkillId; name: string; ultimate: boolean }
+  | { t: 'skill'; id: SkillId; name: string; ultimate: boolean; clean?: boolean }
+  | { t: 'brace' }
   | { t: 'kill'; enemyId: number; role: EnemyRole; xp: number; gold: number; defId: string }
   | { t: 'nodeClear'; index: number; type: NodeType }
   | { t: 'runClear' }
@@ -156,6 +170,10 @@ export interface Enemy {
   /** Extra raid phase shouts (75% / 25%) beyond the default 50% adds. */
   raidPhase75: boolean;
   raidPhase25: boolean;
+  /** Boss is in a brace windup pose. */
+  windup: boolean;
+  /** Next attack from this enemy deals this fraction (1 = today). */
+  phaseHitMul: number;
   tier: number;
   engaged: boolean;
 }
@@ -241,6 +259,14 @@ const REST_TIME = 1.6;
 const AI_INTERVAL = 0.25;
 const CAST_LOCK = 0.5;
 
+type BraceKind = 'adds50' | 'spike75' | 'spike25';
+
+interface BracePending {
+  enemyId: number;
+  kind: BraceKind;
+  left: number;
+}
+
 export class Battle {
   readonly run: RunDef;
   state: BattleState;
@@ -277,6 +303,19 @@ export class Battle {
   private rng: Rng;
   /** Ally swing damage factor (Clan Raid). */
   private allySwingMul: number;
+  /** Sim seconds per wall second. 2x must not shrink tap windows. */
+  private simSpeed = 1;
+  /** Offline catch-up: no tap windows. Miss path resolves on today's frame. */
+  private handsOff = false;
+  /** Wall seconds left on the clean-cast pulse. */
+  private cleanLeft = 0;
+  /** Pulse already offered for this ready period. */
+  private cleanLatched = false;
+  /** Multiplier riding the skill that was tapped clean, including delayed hits. */
+  private cleanMul = 1;
+  private cleanSkill: SkillId | null = null;
+  private brace: BracePending | null = null;
+  private braceQueue: BracePending[] = [];
 
   constructor(run: RunDef, hero: HeroInput, rng: Rng, opts: BattleOpts = {}) {
     this.run = run;
@@ -305,6 +344,45 @@ export class Battle {
 
   get isClanRaid(): boolean {
     return this.raidAllies.length > 0;
+  }
+
+  /** Battle speed. Tap windows count wall time, so 2x does not halve them. */
+  setSimSpeed(speed: number): void {
+    this.simSpeed = speed >= 1 ? speed : 1;
+  }
+
+  /**
+   * Quiet catch-up. Pending braces resolve as a miss immediately so the
+   * offline chain matches today's phase, and clean pulses do not hold casts.
+   */
+  setHandsOff(on: boolean): void {
+    this.handsOff = on;
+    if (!on) return;
+    this.cleanLeft = 0;
+    this.cleanLatched = false;
+    while (this.brace) this.finishBrace(false);
+  }
+
+  get cleanSecondsLeft(): number {
+    return this.cleanLeft;
+  }
+
+  get bracing(): boolean {
+    return this.brace != null;
+  }
+
+  get braceSecondsLeft(): number {
+    return this.brace?.left ?? 0;
+  }
+
+  /** `adds` is the 50% reinforcement. `spike` is a Clan Raid 75% or 25% beat. */
+  get braceKind(): 'adds' | 'spike' | null {
+    if (!this.brace) return null;
+    return this.brace.kind === 'adds50' ? 'adds' : 'spike';
+  }
+
+  get stackLabel(): string | null {
+    return stackPipLabel(this.stackSnap());
   }
 
   /** Sync player RaidAlly HP with Battle.hero (skills/UI). */
@@ -482,6 +560,7 @@ export class Battle {
       if (b.meteorT <= 0) {
         this.heroAoe(2.8 * b.meteorMul, 'meteor');
         this.gainEnergy(ENERGY_ON_SKILL, false);
+        if (this.cleanSkill === 'meteor') this.clearClean();
       }
     }
     if (b.trapT > 0) {
@@ -491,6 +570,7 @@ export class Battle {
           this.hitEnemy(e, 2.2 * b.trapMul, { skill: 'explosive-trap', aoe: true, sp: true });
           if (!e.dead) this.applySlow(e, 3, 0.7);
         }
+        if (this.cleanSkill === 'explosive-trap') this.clearClean();
       }
     }
     for (const e of this.alive) {
@@ -603,6 +683,8 @@ export class Battle {
       phaseDone: false,
       raidPhase75: false,
       raidPhase25: false,
+      windup: false,
+      phaseHitMul: 1,
       tier,
       engaged: false,
     };
@@ -612,6 +694,9 @@ export class Battle {
   }
 
   private updateFight(dt: number): void {
+    const wall = dt / this.simSpeed;
+    this.tickBrace(wall);
+    this.syncClean(wall);
     this.updateEnemies(dt);
     if (this.hero.hp <= 0) return;
     this.updateHero(dt);
@@ -772,6 +857,10 @@ export class Battle {
     let dmg = Math.max(1, Math.round(e.atk * this.rng.range(0.9, 1.1) * mitigation * soft));
     const dr = this.heroInput.effects.dmgTakenReductionPct;
     if (dr > 0) dmg = Math.max(1, Math.round(dmg * (1 - dr / 100)));
+    if (e.phaseHitMul > 0 && e.phaseHitMul < 1) {
+      dmg = Math.max(1, Math.round(dmg * e.phaseHitMul));
+      e.phaseHitMul = 1;
+    }
     let absorbed = false;
     if (b.shield > 0) {
       absorbed = true;
@@ -804,7 +893,11 @@ export class Battle {
 
   private hitRaidAlly(e: Enemy, ally: RaidAlly): void {
     const mitigation = 1 - ally.defense / (ally.defense + 90);
-    const dmg = Math.max(1, Math.round(e.atk * this.rng.range(0.85, 1.05) * mitigation * 0.85));
+    let dmg = Math.max(1, Math.round(e.atk * this.rng.range(0.85, 1.05) * mitigation * 0.85));
+    if (e.phaseHitMul > 0 && e.phaseHitMul < 1) {
+      dmg = Math.max(1, Math.round(dmg * e.phaseHitMul));
+      e.phaseHitMul = 1;
+    }
     ally.hp -= dmg;
     ally.hitFlash = 0.15;
     this.events.push({ t: 'heroHit', dmg, enemyId: e.id, absorbed: false });
@@ -828,8 +921,12 @@ export class Battle {
         this.heroAoe(0.9 * b.spinMul, skill);
         this.gainEnergy(ENERGY_ON_SKILL, false);
       }
+      if (b.spinT <= 0 && this.cleanSkill === (b.spinSkill ?? 'bladestorm')) this.clearClean();
       return;
     }
+    // Hold the primary the AI was about to cast so a tap in the pulse lands first.
+    // Other skills still fire when the primary rule would not have taken the tick.
+    if (this.cleanLeft > 0 && this.wantsPrimary()) return;
 
     this.aiT -= dt;
     if (this.aiT <= 0 && this.lockT <= 0) {
@@ -927,6 +1024,7 @@ export class Battle {
     if (opts.skill) {
       const skillBonus = inp.effects.skillDmgPct[opts.skill] ?? 0;
       if (skillBonus) dmg *= 1 + skillBonus / 100;
+      if (opts.skill === this.cleanSkill && this.cleanMul > 1) dmg *= this.cleanMul;
       if (SKILL_BY_ID[opts.skill]?.ultimate && inp.effects.ultimateDmgPct > 0) {
         dmg *= 1 + inp.effects.ultimateDmgPct / 100;
       }
@@ -972,18 +1070,7 @@ export class Battle {
     }
     if (e.def.role === 'boss' && !e.phaseDone && e.hp > 0 && e.hp <= e.maxHp * 0.5) {
       e.phaseDone = true;
-      this.events.push({ t: 'shout', text: 'Reinforcements!' });
-      const alive = this.alive.length;
-      const adds = this.isClanRaid ? 3 : 2;
-      for (let i = 0; i < adds; i++) {
-        const id = this.rng.pick(this.run.trash);
-        this.spawnEnemy(
-          id,
-          e.tier,
-          ENEMY_APPROACH_SPAWN_X - 0.03 + (alive + i) * 0.07,
-          this.isClanRaid ? 1.1 : 0.8,
-        );
-      }
+      this.queueBrace({ enemyId: e.id, kind: 'adds50', left: BRACE_ADDS_S });
     }
     if (e.hp <= 0) this.killEnemy(e);
     return final;
@@ -994,18 +1081,11 @@ export class Battle {
     if (!this.isClanRaid || e.def.role !== 'boss' || e.hp <= 0) return;
     if (!e.raidPhase75 && e.hp <= e.maxHp * 0.75) {
       e.raidPhase75 = true;
-      e.atk *= 1.12;
-      this.events.push({ t: 'shout', text: 'The Hungering stirs…' });
+      this.queueBrace({ enemyId: e.id, kind: 'spike75', left: BRACE_SPIKE_S });
     }
     if (!e.raidPhase25 && e.hp <= e.maxHp * 0.25) {
       e.raidPhase25 = true;
-      e.atk *= 1.18;
-      this.events.push({ t: 'shout', text: 'Final hunger!' });
-      const alive = this.alive.length;
-      for (let i = 0; i < 2; i++) {
-        const id = this.rng.pick(this.run.trash);
-        this.spawnEnemy(id, e.tier + 0.4, ENEMY_APPROACH_SPAWN_X + (alive + i) * 0.07, 1.25);
-      }
+      this.queueBrace({ enemyId: e.id, kind: 'spike25', left: BRACE_SPIKE_S });
     }
   }
 
@@ -1047,7 +1127,17 @@ export class Battle {
     const id = this.primaryId;
     if (!id || !this.canCast(id)) return false;
     if (this.alive.length === 0) return false;
-    this.cast(id);
+    const clean = this.cleanLeft > 0;
+    const mul = clean ? cleanCastMul(stackIsFull(this.stackSnap())) : 1;
+    this.cleanLeft = 0;
+    this.cast(id, mul);
+    return true;
+  }
+
+  /** Tap during a brace windup. A miss leaves the phase for the timer. */
+  tryBrace(): boolean {
+    if (!this.brace) return false;
+    this.finishBrace(true);
     return true;
   }
 
@@ -1217,8 +1307,10 @@ export class Battle {
     return null;
   }
 
-  private cast(id: SkillId): void {
+  private cast(id: SkillId, cleanMul = 1): void {
     const def = SKILL_BY_ID[id];
+    this.cleanMul = cleanMul;
+    this.cleanSkill = cleanMul > 1 ? id : null;
     this.hero.energy -= this.skillCost(id);
     this.gainEnergy(ENERGY_ON_SKILL, false);
     const refund = this.heroInput.effects.skillEnergyRefund;
@@ -1232,7 +1324,7 @@ export class Battle {
     }
     this.lockT = CAST_LOCK;
     this.heroSwingAnim = 0.3;
-    this.events.push({ t: 'skill', id, name: def.name, ultimate: !!def.ultimate });
+    this.events.push({ t: 'skill', id, name: def.name, ultimate: !!def.ultimate, clean: cleanMul > 1 });
     if (def.ultimate && this.heroInput.effects.postUltDmgPct > 0) {
       this.buffs.postUltT = Math.max(this.buffs.postUltT, this.heroInput.effects.postUltDuration);
     }
@@ -1560,6 +1652,127 @@ export class Battle {
       default:
         break;
     }
+    if (this.buffs.spinT <= 0 && this.buffs.meteorT <= 0 && this.buffs.trapT <= 0) this.clearClean();
+  }
+
+  private clearClean(): void {
+    this.cleanMul = 1;
+    this.cleanSkill = null;
+  }
+
+  private stackSnap(): StackSnap {
+    const primary = this.primaryId;
+    let burn = 0;
+    let hunt = 0;
+    for (const e of this.alive) {
+      if (e.burn > burn) burn = e.burn;
+      if (e.hunt > hunt) hunt = e.hunt;
+    }
+    return {
+      playstyle: playstyleOf(primary),
+      primary,
+      cleave: this.buffs.cleaveStacks,
+      burn,
+      hunt,
+      ley: this.buffs.ley,
+      combo: this.buffs.combo,
+    };
+  }
+
+  /** Primary cast the AI would take on this tick (pack of 3, or a boss, in reach). */
+  private wantsPrimary(): boolean {
+    const primary = this.primaryId;
+    if (!primary || !this.canCast(primary)) return false;
+    const alive = this.alive;
+    if (alive.length === 0) return false;
+    const hasBoss = alive.some((e) => e.def.role === 'boss');
+    const front = this.frontEnemy();
+    const inReach = !!front && front.x <= HERO_X + this.reach;
+    return inReach && (alive.length >= 3 || hasBoss);
+  }
+
+  private syncClean(wallDt: number): void {
+    const id = this.primaryId;
+    const ready = !!id && this.canCast(id);
+    if (!ready || this.handsOff) {
+      this.cleanLeft = 0;
+      this.cleanLatched = false;
+      return;
+    }
+    if (!this.cleanLatched) {
+      this.cleanLatched = true;
+      this.cleanLeft = CLEAN_WINDOW_S;
+    }
+    if (this.cleanLeft > 0) this.cleanLeft = Math.max(0, this.cleanLeft - wallDt);
+  }
+
+  private queueBrace(pending: BracePending): void {
+    if (this.handsOff) {
+      this.applyBrace(pending, false);
+      return;
+    }
+    if (this.brace) this.braceQueue.push(pending);
+    else this.startBrace(pending);
+  }
+
+  private startBrace(pending: BracePending): void {
+    const e = this.enemies.find((x) => x.id === pending.enemyId);
+    if (!e || e.dead || e.hp <= 0) {
+      const next = this.braceQueue.shift();
+      if (next) this.startBrace(next);
+      return;
+    }
+    e.windup = true;
+    this.brace = pending;
+  }
+
+  private tickBrace(wallDt: number): void {
+    if (!this.brace) return;
+    const e = this.enemies.find((x) => x.id === this.brace!.enemyId);
+    if (!e || e.dead || e.hp <= 0) {
+      this.finishBrace(false);
+      return;
+    }
+    this.brace.left -= wallDt;
+    if (this.brace.left <= 0) this.finishBrace(false);
+  }
+
+  private finishBrace(tapped: boolean): void {
+    const pending = this.brace;
+    if (!pending) return;
+    this.brace = null;
+    const e = this.enemies.find((x) => x.id === pending.enemyId);
+    if (e) e.windup = false;
+    if (e && !e.dead && e.hp > 0) this.applyBrace(pending, tapped);
+    const next = this.braceQueue.shift();
+    if (next) this.startBrace(next);
+  }
+
+  private applyBrace(pending: BracePending, tapped: boolean): void {
+    const e = this.enemies.find((x) => x.id === pending.enemyId);
+    if (!e || e.dead || e.hp <= 0) return;
+    if (pending.kind === 'adds50') {
+      if (tapped) e.phaseHitMul = BRACE_HIT_MUL;
+      this.events.push({ t: 'shout', text: tapped ? 'Braced.' : 'Reinforcements!' });
+      const full = this.isClanRaid ? 3 : 2;
+      this.spawnAdds(bracedAddCount(full, tapped), e.tier, this.isClanRaid ? 1.1 : 0.8, -0.03);
+    } else if (pending.kind === 'spike75') {
+      e.atk *= spikeAtkMul(1.12, tapped);
+      this.events.push({ t: 'shout', text: tapped ? 'Braced.' : 'The Hungering stirs…' });
+    } else {
+      e.atk *= spikeAtkMul(1.18, tapped);
+      this.events.push({ t: 'shout', text: tapped ? 'Braced.' : 'Final hunger!' });
+      this.spawnAdds(bracedAddCount(2, tapped), e.tier + 0.4, 1.25, 0);
+    }
+    if (tapped) this.events.push({ t: 'brace' });
+  }
+
+  private spawnAdds(count: number, tier: number, hpMul: number, xShift: number): void {
+    const alive = this.alive.length;
+    for (let i = 0; i < count; i++) {
+      const id = this.rng.pick(this.run.trash);
+      this.spawnEnemy(id, tier, ENEMY_APPROACH_SPAWN_X + xShift + (alive + i) * 0.07, hpMul);
+    }
   }
 
   /** After a defeat with lives left: restart the current node at full health. */
@@ -1570,6 +1783,11 @@ export class Battle {
     this.buffs.shadowCharges = 1 + (this.heroInput.effects.shadowstepCharges ?? 0);
     this.cds = {};
     this.enemies = [];
+    this.brace = null;
+    this.braceQueue = [];
+    this.cleanLeft = 0;
+    this.cleanLatched = false;
+    this.clearClean();
     this.setState('walk');
     this.stateT = this.run.walkTime - 0.8;
   }

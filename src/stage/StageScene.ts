@@ -794,7 +794,12 @@ export class StageScene extends Phaser.Scene {
       view.bar.clear();
       return;
     }
-    s.setRotation(e.stunT > 0 ? Math.sin(this.clock * 30) * 0.05 : 0);
+    if (e.windup) {
+      s.setRotation(-0.22);
+      s.y -= H * 0.02;
+    } else {
+      s.setRotation(e.stunT > 0 ? Math.sin(this.clock * 30) * 0.05 : 0);
+    }
     if (e.hitFlash > 0) s.setTint(0xfff0dc);
     else if (e.shredT > 0) this.restTint(s, 0xffb0b0);
     else if (e.hunt > 0) this.restTint(s, 0xffc56a);

@@ -3142,8 +3142,9 @@ export function showResult(ctx: UIContext, r: RunResult): void {
     buttons = `<button class="btn stone" data-action="res-farm">Farm Dungeon</button>
       <button class="btn gold" data-action="res-retry">Retry Stage</button>`;
   } else if (r.kind === 'stageClear') {
-    body = `${fightBlock || '<p class="tagline">Stage cleared.</p>'}`;
-    buttons = `<button class="btn gold" data-action="res-ok">Continue</button>`;
+    body = `<p class="tagline">Stage cleared.</p>${fightBlock}`;
+    buttons = `<button class="btn gold" data-action="res-push">Push</button>
+      <button class="btn stone" data-action="res-camp">Camp</button>`;
   } else {
     body = `<p>${escapeHtml(r.note ?? '')}</p>${fightBlock}`;
     buttons = `<button class="btn gold" data-action="res-ok">${r.kind === 'actClear' ? 'Onward' : 'Back to Camp'}</button>`;
@@ -3151,7 +3152,14 @@ export function showResult(ctx: UIContext, r: RunResult): void {
   const sheetClass = r.kind === 'stageClear' ? 'sheet fight-sheet' : 'sheet';
   const el = ctx.openModal(
     `<div class="${sheetClass}"><h2>${escapeHtml(r.title)}</h2><div class="body">${body}</div><div class="btns">${buttons}</div></div>`,
-    {},
+    r.kind === 'stageClear'
+      ? {
+          onDismiss: () => {
+            if (g.inBattle && !g.save.settings.repeatStage) g.retreat();
+            ctx.closeModal();
+          },
+        }
+      : {},
   );
   el.addEventListener('click', (ev) => {
     const t = (ev.target as HTMLElement).closest('[data-action]') as HTMLElement | null;
@@ -3159,6 +3167,20 @@ export function showResult(ctx: UIContext, r: RunResult): void {
     switch (t.dataset.action) {
       case 'res-ok':
         ctx.closeModal();
+        break;
+      case 'res-push':
+        ctx.closeModal();
+        if (!g.inBattle) {
+          void ctx.ensureStage().then(() => {
+            g.startBattle();
+            ctx.setTab('camp');
+          });
+        }
+        break;
+      case 'res-camp':
+        if (g.inBattle) g.retreat();
+        ctx.closeModal();
+        ctx.setTab('camp');
         break;
       case 'res-farm':
         ctx.closeModal();

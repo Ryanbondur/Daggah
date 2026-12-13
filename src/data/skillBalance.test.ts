@@ -398,11 +398,14 @@ describe('third playstyle in saves and AI', () => {
         game.save.stagesCleared = 10;
         game.save.loadout = [...style.loadout];
         game.save.primary = style.primary;
+        game.save.settings.repeatStage = true;
         game.startBattle();
-        for (let i = 0; i < 900 && game.battle && game.battle.state !== 'cleared' && game.battle.state !== 'defeat'; i++) {
+        let dealt = 0;
+        for (let i = 0; i < 900 && game.battle && game.battle.state !== 'defeat'; i++) {
           game.tick(0.25);
+          dealt = Math.max(dealt, game.battle?.heroDamageDealt ?? 0);
         }
-        sum += game.battle?.heroDamageDealt ?? 0;
+        sum += dealt;
       }
       totals[style.name] = sum / 3;
     }
