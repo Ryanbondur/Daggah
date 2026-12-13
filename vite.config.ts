@@ -1,5 +1,6 @@
 import { defineConfig, type Plugin } from 'vitest/config';
 import { daggahApiPlugin } from './vite-plugin-api';
+import { daggahSwPlugin } from './vite-plugin-sw';
 
 /**
  * Login title and buttons. Preloading Inter and the HUD faces too kept the
@@ -43,7 +44,7 @@ function fontPreloadPlugin(): Plugin {
 // GitHub Pages overrides via `vite build --base /Daggah/` in deploy-pages.yml.
 export default defineConfig({
   base: '/',
-  plugins: [daggahApiPlugin(), fontPreloadPlugin()],
+  plugins: [daggahApiPlugin(), fontPreloadPlugin(), daggahSwPlugin()],
   build: {
     chunkSizeWarningLimit: 2000,
     rollupOptions: {
