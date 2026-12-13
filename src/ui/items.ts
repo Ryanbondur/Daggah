@@ -45,7 +45,7 @@ export function slotHtml(
     ? `<span class="bis-badge" title="BiS upgrade">${escapeHtml(opts.bisBadge)}</span>`
     : '';
   const label = opts.bisBadge
-    ? `${item.name} — BiS upgrade ${opts.bisBadge}`
+    ? `${item.name}. BiS upgrade ${opts.bisBadge}`
     : item.name;
   return `<button class="${cls}" style="${area}"${data} aria-label="${escapeHtml(label)}">
     ${safeImg(itemIcon(item))}

@@ -513,7 +513,7 @@ export class Game {
   mode: Mode = 'camp';
   lives = MAX_LIVES;
   paused = false;
-  chat: string[] = ['Welcome to Daggah. Tap Battle to begin.'];
+  chat: string[] = [];
   /** Authoritative sim result playing out on the Phaser stage before the breakdown modal. */
   pvpPlayback: PvpPlayback | null = null;
   /** Most recent Act / PvP fight summary (runtime; reopen from Camp). */
@@ -740,8 +740,8 @@ export class Game {
         hasClanforged,
         bannerPath: clanBannerAssetPath(hasClanforged),
         blurb: hasClanforged
-          ? `${CLANFORGED_BANNER_LABEL} · ${CLANFORGED_BANNER_BLURB}`
-          : 'Your clan hall — roster, record, and season standing.',
+          ? `${CLANFORGED_BANNER_LABEL}. ${CLANFORGED_BANNER_BLURB}`
+          : 'Your clan.',
         topMembers: topMembersByFightCp(clan.members),
         fightCp: undefined,
         source: 'player',
@@ -773,9 +773,7 @@ export class Game {
       isAi: !entry.isPlayer,
       hasClanforged,
       bannerPath: clanBannerAssetPath(hasClanforged),
-      blurb: opts?.live
-        ? 'Live season standings for this clan.'
-        : 'Rival clan on the season board.',
+      blurb: opts?.live ? 'Live standings.' : 'Season board.',
       topMembers: [],
       fightCp: undefined,
       source: opts?.live ? 'live' : 'aggregate',
@@ -804,8 +802,8 @@ export class Game {
       hasClanforged,
       bannerPath: clanBannerAssetPath(hasClanforged),
       blurb: hasClanforged
-        ? `${CLANFORGED_BANNER_LABEL} · ${CLANFORGED_BANNER_BLURB}`
-        : 'Living AI rival — season sim + played 4v4s.',
+        ? `${CLANFORGED_BANNER_LABEL}. ${CLANFORGED_BANNER_BLURB}`
+        : 'AI rival.',
       topMembers: topMembersByFightCp(living.members),
       fightCp: livingClanFightCp(living),
       source: 'living-ai',
@@ -1238,9 +1236,7 @@ export class Game {
       const yourCp = this.cp;
       const recCp = stageRecCp(act, stage);
       const underpowered = yourCp < recCp;
-      const farmHint = underpowered
-        ? 'Farm gear → retry: your CP is below this stage. Clear the act dungeon for set pieces, then push again.'
-        : 'Farm gear → retry: swap skills or farm the act dungeon for an edge, then push again.';
+      const farmHint = underpowered ? 'CP is under this stage.' : undefined;
       const fight = this.captureActFight({
         kind: 'stage',
         title,
@@ -1303,7 +1299,7 @@ export class Game {
     if (actCleared) {
       const a = getAct(act);
       const nextPlayable = ACTS.some((x) => x.id === act + 1);
-      this.say(`${a.name} cleared. ${a.dungeon?.name ?? 'Dungeon'} unlocked!`);
+      this.say(`${a.name} cleared. ${a.dungeon?.name ?? 'Dungeon'} is open.`);
       this.emit({
         t: 'result',
         result: {
@@ -1312,11 +1308,7 @@ export class Game {
           success: true,
           loot: [],
           xp: 0,
-          note: `${a.dungeon?.name ?? 'The dungeon'} is now open in Adventure. ${
-            nextPlayable
-              ? `Act ${act + 1} awaits.`
-              : 'Acts 7-10 arrive in a future update. Farm dungeons and gear up!'
-          }`,
+          note: nextPlayable ? `Act ${act + 1} is open.` : `${a.dungeon?.name ?? 'The dungeon'} is open.`,
           fight,
         },
       });
@@ -1441,9 +1433,9 @@ export class Game {
         .map((s) => s.id)
         .filter((id) => SKILL_BY_ID[id].unlockLevel > before && SKILL_BY_ID[id].unlockLevel <= res.level);
       this.refreshBattleHero(true);
-      this.say(`Level up! You are now Lv.${res.level}.`);
+      this.say(`Level ${res.level}.`);
       this.emit({ t: 'levelUp', level: res.level, newSkills });
-      for (const id of newSkills) this.say(`New skill unlocked: ${SKILL_BY_ID[id].name}.`);
+      for (const id of newSkills) this.say(`New skill: ${SKILL_BY_ID[id].name}.`);
       this.persist();
     }
     this.emit({ t: 'change' });
@@ -1792,7 +1784,7 @@ export class Game {
       heroName: this.heroFightName(),
       heroClass: this.save.heroClass,
       loot,
-      note: 'Instant Sweep — loot only (no combat telemetry).',
+      note: 'Loot only.',
     });
     this.lastFight = fight;
     this.emit({
@@ -1804,7 +1796,7 @@ export class Game {
         loot,
         xp,
         fight,
-        note: 'Instant Sweep — loot only (no combat telemetry).',
+        note: 'Loot only.',
       },
     });
     this.changed();
@@ -1865,7 +1857,7 @@ export class Game {
       heroName: this.heroFightName(),
       heroClass: this.save.heroClass,
       loot,
-      note: 'Instant Sweep — loot only (no combat telemetry).',
+      note: 'Loot only.',
     });
     this.lastFight = fight;
     this.emit({
@@ -1877,7 +1869,7 @@ export class Game {
         loot,
         xp,
         fight,
-        note: 'Instant Sweep — loot only (no combat telemetry).',
+        note: 'Loot only.',
       },
     });
     this.changed();
@@ -2262,7 +2254,7 @@ export class Game {
    */
   applyGearPreset(index: number): string | null {
     const preset = this.gearPresets[index];
-    if (!preset) return 'That loadout is empty — save your gear first.';
+    if (!preset) return 'That loadout is empty.';
     const result = resolveGearPresetSwap(
       this.save.gear,
       this.save.bag,
@@ -2339,7 +2331,7 @@ export class Game {
         lo[otherIdx] = id;
       } else if (lo.length >= BAR_SIZE) {
         if (replaceIndex === undefined || replaceIndex < 0 || replaceIndex >= lo.length) {
-          return 'Skill bar is full. Tap a bar slot to replace, then Equip.';
+          return 'Skill bar is full.';
         }
         const old = lo[replaceIndex]!;
         lo[replaceIndex] = id;
@@ -2349,7 +2341,7 @@ export class Game {
       }
     } else if (lo.length >= BAR_SIZE) {
       if (replaceIndex === undefined || replaceIndex < 0 || replaceIndex >= lo.length) {
-        return 'Skill bar is full. Tap a bar slot to replace, then Equip.';
+        return 'Skill bar is full.';
       }
       const old = lo[replaceIndex]!;
       lo[replaceIndex] = id;
@@ -2624,7 +2616,7 @@ export class Game {
     this.queueLoot(items, false);
     const partial =
       items.length < plan.slots.length
-        ? ` (${items.length}/${plan.slots.length} — dust ran out)`
+        ? ` (${items.length}/${plan.slots.length}, dust ran out)`
         : '';
     this.toast(
       `Crafted ${items.length} missing piece${items.length === 1 ? '' : 's'}${partial} (−${dustSpent} dust)`,
@@ -3245,7 +3237,7 @@ export class Game {
         publishClanHall(this.storage, this.save.clan);
       } else if (cloud.fallback) {
         publishClanHall(this.storage, this.save.clan);
-        this.toast('Clan cloud offline — hall saved on this device', 'info');
+        this.toast('Clan cloud offline. Hall saved on this device.', 'info');
       } else {
         this.save.clan = null;
         this.save.crystals += CLAN_CREATE_COST;
@@ -3261,7 +3253,7 @@ export class Game {
     }
 
     this.say(
-      `Clan ${this.save.clan.name} founded. Code ${this.save.clan.code}. Share the code so real players can join.`,
+      `Clan ${this.save.clan.name} founded. Code ${this.save.clan.code}.`,
     );
     this.toast(`Clan founded (−${CLAN_CREATE_COST} crystals)`, 'good');
     this.advanceTutorial('clan');
@@ -3464,7 +3456,7 @@ export class Game {
     if (!clean) return 'Enter a clan code.';
     const res = requestClanJoin(this.storage, clean, this.playerClanSnapshot());
     if (!res.ok) return res.error;
-    this.toast('Join request sent — waiting for officer approval', 'info');
+    this.toast('Join request sent. Waiting on an officer.', 'info');
     this.say(`Requested to join clan ${clean}.`);
     this.changed();
     return null;
@@ -3688,7 +3680,7 @@ export class Game {
     if (!this.save.clan) {
       this.save.clan = createClan(this.rng, 'Practice Hall', this.playerClanSnapshot());
       this.publishHall();
-      this.say(`Practice Hall opened (AI playtest clan). Code ${this.save.clan.code}.`);
+      this.say(`Practice Hall opened. Code ${this.save.clan.code}.`);
       this.changed();
     }
     const fillErr = this.fillAiClanRoster();
@@ -3802,7 +3794,7 @@ export class Game {
     this.lives = MAX_LIVES;
     this.acc = 0;
     this.say(
-      `Clan Raid begun — party of ${allies.length} (${this.clanRaidAttemptsLeft()}/${CLAN_RAID_WEEKLY_ATTEMPTS} left). Seals & fragments only.`,
+      `Clan Raid. Party of ${allies.length} (${this.clanRaidAttemptsLeft()}/${CLAN_RAID_WEEKLY_ATTEMPTS} left). Seals and fragments only.`,
     );
     this.emit({ t: 'run' });
     this.changed();
@@ -3891,7 +3883,7 @@ export class Game {
     let usedChallenge = false;
     if (opts?.challengeUp) {
       const nxt = nextBracket(built.natural);
-      if (!nxt) return { ok: false, error: 'Already Nightscar — no higher bracket.', status: 400, fallback: false };
+      if (!nxt) return { ok: false, error: 'Already Nightscar.', status: 400, fallback: false };
       const today = dayKey();
       if (!challengeUpAvailable(this.save.clanChallengeUpDayKey, today)) {
         return { ok: false, error: 'Challenge-up already used today.', status: 400, fallback: false };
@@ -3976,7 +3968,7 @@ export class Game {
       }
     } else if (opts?.challengeUp) {
       const nxt = nextBracket(natural);
-      if (!nxt) return 'Already Nightscar — no higher bracket.';
+      if (!nxt) return 'Already Nightscar.';
       const today = dayKey();
       if (!challengeUpAvailable(this.save.clanChallengeUpDayKey, today)) {
         return 'Challenge-up already used today.';
@@ -4245,7 +4237,7 @@ export class Game {
     if (!armorerOfferIndices(key).includes(index)) return 'Not in stock today.';
     if (this.save.clanArmorerBoughtDayKey === key) return 'Already bought today.';
     if (offer.nightscarOnly && !this.save.clanNightscarUnlocked) {
-      return 'Nightscar bracket unlock required for this piece.';
+      return 'Needs a Nightscar-bracket match.';
     }
     if (this.save.clanTokens < offer.cost) return `Need ${offer.cost} clan tokens.`;
     this.save.clanTokens -= offer.cost;
