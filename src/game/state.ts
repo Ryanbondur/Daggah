@@ -132,6 +132,15 @@ export interface Settings {
    * Offline catch-up ignores this and keeps advancing.
    */
   repeatStage: boolean;
+  /**
+   * Skip the Dungeon chest reveal and go straight to Spoils.
+   * Quiet / AFK catch-up always skips the reveal regardless of this flag.
+   */
+  skipLootReveal: boolean;
+  /**
+   * Optional vibration on chest reel ticks / Legendary land (default off).
+   */
+  haptics: boolean;
 }
 
 export interface SaveData {
@@ -294,6 +303,8 @@ export function defaultSave(now = Date.now()): SaveData {
       simplifiedMenus: true,
       landscapePhoneUi: true,
       repeatStage: false,
+      skipLootReveal: false,
+      haptics: false,
     },
     createdAt: now,
     clanTokens: 0,
@@ -565,6 +576,11 @@ function normalizeSettings(
     parsed && 'landscapePhoneUi' in parsed ? !!parsed.landscapePhoneUi : fresh.landscapePhoneUi;
   // Missing key stays off so a clear still waits for Push.
   merged.repeatStage = parsed && 'repeatStage' in parsed ? !!parsed.repeatStage : false;
+  // Missing key → off (show the chest); opt in to skip.
+  merged.skipLootReveal =
+    parsed && 'skipLootReveal' in parsed ? !!parsed.skipLootReveal : false;
+  // Missing key → off until the player opts in.
+  merged.haptics = parsed && 'haptics' in parsed ? !!parsed.haptics : false;
   return merged;
 }
 
