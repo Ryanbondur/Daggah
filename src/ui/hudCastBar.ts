@@ -5,23 +5,25 @@ import { skillIcon } from './assets';
 import { escapeHtml } from './escape';
 import { iconFallbackUri, safeImg } from './safeImage';
 
-/** Snapshot used to skip redundant DOM rewrites for the in-fight skill bar. */
+/**
+ * Stable key for the skill bar shell (loadout + primary only).
+ * Must NOT include cooldown / ready / clean — those patch in place.
+ */
+export function castSkillBarStructureKey(
+  loadout: readonly SkillId[],
+  primary: SkillId | null,
+): string {
+  return `${loadout.join(',')}|${primary ?? ''}`;
+}
+
+/** @deprecated Prefer {@link castSkillBarStructureKey}; kept for call-site clarity in tests. */
 export function castSkillBarKey(
   loadout: readonly SkillId[],
-  battle: Battle | null,
+  _battle: Battle | null,
   primary: SkillId | null,
-  cleaning: boolean,
+  _cleaning: boolean,
 ): string {
-  if (!battle) return `idle|${loadout.join(',')}`;
-  const parts = loadout.map((id) => {
-    const def = SKILL_BY_ID[id];
-    if (!def || def.passive) return `${id}:pas`;
-    const cd = Math.round(battle.cdFraction(id) * 100);
-    const ready = battle.canCast(id) ? 1 : 0;
-    const clean = cleaning && id === primary ? 1 : 0;
-    return `${id}:${cd}:${ready}:${clean}`;
-  });
-  return `${battle.state}|${parts.join('|')}`;
+  return castSkillBarStructureKey(loadout, primary);
 }
 
 /** Equipped skills as tappable cast buttons (cooldown sweep + ready/clean states). */
@@ -77,6 +79,63 @@ export function castSkillBarHtml(
     slots.push(`<span class="cast-skill empty" aria-hidden="true"></span>`);
   }
   return slots.join('');
+}
+
+export interface PatchCastSkillBarResult {
+  /** True only when the bar shell was rebuilt (loadout/primary change or empty). */
+  replaced: boolean;
+}
+
+/**
+ * Keep skill button nodes stable across combat ticks.
+ * Rebuilds only when the equipped set / primary changes; otherwise patches
+ * `--cd` and ready/disabled/clean classes in place (no img recreation).
+ */
+export function patchCastSkillBar(
+  root: HTMLElement,
+  loadout: readonly SkillId[],
+  battle: Battle,
+  primary: SkillId | null,
+  cleaning: boolean,
+): PatchCastSkillBarResult {
+  const structure = castSkillBarStructureKey(loadout, primary);
+  if (root.dataset.structure !== structure || root.childElementCount === 0) {
+    root.innerHTML = castSkillBarHtml(loadout, battle, primary, cleaning);
+    root.dataset.structure = structure;
+    return { replaced: true };
+  }
+
+  const children = root.children;
+  for (let i = 0; i < BAR_SIZE; i++) {
+    const id = loadout[i];
+    const el = children[i] as HTMLElement | undefined;
+    if (!el || !id) continue;
+    const def = SKILL_BY_ID[id];
+    if (!def || def.passive) continue;
+
+    const cd = battle.cdFraction(id);
+    const can = battle.canCast(id);
+    const isPrimary = primary === id;
+    const clean = !!(cleaning && isPrimary);
+
+    const cdPct = `${cd * 100}%`;
+    if (el.style.getPropertyValue('--cd') !== cdPct) {
+      el.style.setProperty('--cd', cdPct);
+    }
+    // classList.toggle with the same boolean does not restart CSS animations.
+    el.classList.toggle('ready', can);
+    el.classList.toggle('disabled', !can);
+    el.classList.toggle('clean', clean);
+    el.classList.toggle('primary', isPrimary);
+  }
+  return { replaced: false };
+}
+
+/** Clear the bar and forget its structure key (fight ended). */
+export function clearCastSkillBar(root: HTMLElement): void {
+  if (root.childElementCount === 0 && !root.dataset.structure) return;
+  root.innerHTML = '';
+  delete root.dataset.structure;
 }
 
 /** Fallback src when a skill icon fails — exported for tests. */

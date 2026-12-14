@@ -5,7 +5,7 @@ import { xpToNext } from '../data/xp';
 import { playSfx, unlockAudio } from '../game/audio';
 import { hudEnergyValues } from './hudEnergy';
 import { createHudDpsTracker } from './hudDps';
-import { castSkillBarHtml, castSkillBarKey } from './hudCastBar';
+import { clearCastSkillBar, patchCastSkillBar } from './hudCastBar';
 import type { SkillId } from '../data/types';
 import type { ClanLeaderboardEntry } from '../game/clan';
 import {
@@ -924,21 +924,16 @@ export function mountUI(
       if (costEl.textContent !== 'Battle') costEl.textContent = 'Battle';
     }
 
-    // Equipped skills replace the old System feed during live fights.
+    // Equipped skills: patch cooldown/ready in place (never rebuild per tick).
     const skillBar = $('#cast-skillbar');
     const showSkills = liveFight;
     assignIfChanged(hudStyle, 'skillbar-hide', showSkills ? '0' : '1', () => {
       skillBar.hidden = !showSkills;
     });
     if (showSkills && b) {
-      const key = castSkillBarKey(loadout, b, prim, cleaning);
-      assignIfChanged(hudStyle, 'skillbar', key, () => {
-        skillBar.innerHTML = castSkillBarHtml(loadout, b, prim, cleaning);
-      });
+      patchCastSkillBar(skillBar, loadout, b, prim, cleaning);
     } else if (!showSkills) {
-      assignIfChanged(hudStyle, 'skillbar', 'hidden', () => {
-        skillBar.innerHTML = '';
-      });
+      clearCastSkillBar(skillBar);
     }
     updateStageChrome();
   }
