@@ -146,14 +146,14 @@ describe('clan cosmetics (Clanforged crest)', () => {
     expect(liveOnly.source).toBe('live');
   });
 
-  it('persists Clanforged cosmetics across season reset', () => {
+  it('persists Clanforged cosmetics across character reset', () => {
     const game = new Game(memoryStorage(), mulberry32(7));
     game.pickClass('Rogue');
     const board = game.localLivingClanBoard();
     const topCode = board[0]!.code!;
     game.grantSeasonTop3Clanforged(board);
     expect(game.save.clanCosmetics.clanforgedCodes).toContain(topCode.toUpperCase());
-    game.resetSeasonLocal();
+    game.resetCharacterLocal();
     expect(game.save.clanCosmetics.clanforgedCodes).toContain(topCode.toUpperCase());
     expect(
       game.clanHasClanforgedBanner({ code: topCode, rank: 99, isPlayer: false }),

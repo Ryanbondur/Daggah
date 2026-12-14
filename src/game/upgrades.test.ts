@@ -71,7 +71,7 @@ describe('tutorial', () => {
     expect(TUTORIAL_STEPS).toHaveLength(6);
   });
 
-  it('skip on the first run sticks across season reset', () => {
+  it('skip on the first run sticks across character reset', () => {
     const game = new Game(memoryStorage(), mulberry32(3));
     game.pickClass('Warrior');
     expect(game.save.tutorial.everCompleted).toBe(false);
@@ -79,7 +79,7 @@ describe('tutorial', () => {
     expect(game.tutorialIsActive).toBe(false);
     expect(game.save.tutorial.skipped).toBe(true);
     expect(game.save.tutorial.everCompleted).toBe(true);
-    game.resetSeasonLocal();
+    game.resetCharacterLocal();
     expect(game.save.tutorial.everCompleted).toBe(true);
     expect(game.tutorialIsActive).toBe(false);
   });

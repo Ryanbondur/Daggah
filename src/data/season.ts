@@ -3,7 +3,7 @@
 export interface SeasonMilestoneDef {
   id: string;
   text: string;
-  /** Cosmetic title kept after the season wipe. */
+  /** Cosmetic title kept across season rollover and character reset. */
   title?: string;
   /** Rough day band for free track pacing (~every 3 days). */
   dayHint: number;

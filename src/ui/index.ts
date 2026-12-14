@@ -1019,6 +1019,9 @@ export function mountUI(
         if (game.pendingSeasonCeremony()) showSeasonCeremony(ctx);
         else if (!game.save.classPicked) showClassPick(ctx);
         break;
+      case 'character-reset':
+        if (!game.save.classPicked) showClassPick(ctx);
+        break;
       case 'chat':
         // System feed left the HUD; full log stays in the chat modal.
         break;

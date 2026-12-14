@@ -3,8 +3,8 @@
  * Requires username session. Falls back to localStorage when DB is missing.
  */
 import { authHeaders, readAuthSession, type Storage as AuthStorage } from './authSession';
-import { csrfHeaders } from './csrf';
 import type { ClanData, ClanPlayerSnapshot } from './clan';
+import { csrfHeaders } from './csrf';
 import type { Storage } from './state';
 
 export const CLAN_HALL_API_PATH = '/api/daggah-clan';

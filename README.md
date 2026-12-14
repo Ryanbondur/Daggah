@@ -45,7 +45,7 @@ Out of scope: realtime shared-HP multiplayer. Cross-device clan halls, season bo
 - Bottom nav: Camp · Skill · Battle · Adventure · Town.
 - Center **Battle**: start current stage; mid-fight toggles AUTO. Tap HUD skill icons to cast (clean-cast pulse on Primary).
 - Top-right HUD swords: start or retreat. Speed cycles unlocked multipliers (clan 4v4 locked to 1x).
-- Settings playtest tools: +500 XP, +1 Level, Clear Acts 1–10, +Keys +Crystals +Tokens, Roll 5 drops, **Fill AI roster**, **Queue vs AI**, Reset season, Reset save.
+- Settings playtest tools: +500 XP, +1 Level, Clear Acts 1–10, +Keys +Crystals +Tokens, Roll 5 drops, **Fill AI roster**, **Queue vs AI**, Reset character, Reset save.
 
 ## Project layout
 
@@ -65,7 +65,7 @@ art-src/     raw generated art → public/assets/
 1. Fast path: Settings → **Queue vs AI** (opens Practice Hall + bots + match), or Clan → **Queue vs AI**. Live **Queue 4v4** still waits for peers (Fight AI now mid-queue fills with bots).
 2. Clan Hall → **Fill AI roster** → **Queue 4v4** or **Queue vs AI** → result modal shows AI badges and token gain.
 3. Clan Armorer → buy Clanforged piece → compare/equip; 2/4pc bonuses show in hero sheet.
-4. Season Board → day timer; optional local season reset → class pick returns, clan kept.
+4. Settings → Reset character → confirm → class pick; clan membership/record and season timer stay.
 5. Reload: clan + tokens persist on `daggah.save` (same origin).
 6. Settings → Export save code, then Import on a fresh browser to restore progress.
 7. Settings → Cloud sync → Create / show code → Copy; on another device Paste code to restore → Sync now.

@@ -637,7 +637,7 @@ describe('dungeon key cost by act', () => {
     expect(game.save.keys).toBe(7);
   });
 
-  it('resetSave and resetSeasonLocal wipe act unlocks and dungeon progress', () => {
+  it('resetSave and resetCharacterLocal wipe act unlocks and dungeon progress', () => {
     const store = memoryStorage();
     const game = new Game(store, mulberry32(19));
     game.pickClass('Warrior');
@@ -646,13 +646,16 @@ describe('dungeon key cost by act', () => {
     game.save.currentStage = 20;
     game.save.nodeProgress = 3;
     game.save.crystals = 100;
+    game.save.clanTokens = 25;
 
-    game.resetSeasonLocal();
+    game.resetCharacterLocal();
     expect(game.save.stagesCleared).toBe(0);
     expect(game.save.currentStage).toBe(0);
     expect(game.save.nodeProgress).toBe(0);
     expect(game.save.dungeons).toEqual({});
     expect(game.save.classPicked).toBe(false);
+    expect(game.save.crystals).toBe(100);
+    expect(game.save.clanTokens).toBe(25);
 
     game.pickClass('Mage');
     game.devUnlockThroughAct(3);

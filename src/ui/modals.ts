@@ -389,7 +389,7 @@ export function showClassPick(ctx: UIContext): void {
   const el = ctx.openModal(
     `<div class="sheet class-pick">
       <h2>Choose Your Class</h2>
-      <p>Locked this season. Clan stays on reset.</p>
+      <p>Locked until character reset.</p>
       <div class="class-grid">${cards}</div>
     </div>`,
     { className: 'class-pick-dim' },
@@ -892,9 +892,8 @@ export function showSettings(ctx: UIContext): void {
           <button class="chip" data-action="dev-fill-ai">Fill AI roster (25)</button>
           <button class="chip" data-action="dev-practice-4v4">Queue vs AI</button>
         </div>
-        <h3>Season</h3>
-        <p>Wipes level, gear, gold, acts, and the clan record. Membership stays. Does not start the next season.</p>
-        <button class="chip" data-action="season-reset">Wipe season progress (playtest)</button>
+        <h3>Character</h3>
+        <button class="chip" data-action="character-reset" style="color:#8a281f">Reset character</button>
         <h3>Account</h3>
         ${
           (() => {
@@ -956,7 +955,6 @@ export function showSettings(ctx: UIContext): void {
     { onDismiss: () => ctx.closeModal() },
   );
   let armed = false;
-  let seasonArmed = false;
   let importArmed = false;
   let unlinkArmed = false;
   let logoutArmed = false;
@@ -1256,18 +1254,8 @@ export function showSettings(ctx: UIContext): void {
         showClanQueueWait(ctx, { practice: true });
         break;
       }
-      case 'season-reset':
-        if (!seasonArmed) {
-          seasonArmed = true;
-          t.textContent = 'Tap again to wipe season progress';
-        } else {
-          g.resetSeasonLocal();
-          if (!g.pendingSeasonCeremony()) {
-            ctx.closeModal();
-            ctx.skillStyle = 'bladestorm';
-            ctx.showClassPick();
-          }
-        }
+      case 'character-reset':
+        showCharacterResetConfirm(ctx);
         break;
       case 'export-save': {
         const code = g.exportSaveCode();
@@ -2478,7 +2466,6 @@ export function showSeasonBoard(ctx: UIContext): void {
       <b>${claimed ? 'Claimed' : ready ? 'Claim' : `Day ~${m.dayHint}`}</b>
     </button>`;
   }).join('');
-  let armed = false;
   const el = ctx.openModal(
     `<div class="sheet svc-sheet" aria-labelledby="sheet-title">
       ${sheetHead('Season Board')}
@@ -2497,7 +2484,6 @@ export function showSeasonBoard(ctx: UIContext): void {
         <h3>Local milestones</h3>
         <div class="milestone-list">${miles}</div>
         ${hallOfFameHtml(g.seasonLegacy.hallOfFame)}
-        <button class="chip" data-action="season-reset" style="color:#8a281f">Wipe season progress (playtest)</button>
       </div>
       <div class="btns"><button class="btn gold" data-action="close">Close</button></div>
     </div>`,
@@ -2515,18 +2501,38 @@ export function showSeasonBoard(ctx: UIContext): void {
         showSeasonBoard(ctx);
       }
     }
-    if (t.dataset.action === 'season-reset') {
-      if (!armed) {
-        armed = true;
-        t.textContent = 'Tap again to wipe season progress';
-      } else {
-        g.resetSeasonLocal();
-        if (!g.pendingSeasonCeremony()) {
-          ctx.closeModal();
-          ctx.skillStyle = 'bladestorm';
-          ctx.showClassPick();
-        }
-      }
+  });
+}
+
+/** Confirm sheet for character reset (Settings → Character). */
+export function showCharacterResetConfirm(ctx: UIContext): void {
+  const g = ctx.game;
+  const el = ctx.openModal(
+    `<div class="sheet" role="dialog" aria-labelledby="char-reset-title">
+      <h2 id="char-reset-title">Reset character?</h2>
+      <div class="body">
+        <p>Level, gear, gold, acts, and skills. Back to class pick.</p>
+        <p>Clan and season stay.</p>
+      </div>
+      <div class="btns">
+        <button type="button" class="btn stone" data-action="cancel">Cancel</button>
+        <button type="button" class="btn gold" data-action="confirm" style="color:#8a281f">Reset character</button>
+      </div>
+    </div>`,
+    { onDismiss: () => showSettings(ctx) },
+  );
+  el.addEventListener('click', (ev) => {
+    const t = (ev.target as HTMLElement).closest('[data-action]') as HTMLElement | null;
+    if (!t) return;
+    if (t.dataset.action === 'cancel') {
+      showSettings(ctx);
+      return;
+    }
+    if (t.dataset.action === 'confirm') {
+      g.resetCharacterLocal();
+      ctx.closeModal();
+      ctx.skillStyle = 'bladestorm';
+      ctx.showClassPick();
     }
   });
 }

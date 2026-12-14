@@ -2,8 +2,8 @@
  * Client-side username session for cloud saves.
  * Token stored in localStorage (same-origin); sent as x-daggah-session / Bearer.
  */
-import { csrfHeaders } from './csrf';
 import { sanitizePlainText } from '../util/text';
+import { csrfHeaders } from './csrf';
 
 export const AUTH_API_PATH = '/api/daggah-auth';
 export const SESSION_TOKEN_KEY = 'daggah.sessionToken';
