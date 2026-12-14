@@ -409,9 +409,11 @@ export function showClassPick(ctx: UIContext): void {
 
 export function salvageRewardLabel(item: Item): string {
   const v = salvageValue(item);
-  const dust = `<span class="chip">+${v.dust} dust</span>`;
-  if (v.crystals > 0) return `${dust} <span class="chip">+${v.crystals}✦</span>`;
-  return dust;
+  // One chip so dust / crystal yields never stack-overlap in a narrow Salvage button.
+  if (v.crystals > 0) {
+    return `<span class="chip">+${v.dust} dust · +${v.crystals}✦</span>`;
+  }
+  return `<span class="chip">+${v.dust} dust</span>`;
 }
 
 export function cmpBtnLabel(title: string, sub: string): string {

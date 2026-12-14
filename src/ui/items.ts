@@ -171,7 +171,7 @@ export function cardHtml(
   const req = levelLocked ? `<div class="req">Requires hero Lv.${o.reqLevel}</div>` : '';
   return `<div class="card ${o.cp !== undefined ? `cmp-side ${levelLocked ? 'locked' : o.cp > 0 ? 'better' : o.cp < 0 ? 'worse' : 'even'}` : ''}">
     <div class="hd">
-      <div>
+      <div class="hd-text">
         <div class="nm">${escapeHtml(item.name)}</div>
         <div class="meta"><div class="rar" data-rarity="${item.rarity}">${rarityLabel(item)}</div>
         <div>${slotName(item)}</div><div class="gl">Gear Level ${item.gearLevel}</div></div>

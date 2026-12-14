@@ -10,10 +10,11 @@ describe('compare prompt button labels', () => {
     );
   });
 
-  it('puts the salvage reward on one compact line', () => {
+  it('puts the salvage reward on one compact chip line', () => {
     const item = rollItem(mulberry32(3), { gearLevel: 5, rarity: 'rare', slot: 'weapon' });
     const label = salvageRewardLabel(item);
-    expect(label).toMatch(/^<span class="chip">\+\d+ dust<\/span>( <span class="chip">\+\d+✦<\/span>)?$/);
+    expect(label).toMatch(/^<span class="chip">\+\d+ dust( · \+\d+✦)?<\/span>$/);
     expect(label).not.toContain('Salvage');
+    expect(label.match(/class="chip"/g)?.length).toBe(1);
   });
 });

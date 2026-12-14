@@ -1871,16 +1871,23 @@ button {
   );
 }
 .card .hd {
-  display: flex;
-  justify-content: space-between;
-  gap: 1cqw;
-  align-items: flex-start;
+  position: relative;
+  display: block;
+  min-width: 0;
+  /* Reserve a fixed icon bay on the right so long names cannot shove .ic into the clip-path. */
+  padding-right: 16.5cqw;
+  min-height: 14cqw;
+}
+.card .hd-text {
+  min-width: 0;
+  padding-right: 0.5cqw;
 }
 .card .nm {
   font-family: var(--font-title);
   font-weight: 800;
   font-size: 4.4cqw;
   line-height: 1.05;
+  overflow-wrap: break-word;
   color: #f4efe3;
   text-shadow:
     0 0.35cqw 0 #1a1510,
@@ -1913,11 +1920,15 @@ button {
   font-family: var(--font-title);
 }
 .card .ic {
-  flex: none;
-  width: 15cqw;
-  height: 15cqw;
+  position: absolute;
+  top: 0;
+  right: 1.2cqw;
+  width: 14cqw;
+  height: 14cqw;
   display: grid;
   place-items: center;
+  overflow: hidden;
+  pointer-events: none;
 }
 .card .ic img {
   max-width: 100%;
@@ -2131,29 +2142,51 @@ button {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.4cqw;
-  padding: 1.8cqw 0.8cqw;
-  line-height: 1.1;
+  gap: 0.55cqw;
+  padding: 1.6cqw 1cqw 1.9cqw;
+  line-height: 1.15;
   clip-path: none;
   border-radius: 1.2cqw;
+  overflow: visible;
+}
+/* Equal columns: .btn.tan's global flex:0.82 was squeezing Salvage and stacking yield chips. */
+.cmp-btns > .btn.tan,
+.cmp-btns > .btn.gold,
+.cmp-btns > .btn.stone {
+  flex: 1 1 0;
 }
 .cmp-btns > .btn .bt {
   font-size: 3.6cqw;
   white-space: normal;
   text-wrap: balance;
 }
-.cmp-btns > .btn .bs .chip {
-  display: inline-block;
-  white-space: nowrap;
-}
 .cmp-btns > .btn .bs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0.35cqw 0.9cqw;
+  max-width: 100%;
   font-family: var(--font-body, inherit);
-  font-size: 2.7cqw;
+  font-size: 2.5cqw;
   font-weight: 700;
   letter-spacing: 0;
-  white-space: normal;
-  text-wrap: balance;
-  opacity: 0.9;
+  line-height: 1.15;
+  opacity: 0.95;
+}
+.cmp-btns > .btn .bs .chip {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  padding: 0.2cqw 0.75cqw;
+  font-size: inherit;
+  font-weight: 700;
+  line-height: 1.2;
+  color: inherit;
+  text-shadow: inherit;
+  background: rgba(0, 0, 0, 0.16);
+  border: 0.2cqw solid rgba(255, 255, 255, 0.22);
+  box-shadow: none;
 }
 .cmp-btns.cmp-secondary {
   margin-top: 1.6cqw;
@@ -6870,7 +6903,8 @@ img.safe-img:not([data-ok]) {
     padding: var(--ls-space-md) var(--ls-space-sm) var(--ls-space-sm);
   }
   #frame.landscape-phone .card .hd {
-    gap: var(--ls-space-xs);
+    padding-right: clamp(40px, 12svh, 56px);
+    min-height: clamp(36px, 11svh, 48px);
   }
   #frame.landscape-phone .card .nm {
     font-size: var(--ls-type-lg);
@@ -6883,6 +6917,8 @@ img.safe-img:not([data-ok]) {
     margin-top: var(--ls-space-2xs);
   }
   #frame.landscape-phone .card .ic {
+    top: 0;
+    right: 4px;
     width: clamp(36px, 11svh, 48px);
     height: clamp(36px, 11svh, 48px);
   }
