@@ -61,6 +61,7 @@ import {
   teamCpSum,
 } from '../game/clanBrackets';
 import { canApproveJoins, canKickAi, canPromoteDemote } from '../game/clan';
+import { LIFE_PROMPT_S } from '../game/engagement';
 import { CLAN_VENDOR, type RunResult } from '../game/game';
 import type { FightSummary } from '../game/fightSummary';
 import { defaultGearPresetName } from '../game/gearPresets';
@@ -3080,6 +3081,50 @@ export function maybeShowWhatsNew(ctx: UIContext): void {
   setTimeout(() => {
     if (!ctx.modalOpen) showWhatsNew(ctx);
   }, 400);
+}
+
+/** Short fall prompt: Spend a life, Retreat, or auto-spend after LIFE_PROMPT_S. */
+export function showLifePrompt(ctx: UIContext, livesLeft: number): void {
+  const g = ctx.game;
+  const lifeWord = livesLeft === 1 ? 'life' : 'lives';
+  let settled = false;
+  let timer = 0;
+  const settle = (fn: () => void) => {
+    if (settled) return;
+    settled = true;
+    window.clearTimeout(timer);
+    fn();
+    ctx.closeModal();
+  };
+  const el = ctx.openModal(
+    `<div class="sheet fight-sheet">
+      <h2>You fell</h2>
+      <div class="body"><p class="tagline">${livesLeft} ${lifeWord} left.</p></div>
+      <div class="btns">
+        <button type="button" class="btn gold" data-action="life-spend">Spend a life</button>
+        <button type="button" class="btn stone" data-action="life-retreat">Retreat</button>
+      </div>
+    </div>`,
+    {
+      onDismiss: () => {
+        settle(() => g.spendLife());
+      },
+    },
+  );
+  timer = window.setTimeout(() => {
+    settle(() => g.spendLife());
+  }, LIFE_PROMPT_S * 1000);
+  el.addEventListener('click', (ev) => {
+    const t = (ev.target as HTMLElement).closest('[data-action]') as HTMLElement | null;
+    if (!t) return;
+    if (t.dataset.action === 'life-spend') {
+      settle(() => g.spendLife());
+      return;
+    }
+    if (t.dataset.action === 'life-retreat') {
+      settle(() => g.retreatFromFall());
+    }
+  });
 }
 
 export function showResult(ctx: UIContext, r: RunResult): void {

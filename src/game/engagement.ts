@@ -15,6 +15,9 @@ export const BRACE_SPIKE_S = 0.8;
 /** Incoming phase hit after a brace: 40% less. */
 export const BRACE_HIT_MUL = 0.6;
 
+/** Wall-clock pause after a fall before a life is spent for you. */
+export const LIFE_PROMPT_S = 3;
+
 export interface StackSnap {
   playstyle: PlaystyleId | null;
   primary: SkillId | null;
