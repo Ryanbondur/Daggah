@@ -574,10 +574,16 @@ export class Game {
   /** Guards season sync against re-entry from publish/render. */
   private seasonSyncing = false;
   /**
-   * Clan 4v4 chest claim in flight for the current PvP result.
-   * Prefer server claim; local pure roll only when auth/DB is unavailable.
+   * Scored-win Clan chest armed for the current PvP result — claimed once from the
+   * victory sheet auto-roll (~2s), not at match resolve. Live claims wait on report.
    */
-  private pvpChestPromise: Promise<Item | null> = Promise.resolve(null);
+  private pendingClanChest: {
+    matchId?: string;
+    seed: number;
+    afterReport?: Promise<unknown>;
+  } | null = null;
+  /** In-flight / completed claim for this result — shared so re-renders cannot double-claim. */
+  private clanChestClaimOnce: Promise<Item | null> | null = null;
 
   constructor(storage?: Storage, rng: Rng = defaultRng) {
     this.storage = storage;
@@ -4338,39 +4344,65 @@ export class Game {
         members: this.save.clan!.members.length,
         humans: countHumanMembers(this.save.clan!.members),
       });
-      // Live chest: report first so the server can verify the win, then claim.
-      this.pvpChestPromise = scoreWin.counted
-        ? reported.then(() =>
-            this.claimClanChestAuthoritative({ matchId: live.matchId, seed: live.seed }),
-          )
-        : Promise.resolve(null);
+      // Arm only — claim runs once from the victory sheet auto-roll after report settles.
+      this.armPendingClanChest({
+        scored: scoreWin.counted,
+        matchId: live.matchId,
+        seed: live.seed,
+        afterReport: reported,
+      });
     } else {
-      this.beginClanChestClaim({ scored: scoreWin.counted, seed });
+      this.armPendingClanChest({ scored: scoreWin.counted, seed });
     }
     this.beginPvpPlayback(result, awarded, null);
     this.changed();
     return null;
   }
 
-  /** Await the Clan chest for the current PvP breakdown (null when none). */
-  takePvpChest(): Promise<Item | null> {
-    return this.pvpChestPromise;
+  /** True when a scored-win chest is still armed and has not started claiming. */
+  hasPendingClanChest(): boolean {
+    return this.pendingClanChest != null;
   }
 
   /**
-   * Server-authoritative chest when signed in; shared pure roller when offline/DB down.
-   * Never trusts a client-invented item blob from the network caller — only this path grants.
+   * Claim the armed Clan chest exactly once for the current PvP result.
+   * Safe across re-renders / reconnect retries — later calls share the same promise.
+   * Returns null when nothing was armed, cap reached, or claim failed.
    */
-  private beginClanChestClaim(opts: {
+  claimPendingClanChest(): Promise<Item | null> {
+    if (this.clanChestClaimOnce) return this.clanChestClaimOnce;
+    const pending = this.pendingClanChest;
+    this.pendingClanChest = null;
+    if (!pending) {
+      this.clanChestClaimOnce = Promise.resolve(null);
+      return this.clanChestClaimOnce;
+    }
+    this.clanChestClaimOnce = (async () => {
+      if (pending.afterReport) await pending.afterReport;
+      return this.claimClanChestAuthoritative({
+        matchId: pending.matchId,
+        seed: pending.seed,
+      });
+    })();
+    return this.clanChestClaimOnce;
+  }
+
+  /** @deprecated Prefer {@link claimPendingClanChest}; kept for call-site compatibility. */
+  takePvpChest(): Promise<Item | null> {
+    return this.claimPendingClanChest();
+  }
+
+  /** Arm (or clear) the post-victory auto-roll claim. Resets the once-guard for a new result. */
+  private armPendingClanChest(opts: {
     scored: boolean;
     matchId?: string;
     seed: number;
+    afterReport?: Promise<unknown>;
   }): void {
-    if (!opts.scored) {
-      this.pvpChestPromise = Promise.resolve(null);
-      return;
-    }
-    this.pvpChestPromise = this.claimClanChestAuthoritative(opts);
+    this.clanChestClaimOnce = null;
+    this.pendingClanChest = opts.scored
+      ? { matchId: opts.matchId, seed: opts.seed, afterReport: opts.afterReport }
+      : null;
   }
 
   private async claimClanChestAuthoritative(opts: {

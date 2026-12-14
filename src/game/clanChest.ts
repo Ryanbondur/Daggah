@@ -31,6 +31,9 @@ export const CLAN_CHEST_BONUS_SUBSTAT_RATE = 0.35;
 /** Daily chest cap (shares scored-win budget). */
 export const CLAN_CHEST_DAY_CAP = SEASON_WIN_DAY_CAP;
 
+/** Delay after Clan Victory appears before auto-claim + reel start. */
+export const CLAN_CHEST_AUTOROLL_MS = 2000;
+
 /** Set-piece rarity weights — Legendary hard-excluded (DG-96 guard). */
 export const CLAN_CHEST_SET_WEIGHTS: Record<Exclude<RarityId, 'legendary'>, number> = {
   common: 42,

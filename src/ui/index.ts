@@ -1061,9 +1061,8 @@ export function mountUI(
         break;
       case 'pvp':
         if (modalEl) closeModalInternal(false, { restoreFocus: false });
-        void game.takePvpChest().then((chest) => {
-          showPvpResult(ctx, e.result, e.tokens, chest);
-        });
+        // Victory sheet first; Clan chest auto-claims ~2s later (no tap).
+        showPvpResult(ctx, e.result, e.tokens);
         break;
       default:
         break;
