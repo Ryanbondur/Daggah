@@ -26,6 +26,7 @@ const CHROME = process.env.CHROME_PATH || '/usr/bin/google-chrome-stable';
 const PHONES = [
   { name: '844x390', width: 844, height: 390 },
   { name: '932x430', width: 932, height: 430 },
+  { name: '812x375', width: 812, height: 375 },
   { name: '667x375', width: 667, height: 375 },
   { name: '740x360', width: 740, height: 360 },
   { name: '800x360', width: 800, height: 360 },
@@ -675,6 +676,48 @@ async function measure(page) {
       if (!box) continue;
       if (box.r.height > 52 || box.r.width > Math.min(300, fr.width * 0.55)) {
         problems.push({ kind: 'toast-huge', text: label(el), h: Math.round(box.r.height), w: Math.round(box.r.width) });
+      }
+    }
+    // Quest/chest FAB cluster + DPS must stay clear of Camp/nav, orbs, level, crystals, and fight chrome.
+    if (frame.classList.contains('landscape-phone')) {
+      const pad = 3;
+      const hits = (a, b) =>
+        !(a.bottom + pad <= b.top || a.top >= b.bottom + pad || a.right + pad <= b.left || a.left >= b.right + pad);
+      const subjects = [];
+      const stack = document.querySelector('#quest-stack');
+      const fab = document.querySelector('#quest-fab');
+      const chest = document.querySelector('#camp-chest-fab');
+      const dps = document.querySelector('#hud-dps');
+      if (stack && see(stack)) subjects.push({ name: 'quest-stack', r: stack.getBoundingClientRect() });
+      if (fab && see(fab)) subjects.push({ name: 'quest-fab', r: fab.getBoundingClientRect() });
+      if (chest && see(chest)) subjects.push({ name: 'camp-chest-fab', r: chest.getBoundingClientRect() });
+      if (dps && see(dps)) subjects.push({ name: 'hud-dps', r: dps.getBoundingClientRect() });
+      const keepClear = document.querySelectorAll(
+        '.nav-btn, .hud-btn, .lvl-badge, .crystal-wallet, .orb, .orb .val, .speed-btn, #battle-btn, .xpbar',
+      );
+      for (const sub of subjects) {
+        for (const el of keepClear) {
+          const box = see(el);
+          if (!box) continue;
+          if (hits(sub.r, box.r)) {
+            problems.push({
+              kind: 'quest-overlap',
+              text: `${sub.name}×${el.id || el.className.toString().split(/\s+/).slice(0, 2).join('.') || label(el)}`,
+            });
+          }
+        }
+      }
+      // Chest must sit beside quest (same cluster), not mirrored stage-right.
+      if (fab && chest && see(fab) && see(chest)) {
+        const qr = fab.getBoundingClientRect();
+        const cr = chest.getBoundingClientRect();
+        const gap = cr.left - qr.right;
+        if (gap < -2 || gap > 24 || Math.abs(cr.top - qr.top) > 8) {
+          problems.push({
+            kind: 'chest-cluster',
+            text: `gap=${Math.round(gap)} dy=${Math.round(cr.top - qr.top)}`,
+          });
+        }
       }
     }
     return problems;

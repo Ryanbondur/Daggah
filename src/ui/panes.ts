@@ -159,7 +159,7 @@ function renderCampGear(ctx: UIContext): string {
   ].filter(Boolean);
   /* 4 buttons pack as 2×2; 5 (with Last fight) pack as 3 + a centered pair. */
   const utilCols = utilButtons.length > 4 ? 3 : 2;
-  /* Quests + camp chest live on persistent HUD FABs (not mixed into Gear).
+  /* Quests + camp chest share one HUD FAB cluster (not mixed into Gear).
      Bottom-left: CP + primary combat stats + secondary grid (fills the quest-strip hole). */
   return `<div class="gear-grid">${slots}</div>
     <div class="bottom-row">

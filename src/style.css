@@ -775,25 +775,30 @@ button {
 }
 
 /*
-  Quest Hub FAB + live DPS readout. Stack owns the absolute slot so the DPS
-  number sits directly under the daily mission button without layout shift when
-  the FAB hides in combat. DPS is display-only (pointer-events: none).
+  Quest Hub + camp chest FABs + live DPS. Stack owns the absolute slot so the
+  chest sits beside daily missions (same cluster), and DPS stays under the quest
+  column without layout shift when either FAB hides in combat.
+  DPS is display-only (pointer-events: none).
 */
 .quest-stack {
   position: absolute;
   left: max(0.6cqw, 4px);
   top: 14.5cqw;
   z-index: var(--z-mid-chrome);
-  width: max(44px, 9.2cqw);
-  height: calc(max(44px, 9.2cqw) + 1.35em);
+  --quest-fab-size: max(44px, 9.2cqw);
+  --quest-fab-gap: max(4px, 0.8cqw);
+  /* FAB + gap + one-line DPS (gap kept readable as a separate pip). */
+  --quest-dps-gap: max(7px, 1.2cqw);
+  width: calc(var(--quest-fab-size) * 2 + var(--quest-fab-gap));
+  height: calc(var(--quest-fab-size) + var(--quest-dps-gap) + 1.2em);
   pointer-events: none;
 }
 .quest-fab {
   position: absolute;
   left: 0;
   top: 0;
-  width: max(44px, 9.2cqw);
-  height: max(44px, 9.2cqw);
+  width: var(--quest-fab-size);
+  height: var(--quest-fab-size);
   padding: 0;
   border-radius: 50%;
   border: 0.45cqw solid #0d0c12;
@@ -814,8 +819,8 @@ button {
 .hud-dps {
   position: absolute;
   left: 0;
-  right: 0;
-  top: calc(max(44px, 9.2cqw) + 0.2cqw);
+  width: var(--quest-fab-size);
+  top: calc(var(--quest-fab-size) + var(--quest-dps-gap));
   text-align: center;
   font-family: var(--font-title);
   font-weight: 800;
@@ -917,15 +922,12 @@ button {
 }
 
 /*
-  Camp chest FAB: same disc as Quest Hub, mirrored to the stage-right edge so it
-  stays clear of quests, DPS, AUTO, skill bar, and the Camp parchment.
+  Camp chest FAB: same disc as Quest Hub, parked beside it in #quest-stack
+  (ready bang stays on the disc). Not mirrored to stage-right.
 */
 .camp-chest-fab {
-  position: absolute;
-  right: max(0.6cqw, 4px);
-  top: 14.5cqw;
-  left: auto;
-  z-index: var(--z-mid-chrome);
+  left: calc(var(--quest-fab-size) + var(--quest-fab-gap));
+  right: auto;
   pointer-events: auto;
 }
 .camp-chest-fab[hidden] {
@@ -6212,26 +6214,31 @@ img.safe-img:not([data-ok]) {
     border-radius: 3cqw;
   }
   /*
-    Landscape: keep the FAB on the same bottom row as chat/fight. There is no
-    safe strip under the button, so the DPS pip sits just above the FAB instead.
+    Landscape: park quest + chest + DPS as a compact left-edge column under the
+    avatar, clear of the bottom HUD strip (chat/orbs/lvl), Camp tab, crystals,
+    and fight. Chest stays beside quest — not under the crystal wallet.
   */
   #frame.landscape-phone .quest-stack {
-    top: auto;
-    bottom: max(1.2cqh, 6px);
-    left: calc(max(44px, min(8cqw, 46px)) + 2.4cqw);
-    width: max(44px, min(8cqw, 46px));
-    height: calc(max(44px, min(8cqw, 46px)) + 1.2em);
+    top: max(calc(0.4cqh + min(9cqw, 16cqh) + 1.4cqh), 52px);
+    bottom: auto;
+    left: max(0.8cqw, 4px);
+    --quest-fab-size: max(40px, min(7.2cqw, 44px));
+    --quest-fab-gap: max(3px, 0.7cqw);
+    --quest-dps-gap: max(5px, 1.1cqh);
+    width: calc(var(--quest-fab-size) * 2 + var(--quest-fab-gap));
+    height: calc(var(--quest-fab-size) + var(--quest-dps-gap) + 1.15em);
   }
   #frame.landscape-phone .quest-fab {
-    top: auto;
-    bottom: 0;
-    width: max(44px, min(8cqw, 46px));
-    height: max(44px, min(8cqw, 46px));
+    top: 0;
+    bottom: auto;
+    width: var(--quest-fab-size);
+    height: var(--quest-fab-size);
     border-width: 0.35cqw;
   }
   #frame.landscape-phone .hud-dps {
-    top: 0;
+    top: calc(var(--quest-fab-size) + var(--quest-dps-gap));
     bottom: auto;
+    width: var(--quest-fab-size);
     font-size: clamp(8px, 2.4cqh, 11px);
     -webkit-text-stroke-width: 0.18cqw;
   }
@@ -6240,16 +6247,13 @@ img.safe-img:not([data-ok]) {
     height: max(14px, 3cqh);
     font-size: max(10px, 2.2cqh);
   }
-  /*
-    Stage-right under the crystal wallet (not the bottom nav row). Sitting on
-    the bottom edge covered the Clan tab and blocked landscape audit clicks.
-  */
   #frame.landscape-phone .camp-chest-fab {
-    top: max(7.5cqh, 42px);
+    top: 0;
     bottom: auto;
-    right: calc(100% - var(--ls-stage-pct) + 0.6cqw);
-    width: max(44px, min(8cqw, 46px));
-    height: max(44px, min(8cqw, 46px));
+    left: calc(var(--quest-fab-size) + var(--quest-fab-gap));
+    right: auto;
+    width: var(--quest-fab-size);
+    height: var(--quest-fab-size);
     border-width: 0.35cqw;
   }
   #frame.landscape-phone .crystal-wallet img {
