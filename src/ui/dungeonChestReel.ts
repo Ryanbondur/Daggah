@@ -1,6 +1,7 @@
 import { RARITIES, SETS } from '../data/gear';
 import { CAPES } from '../data/capes';
 import type { HeroClass, Item, RarityId } from '../data/types';
+import { playSfx } from '../game/audio';
 import {
   LEGENDARY_CELEBRATION_MS,
   REEL_SKIP_DELAY_MS,
@@ -11,6 +12,7 @@ import {
   reelOffsetPx,
   reelPosition,
 } from '../game/dungeonChestReel';
+import { playHaptic } from '../game/haptics';
 import { mulberry32, type Rng } from '../game/rng';
 import { itemIcon } from './assets';
 import { escapeHtml } from './escape';
@@ -24,6 +26,8 @@ export interface MountDungeonChestReelOpts {
   sweep?: boolean;
   /** Snap without spinning (settings / reduced-motion callers). */
   instant?: boolean;
+  muted?: boolean;
+  haptics?: boolean;
   heroClass?: HeroClass;
   /** Optional RNG for display-only decoys (defaults to a hash of the prize id). */
   rng?: Rng;
@@ -83,10 +87,21 @@ export function dungeonChestReelHtml(prize: Item, sweep: boolean): string {
   </div>`;
 }
 
+function landFx(prize: Item, muted: boolean, haptics: boolean): void {
+  if (prize.rarity === 'legendary') {
+    playSfx('chestLegendary', muted);
+    playHaptic('chestLegendary', haptics);
+  } else {
+    playSfx('chestStop', muted);
+    playHaptic('chestStop', haptics);
+  }
+}
+
 /**
  * Drive the horizontal reel inside a mounted `.dungeon-chest` root.
  * Outcome is already `prize` — animation never re-rolls.
  * Uses transform-only motion; metrics are measured once after icons preload.
+ * Tick SFX/haptics fire on slot crossings, so they naturally slow as the reel coasts.
  */
 export function mountDungeonChestReel(
   root: HTMLElement,
@@ -100,6 +115,8 @@ export function mountDungeonChestReel(
   const sheet = root.closest('.sheet');
   const dim = root.closest('.dim');
 
+  const muted = !!opts.muted;
+  const hapticsOn = !!opts.haptics;
   const heroClass = opts.heroClass ?? 'Warrior';
   const rng = opts.rng ?? mulberry32(seedFromPrize(opts.prize));
   const decoys = buildReelDecoys(rng, {
@@ -167,6 +184,7 @@ export function mountDungeonChestReel(
         dim?.classList.remove('chest-legendary-flash');
       }, LEGENDARY_CELEBRATION_MS);
     }
+    landFx(opts.prize, muted, hapticsOn);
     opts.onLanded?.(opts.prize);
   };
 
@@ -178,6 +196,8 @@ export function mountDungeonChestReel(
     const slot = Math.floor(idx);
     if (slot !== lastSlot && slot >= 0) {
       lastSlot = slot;
+      playSfx('chestTick', muted);
+      playHaptic('chestTick', hapticsOn);
       opts.onTick?.();
     }
     applyTransform(idx);

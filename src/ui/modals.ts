@@ -3201,6 +3201,8 @@ export function showResult(ctx: UIContext, r: RunResult): void {
         prize: chestPrize,
         sweep: chestSweep,
         heroClass: g.save.heroClass,
+        muted: g.muted,
+        haptics: g.haptics,
         onLanded: () => unlockLootActions(),
       });
     } else {

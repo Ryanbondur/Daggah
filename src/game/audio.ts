@@ -1,6 +1,13 @@
-/** Tiny Web Audio SFX for hits/skills. No Phaser audio (disabled in boot). */
+/** Tiny Web Audio SFX for hits/skills/chest reel. No Phaser audio (disabled in boot). */
 
-export type SfxKind = 'hit' | 'skill' | 'crit' | 'heroHit';
+export type SfxKind =
+  | 'hit'
+  | 'skill'
+  | 'crit'
+  | 'heroHit'
+  | 'chestTick'
+  | 'chestStop'
+  | 'chestLegendary';
 
 let ctx: AudioContext | null = null;
 
@@ -57,6 +64,18 @@ export function playSfx(kind: SfxKind, muted: boolean): void {
         break;
       case 'heroHit':
         tone(110, 0.09, 'square', 0.04);
+        break;
+      case 'chestTick':
+        tone(880, 0.028, 'square', 0.028);
+        break;
+      case 'chestStop':
+        tone(320, 0.08, 'triangle', 0.05);
+        tone(180, 0.1, 'sine', 0.035, 0.03);
+        break;
+      case 'chestLegendary':
+        tone(520, 0.12, 'triangle', 0.055);
+        tone(780, 0.16, 'sine', 0.05, 0.05);
+        tone(1040, 0.2, 'triangle', 0.04, 0.1);
         break;
       default:
         break;
