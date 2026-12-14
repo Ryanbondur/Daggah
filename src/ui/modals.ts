@@ -3638,7 +3638,10 @@ export function showRaidDuelQueue(ctx: UIContext): void {
       .filter(Boolean)
       .join('<br>');
     open(
-      paint(`<p class="tagline"><b>${escapeHtml(title)}</b><br>${lines}</p>`, ''),
+      paint(
+        `<p class="tagline"><b>${escapeHtml(title)}</b><br>${lines}</p>`,
+        `<button type="button" class="btn primary" data-action="raid-duel-done">Done</button>`,
+      ),
       () => {
         ctx.closeModal();
         ctx.render();
@@ -3707,6 +3710,12 @@ export function showRaidDuelQueue(ctx: UIContext): void {
     const action = t.dataset.action;
     if (action === 'raid-duel-cancel') {
       leave();
+      return;
+    }
+    if (action === 'raid-duel-done') {
+      stop();
+      ctx.closeModal();
+      ctx.render();
       return;
     }
     if (action === 'raid-duel-accept' && matchId) {
