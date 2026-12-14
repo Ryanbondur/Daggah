@@ -169,6 +169,13 @@ describe('cast skill bar CSS', () => {
     );
   });
 
+  it('keeps a landscape center well so AUTO is not covered by skill hits', () => {
+    expect(css).toMatch(
+      /#frame\.landscape-phone\s+\.cast-skill:nth-child\(2\)\s*\{[^}]*margin-right:/s,
+    );
+    expect(css).toMatch(/\.battle-btn\s*\{[^}]*z-index:\s*14/s);
+  });
+
   it('recolors the original battle icon green/red with AUTO only in the cost label', () => {
     expect(css).toMatch(/\.battle-btn\.fighting\.auto-on::before\s*\{[^}]*#2fbf3a/s);
     expect(css).toMatch(/\.battle-btn\.fighting\.auto-off::before\s*\{[^}]*#e03a28/s);

@@ -1765,7 +1765,9 @@ export class Game {
   toggleAutoCast(): void {
     this.save.settings.autoCast = !this.save.settings.autoCast;
     this.battle?.setAutoCast(this.save.settings.autoCast);
-    this.changed();
+    // Persist without a full pane rebuild — updateHud already mirrors auto-on/off
+    // every frame, and a mid-tap render was eating touch clicks.
+    this.persist();
   }
 
   get autoCast(): boolean {

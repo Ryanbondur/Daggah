@@ -1582,12 +1582,16 @@ button {
   /* Float into parchment, but clamp so SE stays tappable and Pro Max does not dominate */
   width: clamp(72px, 20cqw, 92px);
   height: clamp(92px, 24.5cqw, 118px);
-  z-index: 12;
+  /* Above skill-bar hit targets when the orb overlaps the HUD strip. */
+  z-index: 14;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: flex-end;
   touch-action: manipulation;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
 }
 .battle-btn .frame-img {
   position: absolute;
@@ -6146,6 +6150,13 @@ img.safe-img:not([data-ok]) {
     gap: 0.5cqw;
     justify-content: center;
     align-items: center;
+  }
+  /*
+    4-slot bar: open a center well so #battle-btn (AUTO) is not covered by
+    skill hit targets when the orb floats up into the HUD strip.
+  */
+  #frame.landscape-phone .cast-skill:nth-child(2) {
+    margin-right: clamp(56px, 11cqw, 76px);
   }
   #frame.landscape-phone .cast-skill {
     width: var(--ls-touch);

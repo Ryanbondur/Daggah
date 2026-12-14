@@ -6,6 +6,7 @@ import { playSfx, unlockAudio } from '../game/audio';
 import { hudEnergyValues } from './hudEnergy';
 import { createHudDpsTracker } from './hudDps';
 import { clearCastSkillBar, patchCastSkillBar } from './hudCastBar';
+import { battleControlKind, bindBattleControl } from './battleControl';
 import type { SkillId } from '../data/types';
 import type { ClanLeaderboardEntry } from '../game/clan';
 import {
@@ -1105,9 +1106,57 @@ export function mountUI(
   frame.addEventListener('pointerup', cancelStatTipHold);
   frame.addEventListener('pointercancel', cancelStatTipHold);
 
+  /**
+   * AUTO / Battle / Brace on #battle-btn: pointerup on the stable #frame
+   * (never rebuilt per tick). A mid-gesture HUD class patch must not drop taps.
+   */
+  const activateBattleControl = (): void => {
+    if (modalEl) return;
+    const kind = battleControlKind({
+      mode: game.mode === 'pvp' ? 'pvp' : game.inBattle ? 'battle' : 'idle',
+      bracing: !!game.battle?.bracing,
+      canSkipPvp: game.canSkipPvpPlayback,
+    });
+    switch (kind) {
+      case 'pvp-skip':
+        game.finishPvpPlayback();
+        break;
+      case 'pvp-locked':
+        game.toast('Skip unlocks after 15s', 'info');
+        break;
+      case 'brace':
+        game.brace();
+        break;
+      case 'toggle-auto':
+        game.toggleAutoCast();
+        break;
+      case 'start':
+        void withStage(() => {
+          game.startBattle();
+          // Wide tabs cover the HUD; Camp gear restores HP/EN orbs + retreat.
+          ctx.campPane = 'gear';
+          if (ctx.tab !== 'camp') ctx.setTab('camp');
+          else ctx.render();
+        });
+        break;
+    }
+  };
+  bindBattleControl({
+    host: frame,
+    isBattleTarget: (t) => {
+      const el = t as HTMLElement | null;
+      if (!el?.closest) return false;
+      if (el.closest('#modal-root')) return false;
+      return !!el.closest('#battle-btn, [data-action="battle"]');
+    },
+    activate: activateBattleControl,
+  });
+
   frame.addEventListener('click', (ev) => {
     const target = ev.target as HTMLElement;
     if (target.closest('#modal-root')) return;
+    // Battle control is handled by bindBattleControl (pointerup + click capture).
+    if (target.closest('#battle-btn, [data-action="battle"]')) return;
     const tabBtn = target.closest('[data-tab]') as HTMLElement | null;
     if (tabBtn) {
       ctx.setTab(tabBtn.dataset.tab as Tab);
@@ -1122,23 +1171,6 @@ export function mountUI(
     switch (d.action) {
       case 'stat-tip':
         showGearStatTip(el, d.tip ?? '');
-        break;
-      case 'battle':
-        if (game.mode === 'pvp') {
-          if (game.canSkipPvpPlayback) game.finishPvpPlayback();
-          else game.toast('Skip unlocks after 15s', 'info');
-        } else if (game.inBattle) {
-          if (game.battle?.bracing) game.brace();
-          else game.toggleAutoCast();
-        } else {
-          void withStage(() => {
-            game.startBattle();
-            // Wide tabs cover the HUD; Camp gear restores HP/EN orbs + retreat.
-            ctx.campPane = 'gear';
-            if (ctx.tab !== 'camp') ctx.setTab('camp');
-            else ctx.render();
-          });
-        }
         break;
       case 'cast-skill': {
         const id = d.id as SkillId | undefined;
