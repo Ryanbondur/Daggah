@@ -160,11 +160,11 @@ function renderCampGear(ctx: UIContext): string {
   /* 4 buttons pack as 2×2; 5 (with Last fight) pack as 3 + a centered pair. */
   const utilCols = utilButtons.length > 4 ? 3 : 2;
   /* Quests live on the persistent side Quest Hub button (not mixed into Gear).
-     Bottom-left: compact CP + key combat stats (fills the hole left by the quest strip). */
+     Bottom-left: CP + primary combat stats + secondary grid (fills the quest-strip hole). */
   return `<div class="gear-grid">${slots}</div>
     <div class="bottom-row">
       <div class="gear-readout-stack">
-        ${gearCombatReadoutHtml(g.totals)}
+        ${gearCombatReadoutHtml(g.totals, { gear: g.save.gear })}
       </div>
       <div class="gear-actions" data-utils="${utilButtons.length}" data-cols="${utilCols}">
         <div class="round-btns gear-utils">${utilButtons.join('')}</div>

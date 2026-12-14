@@ -1075,26 +1075,28 @@ button {
 }
 .bottom-row {
   display: flex;
-  align-items: flex-end;
+  align-items: stretch;
   justify-content: flex-start;
   gap: 8px;
   min-height: 0;
   height: auto;
   flex: none;
-  padding-inline: 0;
+  /* #app already pads env(safe-area-inset-*); keep a hair of room above the torn edge. */
+  padding-bottom: 2px;
   margin-bottom: 0;
   position: relative;
   z-index: 4;
 }
-/* Tutorial spans the stats column so nothing blank sits to its left. */
+/* Stats column: center plaque in the hole left of the utility buttons. */
 .gear-readout-stack {
   flex: 1 1 auto;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
+  justify-content: center;
+  align-items: center;
   gap: 4px;
-  align-self: flex-end;
+  align-self: stretch;
 }
 /* With Tutorial, the bar grows to the button column so no parchment strip sits beside it. */
 .gear-readout-stack:has(.tut-chip) {
@@ -1113,17 +1115,18 @@ button {
   padding: 4px 8px !important;
   font-size: clamp(11px, 2.4cqw, 13px) !important;
 }
-/* Compact CP + ATK/DEF/HP/EN — ink on parchment, height hugs the two lines */
+/* CP + primary row + compact secondary grid — ink on parchment, fills the left column */
 .gear-combat-readout {
   flex: none;
   align-self: stretch;
   min-width: 0;
-  width: auto;
+  width: 100%;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 1px;
-  padding: 4px 10px 5px;
+  gap: 2px;
+  padding: 5px 8px 6px;
   color: var(--ink);
   background: rgba(40, 34, 24, 0.08);
   border: 1px solid rgba(60, 54, 44, 0.32);
@@ -1134,6 +1137,7 @@ button {
 .gear-combat-readout .gcr-power {
   display: flex;
   align-items: baseline;
+  justify-content: center;
   gap: 6px;
   line-height: 1;
 }
@@ -1154,15 +1158,17 @@ button {
 .gear-combat-readout .gcr-stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0 8px;
+  gap: 0 6px;
   min-width: 0;
 }
 .gear-combat-readout .gcr-stat {
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: 0;
   min-width: 0;
   line-height: 1.05;
+  text-align: center;
 }
 .gear-combat-readout .gcr-stat .gcr-k {
   font-family: var(--font-title);
@@ -1180,6 +1186,39 @@ button {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.gear-combat-readout .gcr-secondary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px 4px;
+  min-width: 0;
+  margin-top: 1px;
+  padding-top: 3px;
+  border-top: 1px solid rgba(60, 54, 44, 0.22);
+}
+.gear-combat-readout .gcr-sec {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  min-width: 0;
+  line-height: 1.05;
+  text-align: center;
+}
+.gear-combat-readout .gcr-sec .gcr-k {
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: clamp(8px, 1.7cqw, 10px);
+  letter-spacing: 0.03em;
+  color: #6a5c4a;
+}
+.gear-combat-readout .gcr-sec .gcr-v {
+  font-family: var(--font-num);
+  font-weight: 400;
+  font-size: clamp(10px, 2.3cqw, 12px);
+  color: #3a3228;
+  white-space: nowrap;
+}
 /* Tutorial sits on the button cluster; buttons pack with no empty cells. */
 .gear-actions {
   --gear-btn: max(44px, 9.2cqw);
@@ -1187,7 +1226,7 @@ button {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  justify-content: flex-end;
+  justify-content: center;
   gap: 6px;
   flex: none;
   margin-left: auto;
@@ -5978,8 +6017,9 @@ img.safe-img:not([data-ok]) {
     flex: 1 1 auto;
   }
   #frame.landscape-phone .gear-combat-readout {
-    padding: 3px 8px 4px;
-    gap: 0;
+    width: 100%;
+    padding: 3px 6px 4px;
+    gap: 1px;
   }
   #frame.landscape-phone .gear-combat-readout .gcr-power .gcr-k {
     font-size: max(10px, min(2.2cqw, 12px));
@@ -5992,6 +6032,16 @@ img.safe-img:not([data-ok]) {
   }
   #frame.landscape-phone .gear-combat-readout .gcr-stat .gcr-v {
     font-size: max(11px, min(2.4cqw, 13px));
+  }
+  #frame.landscape-phone .gear-combat-readout .gcr-secondary {
+    gap: 0 3px;
+    padding-top: 2px;
+  }
+  #frame.landscape-phone .gear-combat-readout .gcr-sec .gcr-k {
+    font-size: max(7px, min(1.5cqw, 9px));
+  }
+  #frame.landscape-phone .gear-combat-readout .gcr-sec .gcr-v {
+    font-size: max(9px, min(2cqw, 11px));
   }
   #frame.landscape-phone .slot .lv {
     font-size: max(9px, min(1.8cqw, 11px));
