@@ -836,7 +836,7 @@ export function mountUI(
       hudDpsCombat = dpsActive;
     }
     const dpsView = liveDmg
-      ? hudDps.sample(liveDmg.t, liveDmg.dmg, true)
+      ? hudDps.sample(liveDmg.t, liveDmg.dmg, true, liveDmg.encounterId)
       : hudDps.sample(0, 0, false);
     assignIfChanged(hudStyle, 'dps-text', dpsView.text, () => {
       dpsEl.textContent = dpsView.text;
@@ -948,12 +948,15 @@ export function mountUI(
     $(sel).textContent = v;
   }
 
-  /** Player damage total for the live HUD DPS meter (stage/dungeon or 4v4). */
-  function liveHeroDamage(): { t: number; dmg: number } | null {
+  /**
+   * Encounter-scoped damage for the HUD DPS meter (stage/dungeon room or 4v4).
+   * `t` / `dmg` are for the current encounter only — not the whole run.
+   */
+  function liveHeroDamage(): { t: number; dmg: number; encounterId: string | number } | null {
     if (game.mode === 'pvp' && game.pvpPlayback) {
       const pb = game.pvpPlayback;
       const me = pb.fighters.find((f) => f.isPlayer);
-      if (!me) return { t: pb.t, dmg: 0 };
+      if (!me) return { t: pb.t, dmg: 0, encounterId: 'pvp' };
       let dmg = 0;
       const end = Math.min(pb.nextIdx, pb.result.playback.length);
       for (let i = 0; i < end; i++) {
@@ -962,10 +965,18 @@ export function mountUI(
         if (ev.team !== me.team || ev.actor !== me.name) continue;
         dmg += ev.dmg;
       }
-      return { t: Math.max(0, pb.t), dmg };
+      // One 4v4 playback = one encounter; a new match creates a new playback.
+      return { t: Math.max(0, pb.t), dmg, encounterId: 'pvp' };
     }
     const b = game.battle;
-    if (game.inBattle && b) return { t: b.time, dmg: b.heroDamageDealt };
+    // Only meter during fight nodes (packs / rooms / bosses), not walk/rest.
+    if (game.inBattle && b && b.state === 'fight' && b.encounterId > 0) {
+      return {
+        t: b.encounterElapsed,
+        dmg: b.encounterDamage,
+        encounterId: b.encounterId,
+      };
+    }
     return null;
   }
 

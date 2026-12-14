@@ -1,7 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { createHudDpsTracker, formatHudDps, HUD_DPS_WINDOW_S } from './hudDps';
+import { createHudDpsTracker, formatHudDps, HUD_DPS_HOLD_S } from './hudDps';
+import { ACTS } from '../data/acts';
+import { emptySetEffects } from '../data/gear';
+import type { Stats } from '../data/types';
+import { Battle, STEP, type HeroInput, type RunDef } from '../game/combat';
+import { mulberry32 } from '../game/rng';
 
 const css = readFileSync(resolve(import.meta.dirname, '../style.css'), 'utf8');
 
@@ -14,51 +19,139 @@ describe('formatHudDps', () => {
   });
 });
 
-describe('createHudDpsTracker', () => {
-  it('reports smoothed DPS over a short rolling window', () => {
-    const meter = createHudDpsTracker({ windowSec: 4, smooth: 1 });
-    meter.sample(0, 0, true);
-    meter.sample(1, 40, true);
-    meter.sample(2, 80, true);
-    const mid = meter.sample(3, 120, true);
-    expect(mid.live).toBe(true);
-    expect(mid.value).toBeCloseTo(40, 5);
-    expect(mid.text).toBe('40.0');
-    expect(meter.sample(0, 0, true).live).toBe(false);
+describe('createHudDpsTracker encounter average', () => {
+  it('reports average DPS as total damage / elapsed encounter time', () => {
+    const meter = createHudDpsTracker({ holdSec: 1, smooth: 1 });
+    meter.sample(0, 0, true, 1);
+    meter.sample(0.5, 20, true, 1);
+    // Still in the hold window.
+    expect(meter.sample(0.9, 40, true, 1).text).toBe('0.0');
+    expect(meter.sample(0.9, 40, true, 1).live).toBe(false);
+
+    const afterHold = meter.sample(2, 80, true, 1);
+    expect(afterHold.live).toBe(true);
+    expect(afterHold.value).toBeCloseTo(40, 5); // 80 / 2
+    expect(afterHold.text).toBe('40.0');
+
+    const later = meter.sample(4, 120, true, 1);
+    expect(later.value).toBeCloseTo(30, 5); // 120 / 4
+    expect(later.text).toBe('30.0');
   });
 
-  it('drops damage older than the window', () => {
-    const meter = createHudDpsTracker({ windowSec: HUD_DPS_WINDOW_S, smooth: 1 });
-    meter.sample(0, 0, true);
-    meter.sample(1, 100, true);
-    // After the first burst, steady 10 dmg/s inside a later window.
-    meter.sample(5, 100, true);
-    meter.sample(6, 110, true);
-    meter.sample(7, 120, true);
-    const late = meter.sample(8, 130, true);
-    expect(late.value).toBeCloseTo(7.5, 5);
-    expect(late.text).toBe('7.5');
+  it('resets to 0.0 when the encounter id changes', () => {
+    const meter = createHudDpsTracker({ holdSec: 1, smooth: 1 });
+    meter.sample(0, 0, true, 1);
+    meter.sample(2, 100, true, 1);
+    expect(meter.sample(2, 100, true, 1).value).toBeCloseTo(50, 5);
+
+    const next = meter.sample(0.2, 0, true, 2);
+    expect(next.value).toBe(0);
+    expect(next.text).toBe('0.0');
+    expect(next.live).toBe(false);
+
+    // New encounter still holds through the first second.
+    expect(meter.sample(0.8, 40, true, 2).text).toBe('0.0');
+    const settled = meter.sample(2, 60, true, 2);
+    expect(settled.value).toBeCloseTo(30, 5);
   });
 
-  it('dims to a calm 0.0 placeholder when leaving combat', () => {
-    const meter = createHudDpsTracker({ smooth: 1 });
-    meter.sample(0, 0, true);
-    meter.sample(2, 80, true);
-    expect(meter.sample(2, 80, true).value).toBeGreaterThan(0);
+  it('dims to 0.0 when leaving combat', () => {
+    const meter = createHudDpsTracker({ smooth: 1, holdSec: 0.5 });
+    meter.sample(0, 0, true, 1);
+    meter.sample(2, 80, true, 1);
+    expect(meter.sample(2, 80, true, 1).value).toBeGreaterThan(0);
     const last = meter.sample(3, 80, false);
     expect(last.live).toBe(false);
     expect(last.text).toBe('0.0');
     expect(last.value).toBe(0);
   });
 
-  it('reset clears the rolling samples', () => {
-    const meter = createHudDpsTracker({ smooth: 1 });
-    meter.sample(0, 0, true);
-    meter.sample(2, 100, true);
+  it('reset clears the average', () => {
+    const meter = createHudDpsTracker({ smooth: 1, holdSec: 0 });
+    meter.sample(0, 0, true, 1);
+    meter.sample(2, 100, true, 1);
     meter.reset();
-    const next = meter.sample(0, 0, true);
+    const next = meter.sample(0, 0, true, 1);
     expect(next.value).toBe(0);
     expect(next.text).toBe('0.0');
+  });
+
+  it('uses the default hold of one second', () => {
+    expect(HUD_DPS_HOLD_S).toBe(1);
+  });
+});
+
+describe('Battle encounter DPS scope', () => {
+  const stats = (): Stats => ({
+    atk: 400,
+    def: 80,
+    hp: 500000,
+    critRate: 0,
+    critDmg: 0,
+    skillPower: 0,
+    haste: 0,
+    energyRegen: 0,
+  });
+
+  function hero(): HeroInput {
+    return {
+      level: 20,
+      heroClass: 'Warrior',
+      stats: stats(),
+      effects: emptySetEffects(),
+      loadout: ['cleave', 'whirlwind'],
+      primary: 'whirlwind',
+    };
+  }
+
+  function twoFightRun(): RunDef {
+    const act = ACTS[0]!;
+    return {
+      kind: 'stage',
+      title: 'Test',
+      bg: act.bg,
+      actId: 1,
+      nodes: [
+        { type: 'trash', tier: 1, recLevel: 1 },
+        { type: 'trash', tier: 1, recLevel: 1 },
+      ],
+      trash: [...act.trash],
+      elite: act.elite,
+      boss: act.boss,
+      startNode: 0,
+      startEnergy: 1,
+      walkTime: STEP,
+    };
+  }
+
+  it('bumps encounter id and isolates damage per fight node', () => {
+    const b = new Battle(twoFightRun(), hero(), mulberry32(42));
+    expect(b.encounterId).toBe(0);
+    let guard = 0;
+    while (b.state !== 'fight' && guard < 40) {
+      b.update(STEP);
+      guard += 1;
+    }
+    expect(b.state).toBe('fight');
+    expect(b.encounterId).toBe(1);
+    const firstId = b.encounterId;
+    const base = b.heroDamageDealt;
+
+    // Deal some time in the first pack.
+    for (let i = 0; i < 20; i++) b.update(STEP);
+    const dmgInFirst = b.encounterDamage;
+    expect(b.encounterElapsed).toBeGreaterThan(0);
+    expect(dmgInFirst).toBe(b.heroDamageDealt - base);
+
+    // Clear the pack and walk into the next fight.
+    guard = 0;
+    while (b.encounterId === firstId && guard < 5000) {
+      b.update(STEP);
+      guard += 1;
+    }
+    expect(b.encounterId).toBeGreaterThan(firstId);
+    expect(b.encounterDamage).toBe(0);
+    expect(b.encounterElapsed).toBeGreaterThanOrEqual(0);
   });
 });
 
