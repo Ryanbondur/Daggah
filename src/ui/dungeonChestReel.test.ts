@@ -4,11 +4,13 @@ import { rollItem } from '../data/gear';
 import { REEL_DURATION_MS } from '../game/dungeonChestReel';
 import { mulberry32 } from '../game/rng';
 import { dungeonChestReelHtml, mountDungeonChestReel } from './dungeonChestReel';
+import * as safeImage from './safeImage';
 
 describe('dungeonChestReel UI', () => {
   afterEach(() => {
     document.body.innerHTML = '';
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it('renders Dungeon chest copy and Skip control', () => {
@@ -26,7 +28,8 @@ describe('dungeonChestReel UI', () => {
     expect(html).toContain('Best find of the run');
   });
 
-  it('instant / reduced-motion lands on the prize id', () => {
+  it('instant / reduced-motion lands on the prize id after preload', async () => {
+    vi.spyOn(safeImage, 'preloadImages').mockResolvedValue(undefined);
     vi.stubGlobal(
       'matchMedia',
       vi.fn().mockReturnValue({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }),
@@ -44,15 +47,16 @@ describe('dungeonChestReel UI', () => {
     ];
     document.body.innerHTML = `<div class="dim"><div class="sheet">${dungeonChestReelHtml(prize, false)}</div></div>`;
     const root = document.querySelector('.dungeon-chest') as HTMLElement;
-    const handle = mountDungeonChestReel(root, { loot, prize, instant: true });
-    expect(handle.landed).toBe(true);
+    const handle = mountDungeonChestReel(root, { loot, prize, instant: true, heroClass: 'Warrior' });
+    await vi.waitFor(() => expect(handle.landed).toBe(true));
     expect(root.dataset.prizeId).toBe(prize.id);
     expect(root.classList.contains('is-landed')).toBe(true);
     expect(root.querySelector('.dungeon-chest-landed')?.hasAttribute('hidden')).toBe(false);
     handle.destroy();
   });
 
-  it('Skip lands on the correct prize before the spin finishes', () => {
+  it('Skip lands on the correct prize before the spin finishes', async () => {
+    vi.spyOn(safeImage, 'preloadImages').mockResolvedValue(undefined);
     vi.stubGlobal(
       'matchMedia',
       vi.fn().mockReturnValue({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }),
@@ -79,17 +83,48 @@ describe('dungeonChestReel UI', () => {
       loot,
       prize,
       sweep: true,
+      heroClass: 'Warrior',
       onLanded: (p) => {
         landedId = p.id;
       },
     });
+    await vi.waitFor(() => expect(rafCbs.length).toBeGreaterThan(0));
     expect(handle.landed).toBe(false);
-    // One frame so the spin is "running", then Skip.
     rafCbs[0]?.(performance.now());
     handle.skip();
     expect(handle.landed).toBe(true);
     expect(landedId).toBe(prize.id);
-    expect(REEL_DURATION_MS.rare).toBeGreaterThan(0);
+    expect(REEL_DURATION_MS.rare).toBeGreaterThanOrEqual(5000);
+    handle.destroy();
+  });
+
+  it('preloads icon URLs before painting the strip', async () => {
+    const preload = vi.spyOn(safeImage, 'preloadImages').mockResolvedValue(undefined);
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn().mockReturnValue({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }),
+    );
+    vi.stubGlobal('requestAnimationFrame', () => 1);
+    vi.stubGlobal('cancelAnimationFrame', () => {});
+    const prize = rollItem(mulberry32(8), {
+      gearLevel: 10,
+      rarity: 'epic',
+      slot: 'weapon',
+      setId: 'ember-raider',
+      heroClass: 'Warrior',
+    });
+    document.body.innerHTML = `<div class="dim"><div class="sheet">${dungeonChestReelHtml(prize, true)}</div></div>`;
+    const root = document.querySelector('.dungeon-chest') as HTMLElement;
+    const handle = mountDungeonChestReel(root, {
+      loot: [prize],
+      prize,
+      sweep: true,
+      heroClass: 'Warrior',
+    });
+    expect(preload).toHaveBeenCalled();
+    const urls = preload.mock.calls[0]![0] as string[];
+    expect(urls.length).toBeGreaterThan(0);
+    await vi.waitFor(() => expect(root.querySelectorAll('.dungeon-chest-slot').length).toBeGreaterThan(10));
     handle.destroy();
   });
 });

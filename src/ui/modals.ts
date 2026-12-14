@@ -3200,6 +3200,7 @@ export function showResult(ctx: UIContext, r: RunResult): void {
         loot: r.loot,
         prize: chestPrize,
         sweep: chestSweep,
+        heroClass: g.save.heroClass,
         onLanded: () => unlockLootActions(),
       });
     } else {

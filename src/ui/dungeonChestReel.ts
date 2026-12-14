@@ -1,16 +1,21 @@
 import { RARITIES, SETS } from '../data/gear';
 import { CAPES } from '../data/capes';
-import type { Item, RarityId } from '../data/types';
+import type { HeroClass, Item, RarityId } from '../data/types';
 import {
   LEGENDARY_CELEBRATION_MS,
   REEL_SKIP_DELAY_MS,
+  REEL_SLOT_COUNT,
+  buildReelDecoys,
   buildReelStrip,
   reelDurationMs,
-  reelEase,
   reelOffsetPx,
+  reelPosition,
 } from '../game/dungeonChestReel';
+import { mulberry32, type Rng } from '../game/rng';
+import { itemIcon } from './assets';
 import { escapeHtml } from './escape';
 import { slotHtml } from './items';
+import { preloadImages } from './safeImage';
 
 export interface MountDungeonChestReelOpts {
   loot: readonly Item[];
@@ -19,6 +24,11 @@ export interface MountDungeonChestReelOpts {
   sweep?: boolean;
   /** Snap without spinning (settings / reduced-motion callers). */
   instant?: boolean;
+  heroClass?: HeroClass;
+  /** Optional RNG for display-only decoys (defaults to a hash of the prize id). */
+  rng?: Rng;
+  /** Fired when the pointer crosses a new slot (velocity falls as the reel coasts). */
+  onTick?: () => void;
   onLanded?: (prize: Item) => void;
 }
 
@@ -28,7 +38,7 @@ export interface DungeonChestReelHandle {
   readonly landed: boolean;
 }
 
-function prefersReducedMotion(): boolean {
+export function prefersReducedMotion(): boolean {
   return typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 }
 
@@ -40,6 +50,15 @@ function prizeLabel(prize: Item): { rarity: string; name: string } {
       ? CAPES[prize.capeId]?.name ?? prize.name
       : prize.name;
   return { rarity, name };
+}
+
+function seedFromPrize(prize: Item): number {
+  let h = 2166136261;
+  for (let i = 0; i < prize.id.length; i++) {
+    h ^= prize.id.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
 }
 
 /** Markup for the Dungeon chest block (reel host). */
@@ -67,6 +86,7 @@ export function dungeonChestReelHtml(prize: Item, sweep: boolean): string {
 /**
  * Drive the horizontal reel inside a mounted `.dungeon-chest` root.
  * Outcome is already `prize` — animation never re-rolls.
+ * Uses transform-only motion; metrics are measured once after icons preload.
  */
 export function mountDungeonChestReel(
   root: HTMLElement,
@@ -80,33 +100,41 @@ export function mountDungeonChestReel(
   const sheet = root.closest('.sheet');
   const dim = root.closest('.dim');
 
-  const { items, prizeIndex } = buildReelStrip(opts.loot, opts.prize);
-  if (track) {
-    track.innerHTML = items.map((it) => `<div class="dungeon-chest-slot">${slotHtml(it)}</div>`).join('');
-  }
+  const heroClass = opts.heroClass ?? 'Warrior';
+  const rng = opts.rng ?? mulberry32(seedFromPrize(opts.prize));
+  const decoys = buildReelDecoys(rng, {
+    heroClass,
+    gearLevel: opts.prize.gearLevel,
+    count: REEL_SLOT_COUNT,
+    avoidId: opts.prize.id,
+  });
+  const { items, prizeIndex } = buildReelStrip(opts.loot, opts.prize, { decoys });
 
   let landed = false;
+  let destroyed = false;
   let raf = 0;
   let skipTimer = 0;
   let start = 0;
+  let lastSlot = -1;
+  let skipped = false;
+  let metrics = { slotSize: 56, gap: 8, windowWidth: 280 };
   const duration = reelDurationMs(opts.prize.rarity);
-  const instant = !!opts.instant || prefersReducedMotion();
+  const reduced = prefersReducedMotion();
+  const instant = !!opts.instant || reduced;
 
-  const measure = () => {
+  const applyTransform = (index: number) => {
+    if (!track) return;
+    const x = reelOffsetPx(index, metrics.slotSize, metrics.gap, metrics.windowWidth);
+    track.style.transform = `translate3d(${x}px,0,0)`;
+  };
+
+  const refreshMetrics = () => {
     const slot = track?.querySelector('.dungeon-chest-slot') as HTMLElement | null;
     const slotSize = slot?.offsetWidth || 56;
     const styles = track ? getComputedStyle(track) : null;
     const gap = styles ? parseFloat(styles.columnGap || styles.gap || '8') || 8 : 8;
     const windowWidth = windowEl?.clientWidth || 280;
-    return { slotSize, gap, windowWidth };
-  };
-
-  const setOffset = (index: number, animate = false) => {
-    if (!track) return;
-    const { slotSize, gap, windowWidth } = measure();
-    const x = reelOffsetPx(index, slotSize, gap, windowWidth);
-    track.style.transition = animate ? 'none' : 'none';
-    track.style.transform = `translate3d(${x}px,0,0)`;
+    metrics = { slotSize, gap, windowWidth };
   };
 
   const finish = () => {
@@ -116,16 +144,22 @@ export function mountDungeonChestReel(
     raf = 0;
     if (skipTimer) window.clearTimeout(skipTimer);
     skipTimer = 0;
-    setOffset(prizeIndex);
+    applyTransform(prizeIndex);
     if (track) {
       const slots = track.querySelectorAll('.dungeon-chest-slot');
       slots[prizeIndex]?.classList.add('is-prize');
     }
-    if (reelEl) reelEl.classList.add('landed');
+    if (reelEl) {
+      reelEl.classList.add('landed');
+      if (reduced || skipped) reelEl.classList.add('snap');
+    }
     if (landedEl) landedEl.hidden = false;
     if (skipBtn) skipBtn.hidden = true;
     root.classList.add('is-landed');
-    if (opts.prize.rarity === 'legendary') {
+    if (reduced) root.classList.add('reduced-motion');
+
+    const celebrate = opts.prize.rarity === 'legendary' && !reduced;
+    if (celebrate) {
       sheet?.classList.add('chest-legendary-celebrate');
       dim?.classList.add('chest-legendary-flash');
       window.setTimeout(() => {
@@ -137,16 +171,16 @@ export function mountDungeonChestReel(
   };
 
   const tick = (now: number) => {
-    if (landed) return;
+    if (landed || destroyed) return;
     if (!start) start = now;
     const t = Math.min(1, (now - start) / duration);
-    const eased = reelEase(t);
-    // Overshoot a bit then settle: start from index 0 toward prizeIndex.
-    const idx = eased * prizeIndex;
-    if (!track) return;
-    const { slotSize, gap, windowWidth } = measure();
-    const x = reelOffsetPx(idx, slotSize, gap, windowWidth);
-    track.style.transform = `translate3d(${x}px,0,0)`;
+    const idx = reelPosition(t, prizeIndex);
+    const slot = Math.floor(idx);
+    if (slot !== lastSlot && slot >= 0) {
+      lastSlot = slot;
+      opts.onTick?.();
+    }
+    applyTransform(idx);
     if (t >= 1) {
       finish();
       return;
@@ -156,14 +190,19 @@ export function mountDungeonChestReel(
 
   const skip = () => {
     if (landed) return;
+    skipped = true;
     finish();
   };
 
-  // Initial paint at start of strip.
-  setOffset(0);
-  if (instant) {
-    finish();
-  } else {
+  const startSpin = () => {
+    if (destroyed || landed) return;
+    refreshMetrics();
+    applyTransform(0);
+    if (instant) {
+      if (reelEl) reelEl.hidden = true;
+      finish();
+      return;
+    }
     raf = requestAnimationFrame(tick);
     if (opts.sweep) {
       if (skipBtn) skipBtn.hidden = false;
@@ -172,11 +211,24 @@ export function mountDungeonChestReel(
         if (!landed && skipBtn) skipBtn.hidden = false;
       }, REEL_SKIP_DELAY_MS);
     }
-  }
+  };
+
+  // Paint strip after icons are in the safeImg ready-set so cells aren't blank mid-spin.
+  const urls = [...new Set(items.map((it) => itemIcon(it)))];
+  void preloadImages(urls).then(() => {
+    if (destroyed) return;
+    if (track) {
+      track.innerHTML = items
+        .map((it) => `<div class="dungeon-chest-slot">${slotHtml(it)}</div>`)
+        .join('');
+    }
+    startSpin();
+  });
 
   return {
     skip,
     destroy: () => {
+      destroyed = true;
       if (raf) cancelAnimationFrame(raf);
       if (skipTimer) window.clearTimeout(skipTimer);
       sheet?.classList.remove('chest-legendary-celebrate');
