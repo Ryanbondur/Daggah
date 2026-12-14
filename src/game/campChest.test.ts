@@ -70,6 +70,13 @@ describe('camp chest (gold only)', () => {
     expect(typeof loaded?.campChestAt).toBe('number');
   });
 
+  it('strips removed campRite from older saves', () => {
+    const raw = { ...defaultSave(), campRite: 'whetstone' } as Record<string, unknown>;
+    const loaded = loadSaveFromRaw(JSON.stringify(raw));
+    expect(loaded).toBeTruthy();
+    expect('campRite' in (loaded as object)).toBe(false);
+  });
+
   it('does not pay XP, dust, keys, or gear', () => {
     const game = new Game(memoryStorage(), mulberry32(3));
     game.pickClass('Warrior');

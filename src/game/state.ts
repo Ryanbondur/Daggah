@@ -39,9 +39,6 @@ import type { DailyQuestSave } from '../data/quests';
 import { dailyQuestsForDay, normalizeDailyQuestSave } from '../data/quests';
 import type { DailyShopSave } from './shop';
 import { defaultDailyShop, normalizeDailyShop } from './shop';
-import type { CampRiteId } from './campRite';
-import { normalizeCampRite } from './campRite';
-
 /**
  * Stable localStorage key (not versioned).
  * Version bumps used to orphan progress on republish when migration missed a key;
@@ -277,11 +274,6 @@ export interface SaveData {
   /** Last wall time camp chest accrual was updated. */
   campChestAt: number;
   /**
-   * Camp prep chip for the next stage push only.
-   * Dungeons and 4v4 ignore it. Does not appear on the CP sheet.
-   */
-  campRite: CampRiteId;
-  /**
    * Optional class-seat overrides for 4v4 queue (member id by hero class).
    * Empty / missing = strongest of that class (today's pickQueueRoster).
    */
@@ -335,7 +327,6 @@ export function defaultSave(now = Date.now()): SaveData {
       haptics: false,
       autoCast: true,
     },
-    campRite: 'salve',
     createdAt: now,
     clanTokens: 0,
     clanTokensEarnedToday: 0,
@@ -880,6 +871,12 @@ function sanitizePrimary(raw: unknown, loadout: SkillId[]): SkillId | null {
   return loadout.includes(id) ? id : null;
 }
 
+/** Drop removed campRite so older saves do not keep writing it. */
+function stripLegacyCampRite(save: SaveData): SaveData {
+  delete (save as SaveData & { campRite?: unknown }).campRite;
+  return save;
+}
+
 /** Normalize a parsed partial save blob, or null if unusable. */
 export function normalizeParsedSave(
   parsed: Partial<SaveData> & { version?: number },
@@ -892,7 +889,7 @@ export function normalizeParsedSave(
   if (parsed.version === 1 && parsed.heroClass === 'Warrior') {
     const footwear = migrateFootwearSlots(parsed, 'Warrior');
     const loadout = sanitizeLoadout(parsed.loadout, 'Warrior', fresh.loadout);
-    return {
+    return stripLegacyCampRite({
       ...fresh,
       ...parsed,
       version: SAVE_VERSION,
@@ -907,10 +904,9 @@ export function normalizeParsedSave(
       primary: sanitizePrimary(parsed.primary, loadout),
       seenSkills: sanitizeSeen(parsed.seenSkills, 'Warrior') ?? fresh.seenSkills,
       ...migrateClanFields(parsed, fresh, now),
-      campRite: normalizeCampRite((parsed as Partial<SaveData>).campRite),
       savedAt: typeof parsed.savedAt === 'number' ? parsed.savedAt : now,
       nightscarPity: normalizeNightscarPity(parsed.nightscarPity),
-    };
+    });
   }
 
   // Accept current + future schema versions with a known class (forward-compatible).
@@ -921,7 +917,7 @@ export function normalizeParsedSave(
     const loadout = sanitizeLoadout(parsed.loadout, parsed.heroClass, [
       ...DEFAULT_LOADOUT[parsed.heroClass],
     ]);
-    return {
+    return stripLegacyCampRite({
       ...fresh,
       ...parsed,
       version: SAVE_VERSION,
@@ -938,10 +934,9 @@ export function normalizeParsedSave(
         ...DEFAULT_LOADOUT[parsed.heroClass],
       ],
       ...migrateClanFields(parsed, fresh, now),
-      campRite: normalizeCampRite(parsed.campRite),
       savedAt: typeof parsed.savedAt === 'number' ? parsed.savedAt : now,
       nightscarPity: normalizeNightscarPity(parsed.nightscarPity),
-    };
+    });
   }
 
   return null;

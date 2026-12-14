@@ -3,7 +3,6 @@ import { ACTS } from '../data/acts';
 import { emptySetEffects } from '../data/gear';
 import type { SkillId, Stats } from '../data/types';
 import { Battle, HERO_X, STEP, type HeroInput, type RunDef } from './combat';
-import { LIFE_PROMPT_S } from './engagement';
 import { Game, MAX_LIVES } from './game';
 import { applyOfflineProgress } from './offline';
 import { mulberry32 } from './rng';
@@ -60,7 +59,6 @@ function bossRun(): RunDef {
 function reachFight(game: Game): Battle {
   game.pickClass('Warrior');
   game.save.level = 5;
-  // Skip to the boss node so one hit can force a fall.
   game.save.nodeProgress = 5;
   game.startBattle();
   let guard = 0;
@@ -73,16 +71,12 @@ function reachFight(game: Game): Battle {
   return game.battle!;
 }
 
-describe('life prompt on fall', () => {
-  it('exports a 3s wall prompt window', () => {
-    expect(LIFE_PROMPT_S).toBe(3);
-  });
-
-  it('emits lifePrompt and waits for spendLife before revive', () => {
+describe('auto life spend on fall', () => {
+  it('revives immediately when a life is left', () => {
     const game = new Game(memoryStorage(), mulberry32(3));
-    const prompts: number[] = [];
+    const toasts: string[] = [];
     game.on((e) => {
-      if (e.t === 'lifePrompt') prompts.push(e.livesLeft);
+      if (e.t === 'toast') toasts.push(e.text);
     });
     const b = reachFight(game);
     const boss = b.enemies.find((e) => e.def.role === 'boss')!;
@@ -90,53 +84,32 @@ describe('life prompt on fall', () => {
     boss.atk = 50_000;
     boss.atkT = 0;
     game.tick(STEP);
-    expect(prompts).toEqual([MAX_LIVES - 1]);
     expect(game.lives).toBe(MAX_LIVES - 1);
-    expect(game.battle?.state).toBe('defeat');
-    expect(game.spendLife()).toBe(true);
     expect(game.battle?.state).toBe('walk');
     expect(game.battle?.hero.hp).toBe(game.battle!.hero.maxHp);
+    expect(toasts.some((t) => t.startsWith('Life spent'))).toBe(true);
   });
 
-  it('auto-spends after LIFE_PROMPT_S when the game is not paused', () => {
-    const game = new Game(memoryStorage(), mulberry32(8));
-    const b = reachFight(game);
-    const boss = b.enemies.find((e) => e.def.role === 'boss')!;
-    boss.x = HERO_X + 0.05;
-    boss.atk = 50_000;
-    boss.atkT = 0;
-    game.tick(STEP);
-    expect(game.battle?.state).toBe('defeat');
-    let wall = 0;
-    while (game.battle?.state === 'defeat' && wall < LIFE_PROMPT_S + 1) {
-      game.tick(0.25);
-      wall += 0.25;
-    }
-    expect(wall).toBeGreaterThanOrEqual(LIFE_PROMPT_S);
-    expect(game.battle?.state).toBe('walk');
-  });
-
-  it('retreatFromFall returns to camp with progress kept', () => {
+  it('returns to camp when lives run out', () => {
     const game = new Game(memoryStorage(), mulberry32(4));
     reachFight(game);
+    game.lives = 1;
     const b = game.battle!;
     const boss = b.enemies.find((e) => e.def.role === 'boss')!;
     boss.x = HERO_X + 0.05;
     boss.atk = 50_000;
     boss.atkT = 0;
     game.tick(STEP);
-    expect(game.lives).toBe(MAX_LIVES - 1);
-    expect(game.retreatFromFall()).toBe(true);
+    expect(game.lives).toBe(0);
     expect(game.mode).toBe('camp');
     expect(game.battle).toBeNull();
-    expect(game.lives).toBe(MAX_LIVES - 1);
   });
 
-  it('quiet offline catch-up spends the life immediately', () => {
+  it('quiet offline catch-up spends the life without toast spam', () => {
     const game = new Game(memoryStorage(), mulberry32(5));
-    const prompts: number[] = [];
+    const toasts: string[] = [];
     game.on((e) => {
-      if (e.t === 'lifePrompt') prompts.push(e.livesLeft);
+      if (e.t === 'toast') toasts.push(e.text);
     });
     const b = new Battle(bossRun(), heroInput(), mulberry32(5));
     game.battle = b;
@@ -157,7 +130,7 @@ describe('life prompt on fall', () => {
     game.beginQuiet();
     game.stepSim(STEP);
     game.endQuiet();
-    expect(prompts).toEqual([]);
+    expect(toasts).toEqual([]);
     expect(game.lives).toBe(MAX_LIVES - 1);
     expect(game.battle?.state).toBe('walk');
   });
@@ -172,7 +145,7 @@ describe('life prompt on fall', () => {
     applyOfflineProgress(game, 8_000);
     expect(game.lives).toBeLessThanOrEqual(before);
     if (game.mode === 'stage' && game.battle?.state === 'defeat') {
-      throw new Error('offline catch-up left a fall prompt open');
+      throw new Error('offline catch-up left a fall unresolved');
     }
   });
 });
