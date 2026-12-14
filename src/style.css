@@ -2465,6 +2465,28 @@ button {
   margin: 1.2cqw 0 0;
   justify-content: center;
 }
+.camp-chest {
+  display: flex;
+  flex-direction: column;
+  gap: 1cqw;
+  margin: 1.4cqw 0 0;
+}
+.camp-chest-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.camp-chest-meter {
+  height: 1.2cqw;
+  min-height: 6px;
+  border-radius: 999px;
+  background: rgba(40, 32, 24, 0.35);
+  overflow: hidden;
+}
+.camp-chest-meter > i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #c9a227, #e8c56a);
+}
 .cp-vs-stage {
   display: flex;
   flex-wrap: wrap;

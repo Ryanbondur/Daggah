@@ -1,4 +1,5 @@
 import { xpToNext } from '../data/xp';
+import { accrueCampChest, CAMP_CHEST_CAP_MS } from './campChest';
 import { STEP } from './combat';
 import type { Game, Mode } from './game';
 
@@ -29,6 +30,22 @@ export interface OfflineSummary {
  */
 export function applyOfflineProgress(game: Game, elapsedMs: number, now = Date.now()): OfflineSummary | null {
   game.refreshKeys(now);
+  // Camp pays a gold-only idle chest. Battle catch-up (4h) stays separate.
+  if (game.mode === 'camp' && !game.battle) {
+    const applyMs = Math.min(Math.max(0, elapsedMs), CAMP_CHEST_CAP_MS);
+    if (applyMs >= OFFLINE_MIN_MS) {
+      const next = accrueCampChest(
+        { campChestMs: game.save.campChestMs, campChestAt: game.save.campChestAt },
+        applyMs,
+        now,
+      );
+      game.save.campChestMs = next.campChestMs;
+      game.save.campChestAt = next.campChestAt;
+      game.persist();
+      game.emit({ t: 'change' });
+    }
+    return null;
+  }
   if (!game.battle || game.mode === 'camp') return null;
 
   const capped = elapsedMs > OFFLINE_CAP_MS;

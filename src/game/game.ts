@@ -271,6 +271,13 @@ import {
   riteStartEnergy,
   type CampRiteId,
 } from './campRite';
+import {
+  accrueCampChest,
+  campChestFillPct,
+  campChestGoldForMs,
+  claimCampChestGold,
+  CAMP_CHEST_CAP_MS,
+} from './campChest';
 import { applyOfflineProgress, type OfflineSummary } from './offline';
 import type { DailyShopOffer } from './shop';
 import { buildDailyOffers, hashDayKey } from './shop';
@@ -1147,6 +1154,9 @@ export class Game {
   // ---- loop ---------------------------------------------------------------
 
   tick(dtReal: number): void {
+    if (this.mode === 'camp' && !this.battle && !this.paused) {
+      this.accrueCampChestNow();
+    }
     if (this.mode === 'pvp' && this.pvpPlayback && !this.paused) {
       this.tickPvp(dtReal);
       return;
@@ -1508,6 +1518,7 @@ export class Game {
     this.acc = 0;
     this.awaitingLife = false;
     this.lifePromptLeft = 0;
+    this.save.campChestAt = Date.now();
     this.changed();
     this.emit({ t: 'run' });
   }
@@ -1541,6 +1552,52 @@ export class Game {
     this.lifePromptLeft = 0;
     this.retreat();
     return true;
+  }
+
+  /** Accrue camp chest from last stamp while idle at camp. */
+  accrueCampChestNow(now = Date.now()): void {
+    if (this.mode !== 'camp' || this.battle) return;
+    const elapsed = Math.max(0, now - (this.save.campChestAt || now));
+    if (elapsed <= 0) return;
+    const next = accrueCampChest(
+      { campChestMs: this.save.campChestMs, campChestAt: this.save.campChestAt },
+      elapsed,
+      now,
+    );
+    if (next.campChestMs === this.save.campChestMs && next.campChestAt === this.save.campChestAt) return;
+    this.save.campChestMs = next.campChestMs;
+    this.save.campChestAt = next.campChestAt;
+    this.emit({ t: 'change' });
+  }
+
+  get campChestMs(): number {
+    return Math.min(CAMP_CHEST_CAP_MS, Math.max(0, this.save.campChestMs));
+  }
+
+  get campChestFill(): number {
+    return campChestFillPct(this.campChestMs);
+  }
+
+  get campChestGoldPreview(): number {
+    return campChestGoldForMs(this.campChestMs, this.save.currentStage);
+  }
+
+  /** Open the camp chest for gold only. */
+  openCampChest(): number {
+    this.accrueCampChestNow();
+    const { gold, state } = claimCampChestGold(
+      { campChestMs: this.save.campChestMs, campChestAt: this.save.campChestAt },
+      this.save.currentStage,
+    );
+    this.save.campChestMs = state.campChestMs;
+    this.save.campChestAt = state.campChestAt;
+    if (gold > 0) {
+      this.save.gold += gold;
+      this.toast(`Camp chest. +${gold} gold`, 'good');
+      this.say(`Camp chest. +${gold} gold.`);
+    }
+    this.changed();
+    return gold;
   }
 
   // ---- XP -----------------------------------------------------------------

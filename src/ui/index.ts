@@ -1235,6 +1235,10 @@ export function mountUI(
         game.setCampRite(String(d.rite ?? ''));
         ctx.render();
         break;
+      case 'camp-chest':
+        game.openCampChest();
+        ctx.render();
+        break;
       case 'open-daily-shop':
         ctx.openDailyShop();
         break;
