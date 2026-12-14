@@ -2315,6 +2315,10 @@ button {
   35% { background: rgba(80, 55, 10, 0.62); }
   100% { background: rgba(0, 0, 0, 0.55); }
 }
+.dungeon-chest.reduced-motion .dungeon-chest-reel,
+.dungeon-chest-reel.snap {
+  display: none;
+}
 @media (prefers-reduced-motion: reduce) {
   .dungeon-chest-track {
     transition: none !important;
@@ -2324,6 +2328,9 @@ button {
   }
   .dungeon-chest-prize.legendary-land .slot {
     animation: none;
+  }
+  .sheet.chest-legendary-celebrate {
+    box-shadow: none;
   }
 }
 .toggle {

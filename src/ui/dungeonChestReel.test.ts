@@ -98,6 +98,33 @@ describe('dungeonChestReel UI', () => {
     handle.destroy();
   });
 
+  it('respects muted by not throwing on land FX', async () => {
+    vi.spyOn(safeImage, 'preloadImages').mockResolvedValue(undefined);
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn().mockReturnValue({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }),
+    );
+    const prize = rollItem(mulberry32(9), {
+      gearLevel: 10,
+      rarity: 'legendary',
+      slot: 'weapon',
+      setId: 'ember-raider',
+      heroClass: 'Warrior',
+    });
+    document.body.innerHTML = `<div class="dim"><div class="sheet">${dungeonChestReelHtml(prize, true)}</div></div>`;
+    const root = document.querySelector('.dungeon-chest') as HTMLElement;
+    const handle = mountDungeonChestReel(root, {
+      loot: [prize],
+      prize,
+      muted: true,
+      haptics: false,
+      instant: true,
+      heroClass: 'Warrior',
+    });
+    await vi.waitFor(() => expect(handle.landed).toBe(true));
+    handle.destroy();
+  });
+
   it('preloads icon URLs before painting the strip', async () => {
     const preload = vi.spyOn(safeImage, 'preloadImages').mockResolvedValue(undefined);
     vi.stubGlobal(
