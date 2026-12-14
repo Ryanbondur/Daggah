@@ -296,6 +296,15 @@ export class Battle {
   heroHitFlash = 0;
   /** Cumulative hero damage dealt this run (post-fight summary / DPS). */
   heroDamageDealt = 0;
+  /**
+   * Encounter epoch for HUD DPS. Bumps each time a fight node starts
+   * (trash pack, elite, boss, dungeon room).
+   */
+  encounterId = 0;
+  /** Sim time when the current encounter began. */
+  private encounterStartT = 0;
+  /** heroDamageDealt at encounter start (so room DPS ignores prior rooms). */
+  private encounterBaseDmg = 0;
   /** Enemy KO order for the last-fight strip. */
   killLog: { name: string; role: EnemyRole; time: number }[] = [];
   /** Ally downs (Clan Raid) for the KO strip. */
@@ -711,10 +720,29 @@ export class Battle {
       this.spawnEnemy(spec.id, node.tier, ENEMY_APPROACH_SPAWN_X + i * 0.07, spec.hpMul ?? 1),
     );
     this.setState('fight');
+    this.beginEncounter();
     this.autoT = Math.min(this.autoT, 0.5);
     this.aiT = 0.1;
     this.buffs.firstSwing = true;
     if (node.type === 'boss') this.events.push({ t: 'shout', text: ENEMIES[run.boss].name });
+  }
+
+  /** Start a fresh HUD DPS encounter (new pack / room / boss). */
+  private beginEncounter(): void {
+    this.encounterId += 1;
+    this.encounterStartT = this.time;
+    this.encounterBaseDmg = this.heroDamageDealt;
+  }
+
+  /** Sim seconds since the current fight node began. */
+  get encounterElapsed(): number {
+    if (this.state !== 'fight') return 0;
+    return Math.max(0, this.time - this.encounterStartT);
+  }
+
+  /** Hero damage dealt in the current fight node only. */
+  get encounterDamage(): number {
+    return Math.max(0, this.heroDamageDealt - this.encounterBaseDmg);
   }
 
   private spawnEnemy(defId: string, tier: number, x: number, hpMul: number): Enemy {
