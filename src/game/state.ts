@@ -249,6 +249,10 @@ export interface SaveData {
    * Stores item ids by slot; apply swaps from bag without salvaging.
    */
   gearPresets: (GearPreset | null)[];
+  /** Accrued camp-chest idle ms (gold only; cap 8h). */
+  campChestMs: number;
+  /** Last wall time camp chest accrual was updated. */
+  campChestAt: number;
   /**
    * Account cosmetics that persist across seasons (Clanforged crest, etc.).
    * Season reset keeps this block — see Game.resetSeasonLocal.
@@ -344,6 +348,8 @@ export function defaultSave(now = Date.now()): SaveData {
     clanRaidWeekKey: clanRaidWeekKey(now),
     clanRaidAttemptsUsed: 0,
     gearPresets: [null, null, null],
+    campChestMs: 0,
+    campChestAt: now,
     clanCosmetics: defaultClanCosmetics(),
     seasonLegacy: defaultSeasonLegacy(),
   };
@@ -616,6 +622,8 @@ function migrateClanFields(parsed: Partial<SaveData>, fresh: SaveData, now: numb
   | 'clanRaidWeekKey'
   | 'clanRaidAttemptsUsed'
   | 'gearPresets'
+  | 'campChestMs'
+  | 'campChestAt'
   | 'clanCosmetics'
   | 'seasonLegacy'
 > {
@@ -709,6 +717,15 @@ function migrateClanFields(parsed: Partial<SaveData>, fresh: SaveData, now: numb
     gearPresets: sanitizeGearPresets(
       (parsed as Partial<SaveData> & { gearPresets?: unknown }).gearPresets,
     ),
+    campChestMs: Math.min(
+      8 * 60 * 60 * 1000,
+      normalizeNonNegInt((parsed as Partial<SaveData>).campChestMs),
+    ),
+    campChestAt:
+      typeof (parsed as Partial<SaveData>).campChestAt === 'number' &&
+      Number.isFinite((parsed as Partial<SaveData>).campChestAt)
+        ? Math.max(0, Math.floor((parsed as Partial<SaveData>).campChestAt!))
+        : now,
     clanCosmetics: sanitizeClanCosmetics(
       (parsed as Partial<SaveData> & { clanCosmetics?: unknown }).clanCosmetics,
     ),

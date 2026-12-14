@@ -161,7 +161,18 @@ function renderCampGear(ctx: UIContext): string {
   const utilCols = utilButtons.length > 4 ? 3 : 2;
   /* Quests live on the persistent side Quest Hub button (not mixed into Gear).
      Bottom-left: compact CP + key combat stats (fills the hole left by the quest strip). */
+  const chestGold = g.campChestGoldPreview;
+  const chestPct = Math.round(g.campChestFill * 100);
+  const chest = `<div class="camp-chest">
+      <button type="button" class="btn gold camp-chest-btn" data-action="camp-chest" ${chestGold <= 0 ? 'disabled' : ''}>
+        Camp chest${chestGold > 0 ? ` · ${fmt(chestGold)} gold` : ''}
+      </button>
+      <div class="camp-chest-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${chestPct}">
+        <i style="width:${chestPct}%"></i>
+      </div>
+    </div>`;
   return `<div class="gear-grid">${slots}</div>
+    ${chest}
     <div class="bottom-row">
       <div class="gear-readout-stack">
         ${gearCombatReadoutHtml(g.totals)}
