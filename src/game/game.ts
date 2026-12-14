@@ -2785,26 +2785,45 @@ export class Game {
     return raidDuelCancel(this.storage);
   }
 
+  /** Apply server-authoritative gold / raidGoldSeq from a raid-duel response. */
+  applyRaidDuelEconomy(res: Record<string, unknown>): void {
+    let changed = false;
+    const gold = res.gold;
+    const seq = res.raidGoldSeq;
+    if (typeof gold === 'number' && Number.isFinite(gold)) {
+      this.save.gold = Math.max(0, Math.floor(gold));
+      changed = true;
+    }
+    if (typeof seq === 'number' && Number.isFinite(seq)) {
+      this.save.raidGoldSeq = Math.max(0, Math.floor(seq));
+      changed = true;
+    }
+    if (changed) this.changed();
+  }
+
   async acceptRaidDuel(matchId: string) {
     flushCloudPush(this.storage, this.save);
     const res = await raidDuelAccept(this.storage, matchId);
-    if (res.ok && typeof res.gold === 'number') {
-      this.save.gold = Math.max(0, Math.floor(Number(res.gold)));
-      this.changed();
-    }
+    if (res.ok) this.applyRaidDuelEconomy(res as Record<string, unknown>);
     return res;
   }
 
   async reportRaidDuelPhase(matchId: string, phase: 'race' | 'raid' | 'forfeit') {
-    return raidDuelReportPhase(this.storage, matchId, phase);
+    const res = await raidDuelReportPhase(this.storage, matchId, phase);
+    if (res.ok) this.applyRaidDuelEconomy(res as Record<string, unknown>);
+    return res;
   }
 
   async forfeitRaidDuel(matchId: string) {
-    return raidDuelForfeit(this.storage, matchId);
+    const res = await raidDuelForfeit(this.storage, matchId);
+    if (res.ok) this.applyRaidDuelEconomy(res as Record<string, unknown>);
+    return res;
   }
 
   async raidDuelStatus() {
-    return raidDuelStatus(this.storage);
+    const res = await raidDuelStatus(this.storage);
+    if (res.ok) this.applyRaidDuelEconomy(res as Record<string, unknown>);
+    return res;
   }
 
   /** Local playback of the locked match (server still settles). */
