@@ -143,6 +143,11 @@ export interface Settings {
    * Optional vibration on chest reel ticks / Legendary land (default off).
    */
   haptics: boolean;
+  /**
+   * Auto-cast equipped skills in combat (default ON).
+   * Off: skills wait for a tap on the HUD skill bar; basic swings still auto.
+   */
+  autoCast: boolean;
 }
 
 export interface SaveData {
@@ -321,6 +326,7 @@ export function defaultSave(now = Date.now()): SaveData {
       repeatStage: false,
       skipLootReveal: false,
       haptics: false,
+      autoCast: true,
     },
     campRite: 'salve',
     createdAt: now,
@@ -601,6 +607,8 @@ function normalizeSettings(
     parsed && 'skipLootReveal' in parsed ? !!parsed.skipLootReveal : false;
   // Missing key → off until the player opts in.
   merged.haptics = parsed && 'haptics' in parsed ? !!parsed.haptics : false;
+  // Missing key → ON so existing players keep auto-cast.
+  merged.autoCast = parsed && 'autoCast' in parsed ? !!parsed.autoCast : fresh.autoCast;
   return merged;
 }
 

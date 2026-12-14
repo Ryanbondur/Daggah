@@ -1031,6 +1031,7 @@ export class Game {
     if (!b) return;
     b.setSimSpeed(this.speed);
     b.setHandsOff(this.quiet);
+    b.setAutoCast(this.save.settings.autoCast);
     b.update(dt);
     const events = b.drain();
     // Skip per-hit FX during AFK catch-up — resume would flood the scene.
@@ -1178,6 +1179,7 @@ export class Game {
       if (!b) break;
       b.setSimSpeed(this.speed);
       b.setHandsOff(this.quiet);
+      b.setAutoCast(this.save.settings.autoCast);
       b.update(STEP);
       const events = b.drain();
       for (const ev of events) this.emit({ t: 'battle', ev });
@@ -1692,6 +1694,7 @@ export class Game {
     this.battle = new Battle(run, this.heroInput(), this.rng, {
       stageRite: this.save.campRite,
     });
+    this.battle.setAutoCast(this.save.settings.autoCast);
     this.mode = 'stage';
     this.lives = MAX_LIVES;
     this.acc = 0;
@@ -1737,9 +1740,25 @@ export class Game {
     return this.battle?.forceCastPrimary() ?? false;
   }
 
+  /** Manual HUD skill tap (cooldown, energy, and clean-cast rules). */
+  castSkill(id: SkillId): boolean {
+    return this.battle?.forceCastSkill(id) ?? false;
+  }
+
   /** Tap the brace windup. False when no window is open. */
   brace(): boolean {
     return this.battle?.tryBrace() ?? false;
+  }
+
+  /** Persist and apply the AUTO skill-cast toggle (default ON). */
+  toggleAutoCast(): void {
+    this.save.settings.autoCast = !this.save.settings.autoCast;
+    this.battle?.setAutoCast(this.save.settings.autoCast);
+    this.changed();
+  }
+
+  get autoCast(): boolean {
+    return this.save.settings.autoCast;
   }
 
   toggleRepeatStage(): void {
@@ -1894,6 +1913,7 @@ export class Game {
     this.resetFightTracking();
     this.dungeonCtx = { dungeon: d, loot: [], xp: 0 };
     this.battle = new Battle(this.buildDungeonRun(d), this.heroInput(), this.rng);
+    this.battle.setAutoCast(this.save.settings.autoCast);
     this.mode = 'dungeon';
     this.lives = MAX_LIVES;
     this.acc = 0;
@@ -1920,6 +1940,7 @@ export class Game {
     this.resetFightTracking();
     this.dungeonCtx = { dungeon: d, loot: [], xp: 0, ascended: true };
     this.battle = new Battle(this.buildDungeonRun(d), this.heroInput(), this.rng);
+    this.battle.setAutoCast(this.save.settings.autoCast);
     this.mode = 'dungeon';
     this.lives = MAX_LIVES;
     this.acc = 0;
@@ -2234,7 +2255,12 @@ export class Game {
       this.toast(`Auto-salvaged ${salvaged}: ${formatSalvageYield(dust, crystals)}`, 'good');
     }
     const best = items.find((i) => i.rarity === 'legendary') ?? items.find((i) => i.rarity === 'epic');
-    if (best) this.say(`Found ${RARITIES[best.rarity].label} ${best.name}!`);
+    if (best) {
+      const line = `Found ${RARITIES[best.rarity].label} ${best.name}!`;
+      this.say(line);
+      // HUD no longer shows the System feed; keep high-rarity finds as a toast.
+      this.toast(line, 'good');
+    }
     this.changed();
   }
 
@@ -3994,6 +4020,7 @@ export class Game {
       raidBossAtkMul: CLAN_RAID_BOSS_ATK_MUL,
       allySwingMul: CLAN_RAID_ALLY_SWING_MUL,
     });
+    this.battle.setAutoCast(this.save.settings.autoCast);
     this.mode = 'dungeon';
     this.lives = MAX_LIVES;
     this.acc = 0;

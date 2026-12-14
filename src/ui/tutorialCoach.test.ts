@@ -48,7 +48,7 @@ describe('tutorial coach copy', () => {
     expect(html).toContain('data-action="tut-skip"');
     expect(html).toContain('>Skip<');
     expect(html).toContain('data-action="tut-go"');
-    expect(html).toContain('Four marks on the bar.');
+    expect(html).toContain('Four marks. Tap them in a fight.');
     expect(html.match(/<i class="tut-dot/g)?.length).toBe(TUTORIAL_STEPS.length);
     expect(html).toContain('tut-dot on');
     expect(html).not.toMatch(BANNED);

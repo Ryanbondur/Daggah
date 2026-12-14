@@ -67,4 +67,11 @@ describe('landscape phone scale', () => {
     expect(block).toMatch(/#frame\.landscape-phone\s+\.nav-btn\s*\{[^}]*min-height:\s*var\(--ls-touch\)/s);
     expect(block).toMatch(/#frame\.landscape-phone\s+\.btn\s*\{[^}]*min-height:\s*var\(--ls-touch\)/s);
   });
+
+  it('keeps the in-fight skill bar at the landscape touch floor', () => {
+    expect(block).toMatch(/#frame\.landscape-phone\s+\.cast-skillbar/);
+    expect(block).toMatch(
+      /#frame\.landscape-phone\s+\.cast-skill\s*\{[^}]*min-height:\s*var\(--ls-touch\)/s,
+    );
+  });
 });

@@ -312,6 +312,11 @@ export class Battle {
   private simSpeed = 1;
   /** Offline catch-up: no tap windows. Miss path resolves on today's frame. */
   private handsOff = false;
+  /**
+   * When true (default), the skill AI casts for the player.
+   * Offline/quiet catch-up always auto-casts regardless of this flag.
+   */
+  private autoCast = true;
   /** Wall seconds left on the clean-cast pulse. */
   private cleanLeft = 0;
   /** Pulse already offered for this ready period. */
@@ -385,6 +390,20 @@ export class Battle {
     this.cleanLeft = 0;
     this.cleanLatched = false;
     while (this.brace) this.finishBrace(false);
+  }
+
+  /** Toggle skill auto-cast. Offline catch-up ignores this and always casts. */
+  setAutoCast(on: boolean): void {
+    this.autoCast = on;
+  }
+
+  get autoCastOn(): boolean {
+    return this.autoCast;
+  }
+
+  /** True when the skill AI may fire (setting on, or quiet/offline catch-up). */
+  private skillAutoEnabled(): boolean {
+    return this.autoCast || this.handsOff;
   }
 
   get cleanSecondsLeft(): number {
@@ -630,16 +649,18 @@ export class Battle {
     for (const e of this.alive) {
       if (e.burnT > 0 && e.burn > 0) {
         const tick = this.heroInput.stats.atk * 0.12 * e.burn * (1 + this.heroInput.effects.burnPct / 100) * dt;
+        const before = Math.max(0, e.hp);
         e.hp -= tick;
-        this.creditHeroDamage(tick);
+        this.creditHeroDamage(Math.min(tick, before));
         e.burnT -= dt;
         if (e.burnT <= 0) e.burn = 0;
         if (e.hp <= 0) this.killEnemy(e);
       }
       if (e.bleedT > 0) {
         const tick = e.bleedDps * dt;
+        const before = Math.max(0, e.hp);
         e.hp -= tick;
-        this.creditHeroDamage(tick);
+        this.creditHeroDamage(Math.min(tick, before));
         e.bleedT -= dt;
         if (e.hp <= 0) this.killEnemy(e);
       }
@@ -1006,15 +1027,18 @@ export class Battle {
     }
     // Hold the primary the AI was about to cast so a tap in the pulse lands first.
     // Other skills still fire when the primary rule would not have taken the tick.
-    if (this.cleanLeft > 0 && this.wantsPrimary()) return;
+    // Manual mode skips the AI entirely; the player taps the HUD skill bar.
+    if (this.skillAutoEnabled()) {
+      if (this.cleanLeft > 0 && this.wantsPrimary()) return;
 
-    this.aiT -= dt;
-    if (this.aiT <= 0 && this.lockT <= 0) {
-      this.aiT = AI_INTERVAL;
-      const pick = this.pickSkill();
-      if (pick) {
-        this.cast(pick);
-        return;
+      this.aiT -= dt;
+      if (this.aiT <= 0 && this.lockT <= 0) {
+        this.aiT = AI_INTERVAL;
+        const pick = this.pickSkill();
+        if (pick) {
+          this.cast(pick);
+          return;
+        }
       }
     }
 
@@ -1138,9 +1162,11 @@ export class Battle {
     if (crit) dmg *= 1.5 + inp.stats.critDmg / 100;
     dmg *= 100 / (100 + e.defense * 1.5);
     const final = Math.max(1, Math.round(dmg));
+    const before = Math.max(0, e.hp);
     e.hp -= final;
     e.hitFlash = 0.12;
-    this.creditHeroDamage(final);
+    // Credit applied HP only — overkill does not inflate fight / HUD DPS.
+    this.creditHeroDamage(Math.min(final, before));
     this.events.push({ t: 'hit', enemyId: e.id, dmg: final, crit, skill: opts.skill, aoe: opts.aoe });
     this.checkRaidPhases(e);
     if (crit && inp.effects.onCritHealPct > 0) {
@@ -1205,11 +1231,21 @@ export class Battle {
 
   forceCastPrimary(): boolean {
     const id = this.primaryId;
-    if (!id || !this.canCast(id)) return false;
+    if (!id) return false;
+    return this.forceCastSkill(id);
+  }
+
+  /**
+   * Manual HUD tap. Clean-cast bonus applies only when tapping the primary
+   * during the pulse window (same +10% / +20% as before).
+   */
+  forceCastSkill(id: SkillId): boolean {
+    if (!this.canCast(id)) return false;
     if (this.alive.length === 0) return false;
-    const clean = this.cleanLeft > 0;
+    const isPrimary = id === this.primaryId;
+    const clean = isPrimary && this.cleanLeft > 0;
     const mul = clean ? cleanCastMul(stackIsFull(this.stackSnap())) : 1;
-    this.cleanLeft = 0;
+    if (isPrimary) this.cleanLeft = 0;
     this.cast(id, mul);
     return true;
   }

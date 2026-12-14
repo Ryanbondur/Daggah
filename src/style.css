@@ -479,34 +479,109 @@ button {
   background: radial-gradient(circle at 35% 30%, #a8532a, #4a1f10);
   box-shadow: 0 0 0 0.3cqw #d98a3a, 0 0 2cqw rgba(255, 140, 50, 0.6);
 }
-.chat-log {
+/*
+  In-fight equipped skill bar (replaces the old System feed).
+  Touch targets follow --ls-touch / 44px portrait convention.
+*/
+.cast-skillbar {
   position: absolute;
-  /* Clear chat/fight 44px buttons on SE-width frames (DG-71); was 14cqw → clipped under bubble */
-  left: max(16.5cqw, calc(1.2cqw + max(44px, 9.2cqw) + 2.8cqw));
-  right: max(16.5cqw, calc(1.2cqw + max(44px, 9.2cqw) + 2.8cqw));
-  top: 0.4cqw;
-  height: min(7.5cqw, 28cqh);
-  overflow: hidden;
+  left: max(16.5cqw, calc(1.2cqw + max(44px, 9.2cqw) + 1.6cqw));
+  right: max(16.5cqw, calc(1.2cqw + max(44px, 9.2cqw) + 1.6cqw));
+  top: 0.2cqw;
+  height: max(44px, min(11.5cqw, 36cqh));
   display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  gap: 0.35cqw;
-  font-size: 2.5cqw;
-  line-height: 1.2;
-  color: #bdb6a3;
-  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 35%);
-  mask-image: linear-gradient(to bottom, transparent, #000 35%);
+  align-items: center;
+  justify-content: center;
+  gap: clamp(4px, 1.4cqw, 8px);
+  z-index: 6;
   pointer-events: none;
-  z-index: 5;
 }
-.chat-log > div {
-  white-space: nowrap;
+.cast-skillbar[hidden] {
+  display: none !important;
+}
+.cast-skill {
+  position: relative;
+  flex: 0 0 auto;
+  width: max(44px, min(11cqw, 52px));
+  height: max(44px, min(11cqw, 52px));
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  border: 0.45cqw solid #1a1510;
+  background: radial-gradient(circle at 35% 28%, #3a342c, #121018 70%);
+  box-shadow:
+    0 0 0 0.22cqw rgba(90, 78, 58, 0.55),
+    0 0.4cqw 0.6cqw rgba(0, 0, 0, 0.55);
   overflow: hidden;
-  text-overflow: ellipsis;
+  pointer-events: auto;
+  touch-action: manipulation;
+  cursor: pointer;
 }
-.chat-log b {
-  color: #f0b45a;
-  font-weight: 700;
+.cast-skill.empty {
+  opacity: 0.28;
+  pointer-events: none;
+  box-shadow: none;
+  background: rgba(20, 16, 24, 0.45);
+}
+.cast-skill img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.cast-skill .cast-cd {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(rgba(5, 5, 10, 0.72) var(--cd, 0%), transparent 0);
+  pointer-events: none;
+}
+.cast-skill.disabled {
+  opacity: 0.55;
+  filter: saturate(0.7);
+}
+.cast-skill.pas {
+  opacity: 0.5;
+  pointer-events: none;
+}
+.cast-skill.ready:not(.disabled) {
+  box-shadow:
+    0 0 0 0.28cqw rgba(232, 196, 90, 0.75),
+    0 0 1.4cqw rgba(255, 210, 90, 0.45);
+}
+.cast-skill.clean {
+  animation: glow 0.55s ease-in-out infinite;
+}
+.cast-skill.primary {
+  box-shadow:
+    0 0 0 0.28cqw rgba(240, 180, 90, 0.85),
+    0 0.4cqw 0.6cqw rgba(0, 0, 0, 0.55);
+}
+.cast-skill.ult {
+  border-color: #6b2a18;
+}
+.cast-skill.ps-bladestorm,
+.cast-skill.ps-ironclad,
+.cast-skill.ps-sunder {
+  background: radial-gradient(circle at 35% 28%, #5a3a2a, #1a1010 72%);
+}
+.cast-skill.ps-inferno,
+.cast-skill.ps-frostbind,
+.cast-skill.ps-leyline {
+  background: radial-gradient(circle at 35% 28%, #3a3a5a, #101018 72%);
+}
+.cast-skill.ps-volley,
+.cast-skill.ps-marksmanship,
+.cast-skill.ps-wildhunt {
+  background: radial-gradient(circle at 35% 28%, #2a4a32, #0e1410 72%);
+}
+.cast-skill.ps-assassination,
+.cast-skill.ps-shadowdance,
+.cast-skill.ps-vendetta {
+  background: radial-gradient(circle at 35% 28%, #3a2a4a, #120e18 72%);
 }
 .orb {
   position: absolute;
@@ -747,14 +822,23 @@ button {
 }
 
 /*
-  Persistent Quest Hub FAB — far-left edge below Adventurer I / portrait
-  (placement-reference). Hidden during active combat.
+  Quest Hub FAB + live DPS readout. Stack owns the absolute slot so the DPS
+  number sits directly under the daily mission button without layout shift when
+  the FAB hides in combat. DPS is display-only (pointer-events: none).
 */
-.quest-fab {
+.quest-stack {
   position: absolute;
   left: max(0.6cqw, 4px);
   top: 14.5cqw;
   z-index: var(--z-mid-chrome);
+  width: max(44px, 9.2cqw);
+  height: calc(max(44px, 9.2cqw) + 1.35em);
+  pointer-events: none;
+}
+.quest-fab {
+  position: absolute;
+  left: 0;
+  top: 0;
   width: max(44px, 9.2cqw);
   height: max(44px, 9.2cqw);
   padding: 0;
@@ -772,6 +856,29 @@ button {
   /* Face clips the shine; the ! badge paints outside the circle so it stays whole. */
   overflow: visible;
   cursor: pointer;
+  pointer-events: auto;
+}
+.hud-dps {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(max(44px, 9.2cqw) + 0.2cqw);
+  text-align: center;
+  font-family: var(--font-title);
+  font-weight: 800;
+  font-size: clamp(9px, 2.5cqw, 11px);
+  line-height: 1.1;
+  letter-spacing: 0.02em;
+  color: #d8d0bc;
+  opacity: 0.42;
+  -webkit-text-stroke: 0.22cqw #1a1510;
+  paint-order: stroke fill;
+  pointer-events: none;
+  user-select: none;
+}
+.hud-dps.live {
+  opacity: 0.78;
+  color: #f0e6cf;
 }
 .quest-fab-face {
   position: absolute;
@@ -901,10 +1008,7 @@ button {
 #frame:has(#pane.wide) .speed-btn {
   visibility: hidden;
 }
-/* Wide panes used to cover the HUD log; keep it hidden in the clearance strip. */
-#frame:has(#pane.wide) .chat-log {
-  visibility: hidden;
-}
+/* Skill bar stays visible in combat even under wide Camp gear. */
 .pane-inner {
   position: absolute;
   inset: 1cqw 1.4cqw 0.6cqw;
@@ -1521,11 +1625,55 @@ button {
   border-radius: 50%;
   background: conic-gradient(rgba(5, 5, 10, 0.72) var(--cd, 0%), transparent 0);
 }
-.battle-btn.fighting .skill-face {
-  display: block;
+/*
+  AUTO: no circular skill/auto orb. Show the original battle-button.webp
+  icon, recolored green (on) / red (off). Label stays in .cost only.
+*/
+.battle-btn.fighting.auto-on .skill-face,
+.battle-btn.fighting.auto-off .skill-face,
+.battle-btn.fighting.brace .skill-face {
+  display: none;
 }
 .battle-btn.fighting .frame-img {
   filter: drop-shadow(0 0.6cqw 0.6cqw rgba(0, 0, 0, 0.7));
+}
+.battle-btn.fighting.auto-on .frame-img {
+  filter:
+    drop-shadow(0 0 1.4cqw rgba(70, 190, 70, 0.7))
+    drop-shadow(0 0.6cqw 0.6cqw rgba(0, 0, 0, 0.7));
+}
+.battle-btn.fighting.auto-off .frame-img {
+  filter:
+    drop-shadow(0 0 1.4cqw rgba(220, 60, 40, 0.75))
+    drop-shadow(0 0.6cqw 0.6cqw rgba(0, 0, 0, 0.7));
+}
+.battle-btn.fighting.brace .frame-img {
+  filter:
+    drop-shadow(0 0 1.2cqw rgba(220, 140, 60, 0.55))
+    drop-shadow(0 0.6cqw 0.6cqw rgba(0, 0, 0, 0.7));
+}
+/* Recolor the original battle-button.webp art (no separate orb). */
+.battle-btn.fighting.auto-on::before,
+.battle-btn.fighting.auto-off::before,
+.battle-btn.fighting.brace::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 82%;
+  pointer-events: none;
+  z-index: 1;
+  mix-blend-mode: color;
+}
+.battle-btn.fighting.auto-on::before {
+  background: #2fbf3a;
+}
+.battle-btn.fighting.auto-off::before {
+  background: #e03a28;
+}
+.battle-btn.fighting.brace::before {
+  background: #e08a40;
 }
 .battle-btn.ready .frame-img,
 .battle-btn.ready .skill-face,
@@ -1539,6 +1687,12 @@ button {
 }
 .battle-btn.brace .cost {
   color: #ffd0c2;
+}
+.battle-btn.auto-on .cost {
+  color: #c8f0c0;
+}
+.battle-btn.auto-off .cost {
+  color: #ffc8b8;
 }
 .stack-pip {
   position: absolute;
@@ -5964,21 +6118,47 @@ img.safe-img:not([data-ok]) {
 
   /* ---- Collapse secondary stage chrome ---- */
   #frame.landscape-phone .track,
-  #frame.landscape-phone .chat-log,
   #frame.landscape-phone .plate .name,
   #frame.landscape-phone .plate .cp-rec,
   #frame.landscape-phone .orb img.guard,
   #frame.landscape-phone .battle-btn .cost {
     display: none !important;
   }
+  /* Keep the AUTO / Brace label under the tinted orb in landscape. */
+  #frame.landscape-phone .battle-btn.auto-on .cost,
+  #frame.landscape-phone .battle-btn.auto-off .cost,
+  #frame.landscape-phone .battle-btn.brace .cost {
+    display: flex !important;
+    font-size: clamp(10px, 2.6cqh, 12px);
+    margin-bottom: 0.2cqh;
+    -webkit-text-stroke-width: 0.28cqw;
+  }
+  /*
+    Landscape skill bar: between HP and EN orbs on the stage HUD strip so it
+    clears chat, quest+DPS, fight, and the parchment seam.
+  */
+  #frame.landscape-phone .cast-skillbar {
+    left: calc(max(11cqw, 48px) + min(10cqw, 44cqh) + 1cqw);
+    right: calc(max(12cqw, 56px) + min(10cqw, 44cqh) + 1cqw);
+    top: auto;
+    bottom: max(1.2cqh, 6px);
+    height: max(44px, min(8cqw, 46px));
+    gap: 0.5cqw;
+    justify-content: center;
+    align-items: center;
+  }
+  #frame.landscape-phone .cast-skill {
+    width: var(--ls-touch);
+    height: var(--ls-touch);
+    min-width: var(--ls-touch);
+    min-height: var(--ls-touch);
+    border-width: 0.3cqw;
+  }
   /* Keep skip above the overlaid HUD strip in landscape cinema mode. */
   #frame.landscape-phone .pvp-skip {
     bottom: max(20%, 58px);
     min-height: 44px;
     font-size: max(13px, 2.6cqh);
-  }
-  #frame.landscape-phone:has(#pane.wide) .chat-log {
-    visibility: hidden;
   }
 
   /* Slim plate — avatar + CP only */
@@ -6021,14 +6201,29 @@ img.safe-img:not([data-ok]) {
     gap: 0.7cqw;
     border-radius: 3cqw;
   }
-  /* Quest FAB stays on the stage column under the avatar. */
-  #frame.landscape-phone .quest-fab {
+  /*
+    Landscape: keep the FAB on the same bottom row as chat/fight. There is no
+    safe strip under the button, so the DPS pip sits just above the FAB instead.
+  */
+  #frame.landscape-phone .quest-stack {
     top: auto;
     bottom: max(1.2cqh, 6px);
     left: calc(max(44px, min(8cqw, 46px)) + 2.4cqw);
     width: max(44px, min(8cqw, 46px));
+    height: calc(max(44px, min(8cqw, 46px)) + 1.2em);
+  }
+  #frame.landscape-phone .quest-fab {
+    top: auto;
+    bottom: 0;
+    width: max(44px, min(8cqw, 46px));
     height: max(44px, min(8cqw, 46px));
     border-width: 0.35cqw;
+  }
+  #frame.landscape-phone .hud-dps {
+    top: 0;
+    bottom: auto;
+    font-size: clamp(8px, 2.4cqh, 11px);
+    -webkit-text-stroke-width: 0.18cqw;
   }
   #frame.landscape-phone .quest-fab-bang {
     width: max(14px, 3cqh);
@@ -6974,7 +7169,8 @@ img.safe-img:not([data-ok]) {
   #frame.landscape-phone .hud-btn,
   #frame.landscape-phone .speed-btn,
   #frame.landscape-phone .quest-fab,
-  #frame.landscape-phone .sheet-back {
+  #frame.landscape-phone .sheet-back,
+  #frame.landscape-phone .cast-skill:not(.empty) {
     min-width: var(--ls-touch);
     min-height: var(--ls-touch);
   }
