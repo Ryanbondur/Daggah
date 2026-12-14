@@ -680,14 +680,23 @@ button {
 }
 
 /*
-  Persistent Quest Hub FAB — far-left edge below Adventurer I / portrait
-  (placement-reference). Hidden during active combat.
+  Quest Hub FAB + live DPS readout. Stack owns the absolute slot so the DPS
+  number sits directly under the daily mission button without layout shift when
+  the FAB hides in combat. DPS is display-only (pointer-events: none).
 */
-.quest-fab {
+.quest-stack {
   position: absolute;
   left: max(0.6cqw, 4px);
   top: 14.5cqw;
   z-index: var(--z-mid-chrome);
+  width: max(44px, 9.2cqw);
+  height: calc(max(44px, 9.2cqw) + 1.35em);
+  pointer-events: none;
+}
+.quest-fab {
+  position: absolute;
+  left: 0;
+  top: 0;
   width: max(44px, 9.2cqw);
   height: max(44px, 9.2cqw);
   padding: 0;
@@ -705,6 +714,29 @@ button {
   /* Face clips the shine; the ! badge paints outside the circle so it stays whole. */
   overflow: visible;
   cursor: pointer;
+  pointer-events: auto;
+}
+.hud-dps {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(max(44px, 9.2cqw) + 0.2cqw);
+  text-align: center;
+  font-family: var(--font-title);
+  font-weight: 800;
+  font-size: clamp(9px, 2.5cqw, 11px);
+  line-height: 1.1;
+  letter-spacing: 0.02em;
+  color: #d8d0bc;
+  opacity: 0.42;
+  -webkit-text-stroke: 0.22cqw #1a1510;
+  paint-order: stroke fill;
+  pointer-events: none;
+  user-select: none;
+}
+.hud-dps.live {
+  opacity: 0.78;
+  color: #f0e6cf;
 }
 .quest-fab-face {
   position: absolute;
@@ -5801,14 +5833,29 @@ img.safe-img:not([data-ok]) {
     gap: 0.7cqw;
     border-radius: 3cqw;
   }
-  /* Quest FAB stays on the stage column under the avatar. */
-  #frame.landscape-phone .quest-fab {
+  /*
+    Landscape: keep the FAB on the same bottom row as chat/fight. There is no
+    safe strip under the button, so the DPS pip sits just above the FAB instead.
+  */
+  #frame.landscape-phone .quest-stack {
     top: auto;
     bottom: max(1.2cqh, 6px);
     left: calc(max(44px, min(8cqw, 46px)) + 2.4cqw);
     width: max(44px, min(8cqw, 46px));
+    height: calc(max(44px, min(8cqw, 46px)) + 1.2em);
+  }
+  #frame.landscape-phone .quest-fab {
+    top: auto;
+    bottom: 0;
+    width: max(44px, min(8cqw, 46px));
     height: max(44px, min(8cqw, 46px));
     border-width: 0.35cqw;
+  }
+  #frame.landscape-phone .hud-dps {
+    top: 0;
+    bottom: auto;
+    font-size: clamp(8px, 2.4cqh, 11px);
+    -webkit-text-stroke-width: 0.18cqw;
   }
   #frame.landscape-phone .quest-fab-bang {
     width: max(14px, 3cqh);

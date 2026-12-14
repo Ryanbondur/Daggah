@@ -4,6 +4,7 @@ import { getDungeon, type NodeType } from '../data/acts';
 import { xpToNext } from '../data/xp';
 import { playSfx, unlockAudio } from '../game/audio';
 import { hudEnergyValues } from './hudEnergy';
+import { createHudDpsTracker } from './hudDps';
 import type { ClanLeaderboardEntry } from '../game/clan';
 import {
   fetchLiveClanBoard,
@@ -297,13 +298,16 @@ export function mountUI(
       ${safeImg(navIcon('crystal'), { width: 160, height: 118 })}
       <b id="crystal-val">0</b>
     </div>
-    <button type="button" class="quest-fab" id="quest-fab" data-action="quest-hub" aria-label="Quests" title="Quests">
-      <span class="quest-fab-face" aria-hidden="true">
-        <span class="quest-fab-glyph">${ICON.quest}</span>
-        <span class="quest-fab-shine"></span>
-      </span>
-      <span class="quest-fab-bang" id="quest-fab-bang" hidden>!</span>
-    </button>
+    <div class="quest-stack" id="quest-stack">
+      <button type="button" class="quest-fab" id="quest-fab" data-action="quest-hub" aria-label="Quests" title="Quests">
+        <span class="quest-fab-face" aria-hidden="true">
+          <span class="quest-fab-glyph">${ICON.quest}</span>
+          <span class="quest-fab-shine"></span>
+        </span>
+        <span class="quest-fab-bang" id="quest-fab-bang" hidden>!</span>
+      </button>
+      <span class="hud-dps" id="hud-dps" aria-hidden="true">0.0</span>
+    </div>
     <section id="pane"></section>
     <nav id="nav">
       <button class="nav-btn" data-tab="camp">${safeImg(navIcon('camp'), { width: 160, height: 118 })}Camp</button>
@@ -820,6 +824,23 @@ export function mountUI(
     });
     questFab.classList.toggle('ready', questPing);
 
+    const dpsEl = $('#hud-dps');
+    const liveDmg = liveHeroDamage();
+    const dpsActive = !!liveDmg;
+    if (dpsActive !== hudDpsCombat) {
+      hudDps.reset();
+      hudDpsCombat = dpsActive;
+    }
+    const dpsView = liveDmg
+      ? hudDps.sample(liveDmg.t, liveDmg.dmg, true)
+      : hudDps.sample(0, 0, false);
+    assignIfChanged(hudStyle, 'dps-text', dpsView.text, () => {
+      dpsEl.textContent = dpsView.text;
+    });
+    assignIfChanged(hudStyle, 'dps-live', dpsView.live ? '1' : '0', () => {
+      dpsEl.classList.toggle('live', dpsView.live);
+    });
+
     const btn = $('#battle-btn');
     btn.classList.toggle('fighting', inBattle);
     const loadout = game.heroInput().loadout;
@@ -884,10 +905,33 @@ export function mountUI(
 
   const hudStyle = new Map<string, string>();
   const textCache = new Map<string, string>();
+  const hudDps = createHudDpsTracker();
+  let hudDpsCombat = false;
   function setText(sel: string, v: string): void {
     if (textCache.get(sel) === v) return;
     textCache.set(sel, v);
     $(sel).textContent = v;
+  }
+
+  /** Player damage total for the live HUD DPS meter (stage/dungeon or 4v4). */
+  function liveHeroDamage(): { t: number; dmg: number } | null {
+    if (game.mode === 'pvp' && game.pvpPlayback) {
+      const pb = game.pvpPlayback;
+      const me = pb.fighters.find((f) => f.isPlayer);
+      if (!me) return { t: pb.t, dmg: 0 };
+      let dmg = 0;
+      const end = Math.min(pb.nextIdx, pb.result.playback.length);
+      for (let i = 0; i < end; i++) {
+        const ev = pb.result.playback[i]!;
+        if ((ev.t !== 'hit' && ev.t !== 'skill') || ev.dmg == null) continue;
+        if (ev.team !== me.team || ev.actor !== me.name) continue;
+        dmg += ev.dmg;
+      }
+      return { t: Math.max(0, pb.t), dmg };
+    }
+    const b = game.battle;
+    if (game.inBattle && b) return { t: b.time, dmg: b.heroDamageDealt };
+    return null;
   }
 
   function renderChat(): void {

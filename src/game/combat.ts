@@ -576,16 +576,18 @@ export class Battle {
     for (const e of this.alive) {
       if (e.burnT > 0 && e.burn > 0) {
         const tick = this.heroInput.stats.atk * 0.12 * e.burn * (1 + this.heroInput.effects.burnPct / 100) * dt;
+        const before = Math.max(0, e.hp);
         e.hp -= tick;
-        this.creditHeroDamage(tick);
+        this.creditHeroDamage(Math.min(tick, before));
         e.burnT -= dt;
         if (e.burnT <= 0) e.burn = 0;
         if (e.hp <= 0) this.killEnemy(e);
       }
       if (e.bleedT > 0) {
         const tick = e.bleedDps * dt;
+        const before = Math.max(0, e.hp);
         e.hp -= tick;
-        this.creditHeroDamage(tick);
+        this.creditHeroDamage(Math.min(tick, before));
         e.bleedT -= dt;
         if (e.hp <= 0) this.killEnemy(e);
       }
@@ -1058,9 +1060,11 @@ export class Battle {
     if (crit) dmg *= 1.5 + inp.stats.critDmg / 100;
     dmg *= 100 / (100 + e.defense * 1.5);
     const final = Math.max(1, Math.round(dmg));
+    const before = Math.max(0, e.hp);
     e.hp -= final;
     e.hitFlash = 0.12;
-    this.creditHeroDamage(final);
+    // Credit applied HP only — overkill does not inflate fight / HUD DPS.
+    this.creditHeroDamage(Math.min(final, before));
     this.events.push({ t: 'hit', enemyId: e.id, dmg: final, crit, skill: opts.skill, aoe: opts.aoe });
     this.checkRaidPhases(e);
     if (crit && inp.effects.onCritHealPct > 0) {
