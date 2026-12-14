@@ -45,9 +45,10 @@ describe('cast skill bar CSS', () => {
     );
   });
 
-  it('styles AUTO on green and off red', () => {
-    expect(css).toMatch(/\.battle-btn\.fighting\.auto-on\s+\.auto-face\s*\{[^}]*#3f8a3a/s);
-    expect(css).toMatch(/\.battle-btn\.fighting\.auto-off\s+\.auto-face\s*\{[^}]*#b03a28/s);
+  it('tints the battle orb green/red with AUTO only in the cost label', () => {
+    expect(css).toMatch(/\.battle-btn\.fighting\.auto-on\s+\.frame-img\s*\{[^}]*hue-rotate\(70deg\)/s);
+    expect(css).toMatch(/\.battle-btn\.fighting\.auto-off\s+\.frame-img\s*\{[^}]*hue-rotate\(-18deg\)/s);
+    expect(css).toMatch(/\.battle-btn\s+\.auto-face\s*\{[^}]*display:\s*none/s);
   });
 
   it('no longer mounts the HUD System feed', () => {

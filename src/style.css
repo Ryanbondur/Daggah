@@ -1468,57 +1468,36 @@ button {
   border-radius: 50%;
   background: conic-gradient(rgba(5, 5, 10, 0.72) var(--cd, 0%), transparent 0);
 }
+/*
+  AUTO state tints the original battle orb/frame art (no text inside).
+  The "AUTO" word stays only in .cost underneath.
+*/
 .battle-btn .auto-face {
-  position: absolute;
-  left: 50%;
-  top: 34%;
-  width: 54%;
-  aspect-ratio: 1;
-  transform: translate(-50%, 0);
-  border-radius: 50%;
   display: none;
-  place-items: center;
-  background: radial-gradient(circle at 35% 30%, #6a2a1e, #2a0c08 70%);
-  border: 0.35cqw solid #1a0a08;
-  box-shadow: inset 0 0 1cqw rgba(0, 0, 0, 0.45);
-  pointer-events: none;
-}
-.battle-btn .auto-face b {
-  font-family: var(--font-title);
-  font-weight: 800;
-  font-size: clamp(10px, 2.8cqw, 13px);
-  letter-spacing: 0.04em;
-  color: #f6e6d2;
-  -webkit-text-stroke: 0.28cqw #1a0806;
-  paint-order: stroke fill;
-}
-.battle-btn.fighting.auto-on .auto-face,
-.battle-btn.fighting.auto-off .auto-face,
-.battle-btn.fighting.brace .auto-face {
-  display: grid;
-}
-.battle-btn.fighting.auto-on .auto-face {
-  background: radial-gradient(circle at 35% 30%, #3f8a3a, #143018 70%);
-  border-color: #0e1a0e;
-  box-shadow:
-    inset 0 0 1cqw rgba(0, 0, 0, 0.4),
-    0 0 1.2cqw rgba(70, 180, 70, 0.45);
-}
-.battle-btn.fighting.auto-off .auto-face {
-  background: radial-gradient(circle at 35% 30%, #b03a28, #3a100c 70%);
-  border-color: #2a0c08;
-  box-shadow:
-    inset 0 0 1cqw rgba(0, 0, 0, 0.4),
-    0 0 1.2cqw rgba(220, 70, 40, 0.5);
-}
-.battle-btn.fighting.brace .auto-face {
-  background: radial-gradient(circle at 35% 30%, #c07040, #3a1810 70%);
 }
 .battle-btn.fighting .skill-face {
   display: none;
 }
 .battle-btn.fighting .frame-img {
   filter: drop-shadow(0 0.6cqw 0.6cqw rgba(0, 0, 0, 0.7));
+}
+.battle-btn.fighting.auto-on .frame-img {
+  filter:
+    drop-shadow(0 0 1.2cqw rgba(70, 180, 70, 0.55))
+    drop-shadow(0 0.6cqw 0.6cqw rgba(0, 0, 0, 0.7))
+    sepia(0.55) saturate(4.2) hue-rotate(70deg) brightness(1.05);
+}
+.battle-btn.fighting.auto-off .frame-img {
+  filter:
+    drop-shadow(0 0 1.2cqw rgba(220, 70, 40, 0.55))
+    drop-shadow(0 0.6cqw 0.6cqw rgba(0, 0, 0, 0.7))
+    sepia(0.65) saturate(5) hue-rotate(-18deg) brightness(0.98);
+}
+.battle-btn.fighting.brace .frame-img {
+  filter:
+    drop-shadow(0 0 1cqw rgba(220, 140, 60, 0.45))
+    drop-shadow(0 0.6cqw 0.6cqw rgba(0, 0, 0, 0.7))
+    sepia(0.5) saturate(3.5) hue-rotate(-5deg) brightness(1.02);
 }
 .battle-btn.ready .frame-img,
 .battle-btn.ready .skill-face,
@@ -5905,6 +5884,15 @@ img.safe-img:not([data-ok]) {
   #frame.landscape-phone .orb img.guard,
   #frame.landscape-phone .battle-btn .cost {
     display: none !important;
+  }
+  /* Keep the AUTO / Brace label under the tinted orb in landscape. */
+  #frame.landscape-phone .battle-btn.auto-on .cost,
+  #frame.landscape-phone .battle-btn.auto-off .cost,
+  #frame.landscape-phone .battle-btn.brace .cost {
+    display: flex !important;
+    font-size: clamp(10px, 2.6cqh, 12px);
+    margin-bottom: 0.2cqh;
+    -webkit-text-stroke-width: 0.28cqw;
   }
   /*
     Landscape skill bar: between HP and EN orbs on the stage HUD strip so it
