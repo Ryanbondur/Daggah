@@ -25,7 +25,9 @@ describe('landscape phone scale', () => {
   it('keeps compare stat rows on one line and scrolls cards inside the frame', () => {
     expect(block).toMatch(/#frame\.landscape-phone\s+\.cmp\s*\{[^}]*max-height:\s*100%/s);
     expect(block).toMatch(/#frame\.landscape-phone\s+\.cmp\s*\{[^}]*overflow:\s*auto/s);
-    expect(block).toMatch(/#frame\.landscape-phone\s+\.card\s*\{[^}]*background-color:\s*#ead9b8/s);
+    expect(block).toMatch(/#frame\.landscape-phone\s+\.card\s*\{[^}]*background-color:\s*var\(--parch-fill\)/s);
+    expect(block).toMatch(/#frame\.landscape-phone\s+\.card\s*\{[^}]*background-image:\s*var\(--tex-parch\)/s);
+    expect(block).not.toMatch(/\/art\/ui\/parchment\.jpg/);
     expect(block).toMatch(/#frame\.landscape-phone\s+\.card\s+\.st\s*\{[^}]*white-space:\s*nowrap/s);
     expect(block).toMatch(
       /#frame\.landscape-phone\s+\.card\s+\.st\s*\{[^}]*font-size:\s*var\(--ls-type-sm\)/s,
