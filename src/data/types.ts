@@ -21,14 +21,15 @@ export const STAT_KEYS: StatKey[] = [
   'energyRegen',
 ];
 
+/** Player-facing labels (MMO / LoL familiar). Keep in sync with gear combat readout. */
 export const STAT_LABEL: Record<StatKey, string> = {
-  atk: 'ATK',
-  def: 'DEF',
-  hp: 'HP',
-  critRate: 'Crit Rate',
-  critDmg: 'Crit Dmg',
-  skillPower: 'Skill Power',
-  haste: 'Haste',
+  atk: 'Attack',
+  def: 'Defense',
+  hp: 'Health',
+  critRate: 'Crit Chance',
+  critDmg: 'Crit Damage',
+  skillPower: 'Ability Power',
+  haste: 'Attack Speed',
   energyRegen: 'Energy Regen',
 };
 
@@ -40,7 +41,19 @@ export const STAT_SUFFIX: Record<StatKey, string> = {
   critDmg: '%',
   skillPower: '%',
   haste: '%',
-  energyRegen: '',
+  energyRegen: '/s',
+};
+
+/** One-line tips for tap / long-press on gear combat readout (and shared copy). */
+export const STAT_HINT: Record<StatKey, string> = {
+  atk: 'Attack damage for auto hits and skills.',
+  def: 'Defense reduces damage you take.',
+  hp: 'Maximum Health.',
+  critRate: 'Chance for a critical hit.',
+  critDmg: 'Bonus damage on critical hits.',
+  skillPower: 'Ability Power boosts skill damage.',
+  haste: 'Attack Speed shortens cast time between skills.',
+  energyRegen: 'Energy regenerated each second.',
 };
 
 export function emptyStats(): Stats {

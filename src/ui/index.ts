@@ -997,6 +997,52 @@ export function mountUI(
 
   frame.addEventListener('pointerdown', () => unlockAudio(), { once: true });
 
+  let gearStatTipTimer = 0;
+  function clearGearStatTip(): void {
+    if (gearStatTipTimer) {
+      window.clearTimeout(gearStatTipTimer);
+      gearStatTipTimer = 0;
+    }
+    frame.querySelectorAll('.gear-combat-readout .gcr-tip').forEach((n) => n.remove());
+  }
+  function showGearStatTip(host: HTMLElement, text: string): void {
+    const tipText = text.trim();
+    if (!tipText) return;
+    const root = host.closest('.gear-combat-readout');
+    if (!root) return;
+    clearGearStatTip();
+    const tip = document.createElement('div');
+    tip.className = 'gcr-tip';
+    tip.setAttribute('role', 'status');
+    tip.textContent = tipText;
+    root.appendChild(tip);
+    gearStatTipTimer = window.setTimeout(() => {
+      tip.remove();
+      gearStatTipTimer = 0;
+    }, 2200);
+  }
+
+  let statTipHoldTimer = 0;
+  const cancelStatTipHold = (): void => {
+    if (statTipHoldTimer) {
+      window.clearTimeout(statTipHoldTimer);
+      statTipHoldTimer = 0;
+    }
+  };
+  frame.addEventListener('pointerdown', (ev) => {
+    const host = (ev.target as HTMLElement).closest(
+      '[data-action="stat-tip"]',
+    ) as HTMLElement | null;
+    if (!host) return;
+    cancelStatTipHold();
+    statTipHoldTimer = window.setTimeout(() => {
+      statTipHoldTimer = 0;
+      showGearStatTip(host, host.dataset.tip ?? '');
+    }, 420);
+  });
+  frame.addEventListener('pointerup', cancelStatTipHold);
+  frame.addEventListener('pointercancel', cancelStatTipHold);
+
   frame.addEventListener('click', (ev) => {
     const target = ev.target as HTMLElement;
     if (target.closest('#modal-root')) return;
@@ -1006,9 +1052,15 @@ export function mountUI(
       return;
     }
     const el = target.closest('[data-action]') as HTMLElement | null;
-    if (!el) return;
+    if (!el) {
+      clearGearStatTip();
+      return;
+    }
     const d = el.dataset;
     switch (d.action) {
+      case 'stat-tip':
+        showGearStatTip(el, d.tip ?? '');
+        break;
       case 'battle':
         if (game.mode === 'pvp') {
           if (game.canSkipPvpPlayback) game.finishPvpPlayback();
