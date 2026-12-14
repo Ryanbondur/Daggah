@@ -1,4 +1,4 @@
-/* Boot / scene loading plate.
+/* Cold-boot loading plate only (not reused for in-game scene switches).
    First paint also has a tiny inline block in index.html so the page is never white
    while this file is still on the wire. Sizes use svmin: the short side of the
    viewport, same rule as the landscape phone scale (svh inside a wide frame). */

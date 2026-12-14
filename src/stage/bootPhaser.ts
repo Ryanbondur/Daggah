@@ -105,7 +105,7 @@ export function ensurePhaser(game: Game, parent: HTMLElement): Promise<PhaserHan
 
 /**
  * Push the current Phaser loader fraction into the active LoadProgress session.
- * On-demand texture work can also call `reportLoad` directly.
+ * After cold boot clears that session, these calls are no-ops (no overlay).
  */
 export function syncStageProgress(): void {
   const load = stageLoad;
