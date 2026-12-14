@@ -15,6 +15,12 @@ export const BRACE_SPIKE_S = 0.8;
 /** Incoming phase hit after a brace: 40% less. */
 export const BRACE_HIT_MUL = 0.6;
 
+/**
+ * Sim-seconds a tapped foe stays preferred for autos and single-target skills.
+ * Out of reach falls back to nearest; no damage bonus.
+ */
+export const FOCUS_DURATION_S = 8;
+
 export interface StackSnap {
   playstyle: PlaystyleId | null;
   primary: SkillId | null;

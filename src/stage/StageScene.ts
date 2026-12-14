@@ -911,6 +911,12 @@ export class StageScene extends Phaser.Scene {
         const sprite = this.add.image(0, 0, e.def.sprite).setOrigin(0.5, footOriginY(e.def.sprite)).setDepth(5);
         this.applyEnemyFacing(sprite, e.x, faceX);
         sprite.preFX?.addGlow(0xffe0b0, 1.6, 0, false, 0.1, 6);
+        sprite.setInteractive({ useHandCursor: true });
+        sprite.on('pointerdown', () => {
+          const battle = this.game_.battle;
+          if (!battle || this.game_.mode === 'camp' || this.game_.mode === 'pvp') return;
+          battle.setFocusTarget(e.id);
+        });
         const bar = this.add.graphics().setDepth(11);
         view = { sprite, bar };
         this.enemyViews.set(e.id, view);
@@ -966,9 +972,11 @@ export class StageScene extends Phaser.Scene {
       s.x += p * W * 0.04;
       s.y -= Math.sin(p * Math.PI) * H * 0.03;
       this.restTint(s);
+      if (s.input?.enabled) s.disableInteractive();
       view.bar.clear();
       return;
     }
+    if (!s.input?.enabled) s.setInteractive({ useHandCursor: true });
     if (e.windup) {
       s.setRotation(-0.22);
       s.y -= H * 0.02;
@@ -982,6 +990,12 @@ export class StageScene extends Phaser.Scene {
 
     const bar = view.bar;
     bar.clear();
+    const focused = this.game_.battle?.focusEnemyId === e.id;
+    if (focused) {
+      const pulse = 0.55 + 0.25 * Math.sin(this.clock * 8);
+      bar.lineStyle(2, 0xffe27a, pulse);
+      bar.strokeCircle(x, y - h * 0.35, Math.max(h * 0.28, w * 0.42));
+    }
     const bw = Math.max(H * 0.14, w * 0.7);
     const bh = H * (e.def.role === 'trash' ? 0.016 : 0.022);
     const bx = x - bw / 2;

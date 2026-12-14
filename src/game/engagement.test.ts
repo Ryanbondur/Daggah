@@ -12,6 +12,7 @@ import {
   CLEAN_BONUS,
   CLEAN_FULL_BONUS,
   CLEAN_WINDOW_S,
+  FOCUS_DURATION_S,
   cleanCastMul,
   spikeAtkMul,
   stackIsFull,
@@ -494,5 +495,143 @@ describe('clean and brace dailies', () => {
     game.tick(STEP);
     expect(game.save.daily.cleanCasts).toBe(1);
     expect(game.save.daily.braces).toBe(1);
+  });
+});
+
+function trashRun(): RunDef {
+  const act = ACTS[0]!;
+  return {
+    kind: 'stage',
+    title: 'Trash',
+    bg: act.bg,
+    actId: 1,
+    nodes: [{ type: 'trash', tier: 1, recLevel: 1 }],
+    trash: [...act.trash],
+    elite: act.elite,
+    boss: act.boss,
+    startNode: 0,
+    startEnergy: 1,
+    walkTime: STEP,
+  };
+}
+
+function reachTrash(seed = 2): Battle {
+  const b = new Battle(trashRun(), heroInput(), mulberry32(seed));
+  let guard = 0;
+  while (b.state !== 'fight' && guard < 40) {
+    b.update(STEP);
+    guard += 1;
+  }
+  expect(b.state).toBe('fight');
+  expect(b.alive.length).toBeGreaterThanOrEqual(2);
+  for (const e of b.alive) {
+    e.x = HERO_X + 0.08 + e.id * 0.02;
+    e.atkT = 30;
+  }
+  return b;
+}
+
+describe('focus target tap', () => {
+  it('rejects out-of-reach tags and prefers a tapped foe in reach', () => {
+    const b = new Battle(
+      trashRun(),
+      heroInput('shield-bash', ['cleave', 'shield-bash']),
+      mulberry32(2),
+    );
+    let guard = 0;
+    while (b.state !== 'fight' && guard < 40) {
+      b.update(STEP);
+      guard += 1;
+    }
+    expect(b.alive.length).toBeGreaterThanOrEqual(2);
+    for (const e of b.alive) {
+      e.x = HERO_X + 0.08 + e.id * 0.02;
+      e.atkT = 30;
+      e.defense = 1e9;
+    }
+    const sorted = [...b.alive].sort((a, c) => a.x - c.x);
+    const near = sorted[0]!;
+    const pick = sorted[sorted.length - 1]!;
+    pick.x = HERO_X + b.reach + 0.2;
+    expect(b.setFocusTarget(pick.id)).toBe(false);
+    expect(b.focusEnemyId).toBeNull();
+
+    pick.x = HERO_X + 0.12;
+    near.x = HERO_X + 0.05;
+    expect(b.setFocusTarget(pick.id)).toBe(true);
+    expect(b.focusEnemyId).toBe(pick.id);
+
+    b.hero.energy = b.hero.maxEnergy;
+    b.drain();
+    expect(b.forceCastPrimary()).toBe(true);
+    const hits = b.drain().filter((e) => e.t === 'hit');
+    expect(hits.some((h) => h.t === 'hit' && h.enemyId === pick.id)).toBe(true);
+  });
+
+  it('expires after FOCUS_DURATION_S and clears on death', () => {
+    const b = reachTrash(5);
+    for (const e of b.alive) {
+      e.maxHp = 1e9;
+      e.hp = 1e9;
+      e.defense = 1e9;
+      e.atkT = 30;
+      e.x = HERO_X + 0.08;
+    }
+    b.hero.energy = 0;
+    const target = b.alive[0]!;
+    expect(b.setFocusTarget(target.id)).toBe(true);
+    let sim = 0;
+    while (sim + 1e-9 < FOCUS_DURATION_S - 0.2) {
+      for (const e of b.alive) e.atkT = 30;
+      b.hero.energy = 0;
+      b.update(STEP);
+      sim += STEP;
+    }
+    expect(b.focusEnemyId).toBe(target.id);
+    while (b.focusEnemyId != null && sim < FOCUS_DURATION_S + 1) {
+      for (const e of b.alive) e.atkT = 30;
+      b.hero.energy = 0;
+      b.update(STEP);
+      sim += STEP;
+    }
+    expect(b.focusEnemyId).toBeNull();
+
+    const again = b.alive[0]!;
+    again.x = HERO_X + 0.05;
+    expect(b.setFocusTarget(again.id)).toBe(true);
+    again.hp = 0;
+    again.dead = true;
+    b.update(STEP);
+    expect(b.focusEnemyId).toBeNull();
+  });
+
+  it('falls back to nearest when focus walks out of reach', () => {
+    const b = new Battle(
+      trashRun(),
+      heroInput('shield-bash', ['cleave', 'shield-bash']),
+      mulberry32(7),
+    );
+    let guard = 0;
+    while (b.state !== 'fight' && guard < 40) {
+      b.update(STEP);
+      guard += 1;
+    }
+    for (const e of b.alive) {
+      e.atkT = 30;
+      e.defense = 1e9;
+    }
+    const sorted = [...b.alive].sort((a, c) => a.x - c.x);
+    const near = sorted[0]!;
+    const pick = sorted[1]!;
+    near.x = HERO_X + 0.05;
+    pick.x = HERO_X + 0.1;
+    expect(b.setFocusTarget(pick.id)).toBe(true);
+    pick.x = HERO_X + b.reach + 0.15;
+    b.hero.energy = b.hero.maxEnergy;
+    b.drain();
+    expect(b.forceCastPrimary()).toBe(true);
+    const hits = b.drain().filter((e) => e.t === 'hit');
+    expect(hits[0] && hits[0].t === 'hit' && hits[0].enemyId).toBe(near.id);
+    expect(b.focusEnemyId).toBe(pick.id);
   });
 });

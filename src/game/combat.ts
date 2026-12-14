@@ -27,6 +27,7 @@ import {
   BRACE_HIT_MUL,
   BRACE_SPIKE_S,
   CLEAN_WINDOW_S,
+  FOCUS_DURATION_S,
   bracedAddCount,
   cleanCastMul,
   playstyleOf,
@@ -316,6 +317,10 @@ export class Battle {
   private cleanSkill: SkillId | null = null;
   private brace: BracePending | null = null;
   private braceQueue: BracePending[] = [];
+  /** Tapped foe id. Autos and single-target skills prefer them in reach. */
+  private focusId: number | null = null;
+  /** Sim seconds left on the focus ring. */
+  private focusLeft = 0;
 
   constructor(run: RunDef, hero: HeroInput, rng: Rng, opts: BattleOpts = {}) {
     this.run = run;
@@ -383,6 +388,36 @@ export class Battle {
 
   get stackLabel(): string | null {
     return stackPipLabel(this.stackSnap());
+  }
+
+  /** Living foe under the focus ring, if any. */
+  get focusEnemyId(): number | null {
+    if (this.focusId == null || this.focusLeft <= 0) return null;
+    const e = this.enemies.find((x) => x.id === this.focusId && !x.dead);
+    return e ? e.id : null;
+  }
+
+  get focusSecondsLeft(): number {
+    return this.focusEnemyId != null ? this.focusLeft : 0;
+  }
+
+  /**
+   * Prefer a living foe in auto reach. No damage bonus.
+   * Spawns still walking in cannot be tagged.
+   */
+  setFocusTarget(enemyId: number): boolean {
+    if (this.state !== 'fight' || this.hero.hp <= 0) return false;
+    const e = this.enemies.find((x) => x.id === enemyId && !x.dead);
+    if (!e) return false;
+    if (e.x > HERO_X + this.reach) return false;
+    this.focusId = e.id;
+    this.focusLeft = FOCUS_DURATION_S;
+    return true;
+  }
+
+  clearFocus(): void {
+    this.focusId = null;
+    this.focusLeft = 0;
   }
 
   /** Sync player RaidAlly HP with Battle.hero (skills/UI). */
@@ -697,12 +732,24 @@ export class Battle {
     const wall = dt / this.simSpeed;
     this.tickBrace(wall);
     this.syncClean(wall);
+    this.tickFocus(dt);
     this.updateEnemies(dt);
     if (this.hero.hp <= 0) return;
     this.updateHero(dt);
     this.updateRaidAllies(dt);
     this.syncPlayerAlly();
     if (this.alive.length === 0) this.finishNode();
+  }
+
+  private tickFocus(dt: number): void {
+    if (this.focusId == null || this.focusLeft <= 0) return;
+    const e = this.enemies.find((x) => x.id === this.focusId && !x.dead);
+    if (!e) {
+      this.clearFocus();
+      return;
+    }
+    this.focusLeft = Math.max(0, this.focusLeft - dt);
+    if (this.focusLeft <= 0) this.clearFocus();
   }
 
   private updateRaidAllies(dt: number): void {
@@ -742,12 +789,26 @@ export class Battle {
   }
 
   private frontEnemy(): Enemy | undefined {
+    const focused = this.focusedInReach();
+    if (focused) return focused;
     let best: Enemy | undefined;
     for (const e of this.enemies) {
       if (e.dead) continue;
       if (!best || e.x < best.x) best = e;
     }
     return best;
+  }
+
+  /** Focused foe only when still alive and inside auto reach. */
+  private focusedInReach(): Enemy | undefined {
+    if (this.focusId == null || this.focusLeft <= 0) return undefined;
+    const e = this.enemies.find((x) => x.id === this.focusId && !x.dead);
+    if (!e) {
+      this.clearFocus();
+      return undefined;
+    }
+    if (e.x > HERO_X + this.reach) return undefined;
+    return e;
   }
 
   private applySlow(e: Enemy, dur: number, mul: number): void {
@@ -1787,6 +1848,7 @@ export class Battle {
     this.braceQueue = [];
     this.cleanLeft = 0;
     this.cleanLatched = false;
+    this.clearFocus();
     this.clearClean();
     this.setState('walk');
     this.stateT = this.run.walkTime - 0.8;
