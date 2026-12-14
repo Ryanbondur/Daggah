@@ -1054,8 +1054,8 @@ function renderClanTownPane(ctx: UIContext): string {
 
   return `<div class="clan-panel">
     ${currencyStrip(ctx, { dust: false, keyTimer: false })}
-    ${boardBlock}
     ${serviceGrid(tiles)}
+    ${boardBlock}
     <button type="button" class="chip" data-action="settings" style="align-self:flex-start">Settings</button>
     <div class="tagline">Class locked: ${escapeHtml(g.save.heroClass)}</div>
   </div>`;
