@@ -36,11 +36,11 @@ export {
 };
 
 /**
- * PBKDF2-SHA256 (WebCrypto). 210,000 iterations is the stored KDF for new
- * hashes. verifyPassword reads the iteration count from the hash, so raising
- * this later does not invalidate existing accounts.
+ * PBKDF2-SHA256 (WebCrypto). 600,000 iterations is the stored KDF for new
+ * hashes (OWASP ballpark for SHA-256). verifyPassword reads the iteration
+ * count from the hash, so existing accounts keep logging in on their stored count.
  */
-export const PBKDF2_ITERS = 210_000;
+export const PBKDF2_ITERS = 600_000;
 const PBKDF2_KEYLEN = 32;
 
 export type UserRow = {

@@ -254,6 +254,26 @@ describe('save endpoint abuse limits', () => {
     expect(put.status).toBe(204);
   });
 
+  it('binds a secret onto a legacy guest only after the client stores one', async () => {
+    const code = generateAccountCode();
+    await upsertSave(`ac:${await hashAccountCode(code)}`, JSON.stringify(save), 3);
+    const secret = `${'b'.repeat(32)}-_boundSecret01`;
+    const bind = await saveGet(
+      new Request('http://localhost/api/daggah-save', {
+        headers: {
+          'x-daggah-account-code': code,
+          'x-daggah-guest-secret': secret,
+          'x-daggah-bind-guest-secret': '1',
+          'x-forwarded-for': '6.3.3.3',
+        },
+      }),
+    );
+    expect(bind.status).toBe(200);
+    expect(((await bind.json()) as { guestSecretBound?: boolean }).guestSecretBound).toBe(true);
+    expect((await getGuest({ accountCode: code }, '6.3.3.4')).status).toBe(401);
+    expect((await getGuest({ accountCode: code, guestSecret: secret }, '6.3.3.5')).status).toBe(200);
+  });
+
   it('caps issued guest identities at the save-table ceiling', async () => {
     process.env.DAGGAH_MAX_ACCOUNT_CODE_SAVES = '1';
     expect((await issue('7.1.1.1')).status).toBe(200);

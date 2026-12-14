@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { POST as authPost } from '../../api/_lib/authApi';
 import { POST as clanPost } from '../../api/_lib/clanApi';
-import { POST as matchPost, resolveReportRosterCounts } from '../../api/_lib/matchApi';
+import {
+  authorizeEnqueueRoster,
+  POST as matchPost,
+  resolveReportRosterCounts,
+} from '../../api/_lib/matchApi';
 import { SESSION_HEADER, ownerKeyForUser, resetRateLimitsForTests } from './auth';
 import { captureSqlForTests, capturedSqlTexts, dbMode, sql } from './db';
 import { resetPgliteForTests } from './dbPglite';
@@ -36,14 +40,19 @@ function roster(cp = 900, playerName = 'Warrior') {
   }));
 }
 
-async function seedClanSave(userId: string, clanCode: string, clanName: string) {
+async function seedClanSave(
+  userId: string,
+  clanCode: string,
+  clanName: string,
+  members: unknown[] = [],
+) {
   await upsertSave(
     ownerKeyForUser(userId),
     JSON.stringify({
       version: 3,
       heroClass: 'Warrior',
       savedAt: Date.now(),
-      clan: { id: `clan_${clanCode}`, name: clanName, code: clanCode, members: [] },
+      clan: { id: `clan_${clanCode}`, name: clanName, code: clanCode, members },
     }),
     3,
   );
@@ -179,7 +188,8 @@ describe('4v4 matchmaking API (PGlite)', () => {
     expect(new Date(second[0]!.created_at).toISOString()).toBe(
       new Date(first[0]!.created_at).toISOString(),
     );
-    expect(Number(second[0]!.avg_cp)).toBe(810);
+    // teamCp / avgCp come from the roster (and save/hall), not the client fields.
+    expect(Number(second[0]!.avg_cp)).toBe(900);
   });
 
   it('reads a waiting poll in one match query and does not pull peer rosters', async () => {
@@ -524,5 +534,52 @@ describe('4v4 matchmaking API (PGlite)', () => {
       [a.userId],
     );
     expect(ticket[0]).toMatchObject({ clan_code: 'DERV01', clan_name: 'Derived Hall' });
+  });
+
+  it('derives queue CP from the save roster instead of client inflation', async () => {
+    const members = roster(500, 'CpGuard');
+    const authorized = authorizeEnqueueRoster(
+      members.map((m) => ({
+        ...m,
+        role: m.role as 'leader' | 'officer' | 'member',
+        loadout: m.loadout as never,
+        primary: m.primary as never,
+      })),
+      {
+        clan: {
+          code: 'CPGD01',
+          name: 'CP Guard',
+          members: members.map((m) => ({ ...m, cp: 500 })),
+        },
+      },
+    );
+    expect(authorized.teamCp).toBe(2000);
+    expect(authorized.avgCp).toBe(500);
+
+    const a = await register('CpGuard');
+    await seedClanSave(a.userId, 'CPGD01', 'CP Guard', members.map((m) => ({ ...m, cp: 500 })));
+    const enq = await postMatch(
+      a.token,
+      enqueueBody({
+        clanCode: 'CPGD01',
+        clanName: 'CP Guard',
+        teamCp: 4_000_000,
+        avgCp: 1_000_000,
+        roster: roster(999_999, a.username).map((m, i) => ({
+          ...m,
+          id: members[i]!.id,
+          cp: 999_999,
+        })),
+      }),
+    );
+    expect(enq.status).toBe(200);
+    const ticket = await sql<{ team_cp: number; avg_cp: number; roster_json: string }>(
+      `select team_cp, avg_cp, roster_json from match_queue where user_id = $1`,
+      [a.userId],
+    );
+    expect(Number(ticket[0]!.team_cp)).toBe(2000);
+    expect(Number(ticket[0]!.avg_cp)).toBe(500);
+    const stored = JSON.parse(ticket[0]!.roster_json) as Array<{ cp: number }>;
+    expect(stored.every((m) => m.cp === 500)).toBe(true);
   });
 });

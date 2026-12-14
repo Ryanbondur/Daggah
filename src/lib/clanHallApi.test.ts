@@ -430,9 +430,10 @@ describe('clan hall API (PGlite)', () => {
     };
     expect(published.rosterLocked).toBe(true);
     expect(published.clan.name).toBe('Role Gate');
-    expect(published.clan.wins).toBe(7);
-    expect(published.clan.losses).toBe(2);
-    expect(published.clan.tokens).toBe(40);
+    // Publish must not accept client W/L/token absolutes (record-fight is the path).
+    expect(published.clan.wins).toBe(0);
+    expect(published.clan.losses).toBe(0);
+    expect(published.clan.tokens).toBe(0);
     expect(published.clan.members.some((m) => m.id === 'ai_injected')).toBe(false);
     const after = published.clan.members.find((m) => m.id === memberRow!.id);
     expect(after?.role).toBe('member');
@@ -744,5 +745,107 @@ describe('clan hall API (PGlite)', () => {
     expect(create.status).toBe(200);
     const body = (await create.json()) as { clan: { code: string } };
     expect(body.clan.code).toBe('AFTER1');
+  });
+
+  it('records fight increments and ignores publish W/L absolutes', async () => {
+    const leader = await register('FightLead');
+    const create = await clanPost(
+      new Request('http://local/api/daggah-clan', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          [SESSION_HEADER]: leader.token,
+        },
+        body: JSON.stringify({
+          action: 'create',
+          name: 'Fight Hall',
+          code: 'FIGHT1',
+          ...playerBody('Warrior', { memberName: 'FightLead' }),
+        }),
+      }),
+    );
+    expect(create.status).toBe(200);
+    const created = (await create.json()) as { clan: { id: string; members: object[] } };
+
+    const fight = await clanPost(
+      new Request('http://local/api/daggah-clan', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          [SESSION_HEADER]: leader.token,
+        },
+        body: JSON.stringify({ action: 'record-fight', won: true, tokenDelta: 20 }),
+      }),
+    );
+    expect(fight.status).toBe(200);
+    const afterFight = (await fight.json()) as {
+      recorded?: boolean;
+      clan: { wins?: number; losses?: number; tokens?: number };
+    };
+    expect(afterFight.recorded).toBe(true);
+    expect(afterFight.clan.wins).toBe(1);
+    expect(afterFight.clan.losses).toBe(0);
+    expect(afterFight.clan.tokens).toBe(20);
+
+    const loss = await clanPost(
+      new Request('http://local/api/daggah-clan', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          [SESSION_HEADER]: leader.token,
+        },
+        body: JSON.stringify({ action: 'record-fight', won: false, tokenDelta: 99 }),
+      }),
+    );
+    expect(loss.status).toBe(200);
+    const afterLoss = (await loss.json()) as {
+      clan: { wins?: number; losses?: number; tokens?: number };
+    };
+    expect(afterLoss.clan.wins).toBe(1);
+    expect(afterLoss.clan.losses).toBe(1);
+    // tokenDelta is capped at Nightscar win (25).
+    expect(afterLoss.clan.tokens).toBe(45);
+
+    const inflate = await clanPost(
+      new Request('http://local/api/daggah-clan', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          [SESSION_HEADER]: leader.token,
+        },
+        body: JSON.stringify({
+          action: 'publish',
+          clan: {
+            id: created.clan.id,
+            code: 'FIGHT1',
+            name: 'Fight Hall',
+            wins: 999,
+            losses: 0,
+            tokens: 9999,
+            members: [
+              {
+                id: `human_${leader.userId}`,
+                name: 'FightLead',
+                heroClass: 'Warrior',
+                role: 'leader',
+                isPlayer: false,
+                isAi: false,
+                level: 10,
+                cp: 800,
+                loadout: [],
+                primary: null,
+              },
+            ],
+          },
+        }),
+      }),
+    );
+    expect(inflate.status).toBe(200);
+    const published = (await inflate.json()) as {
+      clan: { wins?: number; losses?: number; tokens?: number };
+    };
+    expect(published.clan.wins).toBe(1);
+    expect(published.clan.losses).toBe(1);
+    expect(published.clan.tokens).toBe(45);
   });
 });

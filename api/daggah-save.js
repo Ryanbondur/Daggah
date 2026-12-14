@@ -1077,6 +1077,7 @@ async function resolveOwner(request) {
 
 // api/_lib/guestAuth.ts
 var GUEST_SECRET_HEADER = "x-daggah-guest-secret";
+var GUEST_BIND_HEADER = "x-daggah-bind-guest-secret";
 var CODE_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 var CODE_BODY_LEN = 32;
 var SECRET_BYTES = 32;
@@ -1148,6 +1149,38 @@ async function authorizeGuest(ownerKey, secret) {
     [ownerKey]
   );
   return saves[0] ? "legacy" : "deny";
+}
+function wantsGuestBind(request) {
+  const raw = request.headers.get(GUEST_BIND_HEADER)?.trim().toLowerCase() ?? "";
+  return raw === "1" || raw === "true" || raw === "yes";
+}
+async function bindLegacyGuestSecret(ownerKey, secret) {
+  if (!secret || secret.length < MIN_SECRET_LEN || secret.length > MAX_SECRET_LEN) {
+    return "bad_secret";
+  }
+  if (!/^[A-Za-z0-9_-]+$/.test(secret)) return "bad_secret";
+  const existing = await sql(
+    `select owner_key from guest_credentials where owner_key = $1 limit 1`,
+    [ownerKey]
+  );
+  if (existing[0]) return "exists";
+  const saves = await sql(
+    `select owner_key from saves where owner_key = $1 limit 1`,
+    [ownerKey]
+  );
+  if (!saves[0]) return "no_save";
+  const secretHash = await sha256Hex(secret);
+  try {
+    await sql(
+      `insert into guest_credentials (owner_key, secret_hash, created_at)
+       values ($1, $2, now())`,
+      [ownerKey, secretHash]
+    );
+    return "bound";
+  } catch (error) {
+    if (isUniqueViolation(error)) return "exists";
+    throw error;
+  }
 }
 
 // api/_lib/rateLimit.ts
@@ -1338,8 +1371,20 @@ function guestDenied() {
 }
 async function authorizeResolved(request, owner) {
   if (owner.kind !== "account") return null;
-  const gate = await authorizeGuest(owner.ownerKey, readGuestSecret(request));
+  const secret = readGuestSecret(request);
+  const gate = await authorizeGuest(owner.ownerKey, secret);
   if (gate === "deny") return guestDenied();
+  if (gate === "legacy" && wantsGuestBind(request) && secret) {
+    const bound = await bindLegacyGuestSecret(owner.ownerKey, secret);
+    if (bound === "bad_secret") return guestDenied();
+    if (bound === "no_save") return guestDenied();
+    if (bound === "exists") {
+      const again = await authorizeGuest(owner.ownerKey, secret);
+      if (again !== "ok") return guestDenied();
+      return null;
+    }
+    return { bound: true };
+  }
   return null;
 }
 async function guardSave(request, kind) {
@@ -1392,8 +1437,8 @@ async function GET(request) {
     if (guarded) return guarded;
     const owner = await resolveOwner(request);
     if (owner instanceof Response) return owner;
-    const guestBlock = await authorizeResolved(request, owner);
-    if (guestBlock) return guestBlock;
+    const guestGate = await authorizeResolved(request, owner);
+    if (guestGate instanceof Response) return guestGate;
     const readHit = await hitRateLimit(`save:get:${owner.ownerKey}`, SAVE_READ_LIMIT, SAVE_WINDOW_MS);
     if (!readHit.ok) return rateLimited(readHit.retryAfterSec);
     const row = await getSave(owner.ownerKey);
@@ -1404,7 +1449,8 @@ async function GET(request) {
       save,
       updatedAt: toIso(row.updated_at),
       schemaVersion: row.schema_version,
-      ownerKind: owner.kind
+      ownerKind: owner.kind,
+      ...guestGate && guestGate.bound ? { guestSecretBound: true } : {}
     });
   } catch (error) {
     return internalError(error, "GET /api/daggah-save");
@@ -1416,8 +1462,8 @@ async function PUT(request) {
     if (guarded) return guarded;
     const owner = await resolveOwner(request);
     if (owner instanceof Response) return owner;
-    const guestBlock = await authorizeResolved(request, owner);
-    if (guestBlock) return guestBlock;
+    const guestGate = await authorizeResolved(request, owner);
+    if (guestGate instanceof Response) return guestGate;
     const writeHit = await hitRateLimit(`save:put:${owner.ownerKey}`, SAVE_WRITE_LIMIT, SAVE_WINDOW_MS);
     if (!writeHit.ok) return rateLimited(writeHit.retryAfterSec);
     let body;
@@ -1464,6 +1510,9 @@ async function PUT(request) {
       }
     }
     await upsertSave(owner.ownerKey, sanitized.payload, sanitized.schemaVersion);
+    if (guestGate && guestGate.bound) {
+      return json({ ok: true, guestSecretBound: true }, 200);
+    }
     return new Response(null, { status: 204, headers: NO_STORE });
   } catch (error) {
     return internalError(error, "PUT /api/daggah-save");

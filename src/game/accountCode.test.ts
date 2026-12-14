@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { generateAccountCode, normalizeAccountCode, parseAccountLink } from './accountCode';
+import {
+  generateAccountCode,
+  mintGuestSecret,
+  normalizeAccountCode,
+  parseAccountLink,
+} from './accountCode';
 
 describe('account link parsing', () => {
   it('accepts a legacy code and a server-issued code~secret', () => {
@@ -12,5 +17,11 @@ describe('account link parsing', () => {
     expect(parseAccountLink(`${code}~short`)).toBeNull();
     expect(parseAccountLink('not-a-code')).toBeNull();
     expect(normalizeAccountCode(code)).toBe(code);
+  });
+
+  it('mints a guest secret long enough to store and send', () => {
+    const secret = mintGuestSecret();
+    expect(secret.length).toBeGreaterThanOrEqual(32);
+    expect(/^[A-Za-z0-9_-]+$/.test(secret)).toBe(true);
   });
 });
