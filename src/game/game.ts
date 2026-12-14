@@ -265,6 +265,11 @@ import { defaultRng, mulberry32 } from './rng';
 import { flushCloudPush, pushCloudSave, scheduleCloudPush } from './cloudSave';
 import { exportSaveCode, importSaveCode } from './saveCode';
 import { LIFE_PROMPT_S } from './engagement';
+import {
+  normalizeCampRite,
+  riteStartEnergy,
+  type CampRiteId,
+} from './campRite';
 import { applyOfflineProgress, type OfflineSummary } from './offline';
 import type { DailyShopOffer } from './shop';
 import { buildDailyOffers, hashDayKey } from './shop';
@@ -1564,7 +1569,7 @@ export class Game {
       elite: a.elite,
       boss: a.boss,
       startNode,
-      startEnergy: 0.5,
+      startEnergy: riteStartEnergy(this.save.campRite),
       walkTime: 2.2,
     };
   }
@@ -1604,12 +1609,20 @@ export class Game {
     const start = this.save.nodeProgress >= nodes ? 0 : this.save.nodeProgress;
     const run = this.buildStageRun(idx, start);
     this.resetFightTracking();
-    this.battle = new Battle(run, this.heroInput(), this.rng);
+    this.battle = new Battle(run, this.heroInput(), this.rng, {
+      stageRite: this.save.campRite,
+    });
     this.mode = 'stage';
     this.lives = MAX_LIVES;
     this.acc = 0;
     this.emit({ t: 'run' });
     this.emit({ t: 'change' });
+  }
+
+  /** Light one camp rite chip. Applies on the next stage push only. */
+  setCampRite(id: CampRiteId | string): void {
+    this.save.campRite = normalizeCampRite(id);
+    this.changed();
   }
 
   startBattle(): void {
