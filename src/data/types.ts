@@ -130,7 +130,12 @@ export type CapeId =
   | 'hawkflight-mantle'
   | 'nightstalker-cape'
   | 'shadowweave-cloak'
-  | 'deathveil-drape';
+  | 'deathveil-drape'
+  /** Clan 4v4 BiS capes (chest-only; never dungeon cape pool). */
+  | 'oathscar-mantle'
+  | 'aetherloom-veil'
+  | 'skybreak-shroud'
+  | 'umbracrown-drape';
 
 export type IconPack = 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g' | 'h' | 'i' | 'j' | 'k';
 
@@ -161,6 +166,8 @@ export interface Item {
   armorType?: ArmorType;
   icon: IconPack;
   stats: Partial<Stats>;
+  /** Clan 4v4 chest: Rare/Epic set piece received a bonus substat. */
+  warforged?: boolean;
 }
 
 export type SkillId =

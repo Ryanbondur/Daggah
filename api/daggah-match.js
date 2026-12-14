@@ -106,11 +106,11 @@ function globalSeasonAt(now = Date.now()) {
 
 // src/game/clanAdmit.ts
 function readClanSeasonRecord(clan) {
-  const asInt = (n) => {
+  const asInt2 = (n) => {
     const v = typeof n === "number" ? n : Number(n);
     return Number.isFinite(v) ? Math.max(0, Math.floor(v)) : 0;
   };
-  return { wins: asInt(clan.wins), losses: asInt(clan.losses), tokens: asInt(clan.tokens) };
+  return { wins: asInt2(clan.wins), losses: asInt2(clan.losses), tokens: asInt2(clan.tokens) };
 }
 function alignClanHallSeason(clan, now = Date.now()) {
   const global = globalSeasonAt(now);
@@ -917,6 +917,1543 @@ async function readJsonBody(request, maxBytes) {
   return JSON.parse(text);
 }
 
+// src/data/capes.ts
+var CAPES = {
+  "bulwark-mantle": {
+    id: "bulwark-mantle",
+    name: "Bulwark Mantle",
+    heroClass: "Warrior",
+    minAct: 7,
+    effectText: "Take 10% less damage. Iron Skin / shields absorb +15%.",
+    icon: "b",
+    apply: (fx) => {
+      fx.dmgTakenReductionPct += 10;
+      fx.absorbPct += 15;
+    }
+  },
+  "bloodhowl-cape": {
+    id: "bloodhowl-cape",
+    name: "Bloodhowl Cape",
+    heroClass: "Warrior",
+    minAct: 8,
+    effectText: "On kill: heal 3% Max HP. +8% ATK.",
+    icon: "c",
+    apply: (fx) => {
+      fx.onKillHealPct += 3;
+      fx.atkPct += 8;
+    }
+  },
+  "warlords-drape": {
+    id: "warlords-drape",
+    name: "Warlord's Drape",
+    heroClass: "Warrior",
+    minAct: 9,
+    effectText: "Ultimates deal +18% damage. After ultimate: +10% damage for 5s.",
+    icon: "d",
+    apply: (fx) => {
+      fx.ultimateDmgPct += 18;
+      fx.postUltDmgPct += 10;
+      fx.postUltDuration = Math.max(fx.postUltDuration, 5);
+    }
+  },
+  "ashveil-cloak": {
+    id: "ashveil-cloak",
+    name: "Ashveil Cloak",
+    heroClass: "Mage",
+    minAct: 7,
+    effectText: "+14% burn damage. Combustion deals +25%.",
+    icon: "e",
+    apply: (fx) => {
+      fx.burnPct += 14;
+      fx.combustPct += 25;
+    }
+  },
+  "frostspire-cape": {
+    id: "frostspire-cape",
+    name: "Frostspire Cape",
+    heroClass: "Mage",
+    minAct: 8,
+    effectText: "+14% slow potency. Freeze duration +1.0s.",
+    icon: "f",
+    apply: (fx) => {
+      fx.slowPct += 14;
+      fx.freezeBonus += 1;
+    }
+  },
+  "arcane-loom": {
+    id: "arcane-loom",
+    name: "Arcane Loom",
+    heroClass: "Mage",
+    minAct: 9,
+    effectText: "On skill cast: refund 10 Energy. +12% Skill Power.",
+    icon: "g",
+    apply: (fx) => {
+      fx.skillEnergyRefund += 10;
+      fx.skillPowerPct += 12;
+    }
+  },
+  "quillwind-cape": {
+    id: "quillwind-cape",
+    name: "Quillwind Cape",
+    heroClass: "Ranger",
+    minAct: 7,
+    effectText: "+12% AoE damage. Arrow Rain width +20%.",
+    icon: "h",
+    apply: (fx) => {
+      fx.aoePct += 12;
+      fx.arrowRainWidth += 20;
+    }
+  },
+  "deadeye-shroud": {
+    id: "deadeye-shroud",
+    name: "Deadeye Shroud",
+    heroClass: "Ranger",
+    minAct: 8,
+    effectText: "+5% Crit Rate. Kill Shot threshold 35%.",
+    icon: "i",
+    apply: (fx) => {
+      fx.critRatePct += 5;
+      fx.executeThreshold = Math.max(fx.executeThreshold, 0.35);
+    }
+  },
+  "hawkflight-mantle": {
+    id: "hawkflight-mantle",
+    name: "Hawkflight Mantle",
+    heroClass: "Ranger",
+    minAct: 9,
+    effectText: "+8% Haste. All skill cooldowns \u22127%.",
+    icon: "j",
+    apply: (fx) => {
+      fx.hastePct += 8;
+      fx.globalCdPct += 7;
+    }
+  },
+  "nightstalker-cape": {
+    id: "nightstalker-cape",
+    name: "Nightstalker Cape",
+    heroClass: "Rogue",
+    minAct: 7,
+    effectText: "+14% Crit Dmg. Ambush deals +25%.",
+    icon: "k",
+    apply: (fx) => {
+      fx.critDmgPct += 14;
+      fx.skillDmgPct.ambush = (fx.skillDmgPct.ambush ?? 0) + 25;
+    }
+  },
+  "shadowweave-cloak": {
+    id: "shadowweave-cloak",
+    name: "Shadowweave Cloak",
+    heroClass: "Rogue",
+    minAct: 8,
+    effectText: "+8% Haste. +1 Shadowstep charge.",
+    icon: "b",
+    apply: (fx) => {
+      fx.hastePct += 8;
+      fx.shadowstepCharges += 1;
+    }
+  },
+  "deathveil-drape": {
+    id: "deathveil-drape",
+    name: "Deathveil Drape",
+    heroClass: "Rogue",
+    minAct: 9,
+    effectText: "On critical hit: heal 1.5% Max HP. Death Mark cost \u221212%.",
+    icon: "c",
+    apply: (fx) => {
+      fx.onCritHealPct += 1.5;
+      fx.skillCostPct["death-mark"] = (fx.skillCostPct["death-mark"] ?? 0) + 12;
+    }
+  },
+  // Clan 4v4 BiS (chest-only). minAct 99 keeps them out of dungeon capePoolFor.
+  "oathscar-mantle": {
+    id: "oathscar-mantle",
+    name: "Oathscar Mantle",
+    heroClass: "Warrior",
+    minAct: 99,
+    effectText: "Take 12% less damage. Iron Skin / shields absorb +20%. +4% HP.",
+    icon: "k",
+    apply: (fx) => {
+      fx.dmgTakenReductionPct += 12;
+      fx.absorbPct += 20;
+      fx.hpPct += 4;
+    }
+  },
+  "aetherloom-veil": {
+    id: "aetherloom-veil",
+    name: "Aetherloom Veil",
+    heroClass: "Mage",
+    minAct: 99,
+    effectText: "On skill cast: refund 14 Energy. +16% Skill Power. +6% Haste.",
+    icon: "k",
+    apply: (fx) => {
+      fx.skillEnergyRefund += 14;
+      fx.skillPowerPct += 16;
+      fx.hastePct += 6;
+    }
+  },
+  "skybreak-shroud": {
+    id: "skybreak-shroud",
+    name: "Skybreak Shroud",
+    heroClass: "Ranger",
+    minAct: 99,
+    effectText: "+10% Haste. All skill cooldowns \u22129%. +6% Crit Rate.",
+    icon: "k",
+    apply: (fx) => {
+      fx.hastePct += 10;
+      fx.globalCdPct += 9;
+      fx.critRatePct += 6;
+    }
+  },
+  "umbracrown-drape": {
+    id: "umbracrown-drape",
+    name: "Umbracrown Drape",
+    heroClass: "Rogue",
+    minAct: 99,
+    effectText: "+16% Crit Dmg. Ambush deals +30%. On critical hit: heal 2% Max HP.",
+    icon: "k",
+    apply: (fx) => {
+      fx.critDmgPct += 16;
+      fx.skillDmgPct.ambush = (fx.skillDmgPct.ambush ?? 0) + 30;
+      fx.onCritHealPct += 2;
+    }
+  }
+};
+var CLAN_BIS_CAPE_BY_CLASS = {
+  Warrior: "oathscar-mantle",
+  Mage: "aetherloom-veil",
+  Ranger: "skybreak-shroud",
+  Rogue: "umbracrown-drape"
+};
+var CLAN_BIS_CAPE_IDS = Object.values(CLAN_BIS_CAPE_BY_CLASS);
+var CAPE_IDS = Object.keys(CAPES);
+function capePoolFor(heroClass, actId) {
+  return CAPE_IDS.filter((id) => {
+    const c = CAPES[id];
+    return c.heroClass === heroClass && c.minAct <= actId && c.minAct < 99;
+  });
+}
+
+// src/data/skills.ts
+var PLAYSTYLES = {
+  bladestorm: {
+    name: "Bladestorm",
+    tagline: "AoE cleave. Stack Cleave, spin through packs, finish with Bladestorm.",
+    heroClass: "Warrior"
+  },
+  ironclad: {
+    name: "Ironclad",
+    tagline: "Bulwark soak \u2192 Bash shred \u2192 Guard counter.",
+    heroClass: "Warrior"
+  },
+  sunder: {
+    name: "Sunder",
+    tagline: "Stack Sunder, Expose, finish with Ruination.",
+    heroClass: "Warrior"
+  },
+  inferno: {
+    name: "Inferno",
+    tagline: "Burn apply \u2192 Wave \u2192 Combustion / Meteor.",
+    heroClass: "Mage"
+  },
+  frostbind: {
+    name: "Frostbind",
+    tagline: "Frostbite chill \u2192 Lance \u2192 Nova \u2192 Absolute Zero.",
+    heroClass: "Mage"
+  },
+  leyline: {
+    name: "Leyline",
+    tagline: "Build Ley, spend it on Arc Burst and Singularity.",
+    heroClass: "Mage"
+  },
+  volley: {
+    name: "Volley",
+    tagline: "Pierce \u2192 Rain \u2192 Multishot weave.",
+    heroClass: "Ranger"
+  },
+  marksmanship: {
+    name: "Marksmanship",
+    tagline: "Deadeye crits \u2192 Mark \u2192 Aimed \u2192 Kill Shot.",
+    heroClass: "Ranger"
+  },
+  wildhunt: {
+    name: "Wildhunt",
+    tagline: "Mark prey, Spring the trap, finish with Wildhunt.",
+    heroClass: "Ranger"
+  },
+  assassination: {
+    name: "Assassination",
+    tagline: "Garrote \u2192 Ambush Crit window \u2192 Death Mark.",
+    heroClass: "Rogue"
+  },
+  shadowdance: {
+    name: "Shadowdance",
+    tagline: "Shadow Veil \u2192 Step \u2192 Flurry \u2192 Cloak panic.",
+    heroClass: "Rogue"
+  },
+  vendetta: {
+    name: "Vendetta",
+    tagline: "Build Combo, spend it on Eviscerate and Coup.",
+    heroClass: "Rogue"
+  }
+};
+var SKILLS = [
+  // ---- Warrior ------------------------------------------------------------
+  {
+    id: "cleave",
+    name: "Cleave",
+    playstyle: "bladestorm",
+    role: "Passive empower",
+    desc: "Auto-attacks also hit 2 more targets for 60% damage and build Cleave stacks (max 5) that empower Whirlwind and Bladestorm.",
+    energy: 0,
+    cd: 0,
+    unlockLevel: 1,
+    passive: true
+  },
+  {
+    id: "whirlwind",
+    name: "Whirlwind",
+    playstyle: "bladestorm",
+    role: "Spin AoE",
+    desc: "Spin for 160% ATK to every enemy. Each Cleave stack adds +4% damage and refunds 6 Energy.",
+    energy: 120,
+    cd: 8,
+    unlockLevel: 3,
+    aoe: true
+  },
+  {
+    id: "bladestorm",
+    name: "Bladestorm",
+    playstyle: "bladestorm",
+    role: "Ultimate spin",
+    desc: "Channel a blade vortex for 2.4s: six hits of 90% ATK to every enemy. Cleave stacks add +6% each.",
+    energy: 360,
+    cd: 15,
+    unlockLevel: 7,
+    ultimate: true,
+    aoe: true
+  },
+  {
+    id: "war-banner",
+    name: "War Banner",
+    playstyle: "bladestorm",
+    role: "ATK buff",
+    desc: "Plant a banner: +25% ATK and +15% Haste for 8s.",
+    energy: 80,
+    cd: 14,
+    unlockLevel: 12
+  },
+  {
+    id: "bulwark",
+    name: "Bulwark",
+    playstyle: "ironclad",
+    role: "Passive guard",
+    desc: "Auto-attacks grant a small absorb shield (1.5% Max HP, up to 12%). Soft sustain for Ironclad.",
+    energy: 0,
+    cd: 0,
+    unlockLevel: 1,
+    passive: true
+  },
+  {
+    id: "shield-bash",
+    name: "Shield Bash",
+    playstyle: "ironclad",
+    role: "Stun + DEF shred",
+    desc: "Slam the front enemy for 130% ATK, stunning it for 1.5s and making it take +20% damage for 5s.",
+    energy: 90,
+    cd: 7,
+    unlockLevel: 1
+  },
+  {
+    id: "iron-skin",
+    name: "Iron Skin",
+    playstyle: "ironclad",
+    role: "Absorb shield",
+    desc: "Gain a shield worth 30% of Max HP for 8s.",
+    energy: 100,
+    cd: 12,
+    unlockLevel: 4
+  },
+  {
+    id: "rally",
+    name: "Rally",
+    playstyle: "ironclad",
+    role: "Heal over time",
+    desc: "Recover 30% of Max HP over 4s.",
+    energy: 140,
+    cd: 16,
+    unlockLevel: 9
+  },
+  {
+    id: "executioners-guard",
+    name: "Executioner's Guard",
+    playstyle: "ironclad",
+    role: "Counter",
+    desc: "Guard for 5s: block the next hit and counter for 300% ATK, stunning the attacker.",
+    energy: 155,
+    cd: 16,
+    unlockLevel: 15,
+    ultimate: true
+  },
+  {
+    id: "breaker",
+    name: "Breaker",
+    playstyle: "sunder",
+    role: "Passive sunder",
+    desc: "Auto-attacks apply Sunder (max 4). Your other skills deal +5% damage per stack.",
+    energy: 0,
+    cd: 0,
+    unlockLevel: 1,
+    passive: true
+  },
+  {
+    id: "maul",
+    name: "Maul",
+    playstyle: "sunder",
+    role: "Sunder strike",
+    desc: "Hit the front enemy for 155% ATK and apply Sunder. At 2+ Sunder, stun it briefly.",
+    energy: 100,
+    cd: 7,
+    unlockLevel: 3
+  },
+  {
+    id: "expose",
+    name: "Expose",
+    playstyle: "sunder",
+    role: "Spend sunder",
+    desc: "Consume Sunder. 75% ATK per stack (at least 90%) and the target takes +10% damage per stack for 6s.",
+    energy: 110,
+    cd: 12,
+    unlockLevel: 8
+  },
+  {
+    id: "ruination",
+    name: "Ruination",
+    playstyle: "sunder",
+    role: "Sunder finisher",
+    desc: "Strike for 280% ATK, +10% per Sunder, then consume the stacks.",
+    energy: 320,
+    cd: 16,
+    unlockLevel: 14,
+    ultimate: true
+  },
+  // ---- Mage ---------------------------------------------------------------
+  {
+    id: "firebolt",
+    name: "Firebolt",
+    playstyle: "inferno",
+    role: "Passive burn",
+    desc: "Auto-attacks apply Burn (DoT for 4s, stacking to 5). Burned enemies take +4% damage per stack from Flame Wave and Meteor.",
+    energy: 0,
+    cd: 0,
+    unlockLevel: 1,
+    passive: true
+  },
+  {
+    id: "flame-wave",
+    name: "Flame Wave",
+    playstyle: "inferno",
+    role: "Cone AoE",
+    desc: "Cone of fire for 150% ATK to every enemy in range. Applies 1 Burn stack.",
+    energy: 110,
+    cd: 7,
+    unlockLevel: 3,
+    aoe: true
+  },
+  {
+    id: "meteor",
+    name: "Meteor",
+    playstyle: "inferno",
+    role: "Delayed AoE",
+    desc: "Call a meteor after 0.6s for 280% ATK AoE. Burn stacks add +5% each.",
+    energy: 310,
+    cd: 16,
+    unlockLevel: 8,
+    ultimate: true,
+    aoe: true
+  },
+  {
+    id: "combustion",
+    name: "Combustion",
+    playstyle: "inferno",
+    role: "Detonate burns",
+    desc: "Detonate all Burn stacks for 70% ATK per stack as burst (set bonuses may amplify).",
+    energy: 160,
+    cd: 12,
+    unlockLevel: 13
+  },
+  {
+    id: "frostbite",
+    name: "Frostbite",
+    playstyle: "frostbind",
+    role: "Passive chill",
+    desc: "Auto-attacks chill the front enemy (25% slow for 2.5s). Soft control for Frostbind.",
+    energy: 0,
+    cd: 0,
+    unlockLevel: 1,
+    passive: true
+  },
+  {
+    id: "ice-lance",
+    name: "Ice Lance",
+    playstyle: "frostbind",
+    role: "Slow + ST",
+    desc: "Pierce the front enemy for 170% ATK and slow it 40% for 4s.",
+    energy: 95,
+    cd: 6,
+    unlockLevel: 1
+  },
+  {
+    id: "frost-nova",
+    name: "Frost Nova",
+    playstyle: "frostbind",
+    role: "AoE root",
+    desc: "Root all enemies for 2s and deal 110% ATK.",
+    energy: 130,
+    cd: 14,
+    unlockLevel: 5,
+    aoe: true
+  },
+  {
+    id: "glacial-armor",
+    name: "Glacial Armor",
+    playstyle: "frostbind",
+    role: "Shield + chill",
+    desc: "Gain a 25% Max HP shield for 8s. Attackers are chilled (slowed) for 2s.",
+    energy: 120,
+    cd: 16,
+    unlockLevel: 10
+  },
+  {
+    id: "absolute-zero",
+    name: "Absolute Zero",
+    playstyle: "frostbind",
+    role: "Freeze ultimate",
+    desc: "Freeze all enemies for 2.5s and mark them Vulnerable (+25% damage taken) for 6s.",
+    energy: 295,
+    cd: 18,
+    unlockLevel: 16,
+    ultimate: true
+  },
+  {
+    id: "attune",
+    name: "Attune",
+    playstyle: "leyline",
+    role: "Passive charges",
+    desc: "Auto-attacks grant 1 Ley (max 4). Ley Bolt, Arc Burst, and Singularity spend it.",
+    energy: 0,
+    cd: 0,
+    unlockLevel: 1,
+    passive: true
+  },
+  {
+    id: "ley-bolt",
+    name: "Ley Bolt",
+    playstyle: "leyline",
+    role: "Charge builder",
+    desc: "Bolt the front enemy for 160% ATK, +6% per Ley held, then gain 1 Ley.",
+    energy: 100,
+    cd: 6,
+    unlockLevel: 3
+  },
+  {
+    id: "arc-burst",
+    name: "Arc Burst",
+    playstyle: "leyline",
+    role: "Spend charges",
+    desc: "AoE for 100% ATK plus 28% per Ley, then consume Ley.",
+    energy: 140,
+    cd: 11,
+    unlockLevel: 8,
+    aoe: true
+  },
+  {
+    id: "singularity",
+    name: "Singularity",
+    playstyle: "leyline",
+    role: "Charged burst",
+    desc: "AoE for 270% ATK. At 3+ Ley, deal more and stagger enemies, then consume Ley.",
+    energy: 300,
+    cd: 16,
+    unlockLevel: 14,
+    ultimate: true,
+    aoe: true
+  },
+  // ---- Ranger -------------------------------------------------------------
+  {
+    id: "piercing-shot",
+    name: "Piercing Shot",
+    playstyle: "volley",
+    role: "Passive pierce",
+    desc: "Auto-attacks pierce through the pack, hitting every enemy in a line for 70% damage after the first.",
+    energy: 0,
+    cd: 0,
+    unlockLevel: 1,
+    passive: true
+  },
+  {
+    id: "arrow-rain",
+    name: "Arrow Rain",
+    playstyle: "volley",
+    role: "Ground AoE",
+    desc: "Rain arrows for 140% ATK to every enemy.",
+    energy: 125,
+    cd: 9,
+    unlockLevel: 3,
+    aoe: true
+  },
+  {
+    id: "multishot",
+    name: "Multishot",
+    playstyle: "volley",
+    role: "Fan of arrows",
+    desc: "Fan of arrows hitting up to 4 enemies for 130% ATK each.",
+    energy: 180,
+    cd: 11,
+    unlockLevel: 8,
+    aoe: true
+  },
+  {
+    id: "storm-of-quills",
+    name: "Storm of Quills",
+    playstyle: "volley",
+    role: "Ultimate barrage",
+    desc: "Barrage for 2s: five waves of 80% ATK AoE.",
+    energy: 325,
+    cd: 16,
+    unlockLevel: 14,
+    ultimate: true,
+    aoe: true
+  },
+  {
+    id: "deadeye",
+    name: "Deadeye",
+    playstyle: "marksmanship",
+    role: "Passive precision",
+    desc: "Auto-attacks gain +15% Crit Rate. Soft precision for Marksmanship.",
+    energy: 0,
+    cd: 0,
+    unlockLevel: 1,
+    passive: true
+  },
+  {
+    id: "aimed-shot",
+    name: "Aimed Shot",
+    playstyle: "marksmanship",
+    role: "High Crit ST",
+    desc: "Careful shot for 200% ATK with +25% Crit Rate. Marked targets take +15% more.",
+    energy: 100,
+    cd: 6,
+    unlockLevel: 1
+  },
+  {
+    id: "hunters-mark",
+    name: "Hunter's Mark",
+    playstyle: "marksmanship",
+    role: "Mark",
+    desc: "Mark the front enemy for 8s: they take +20% damage from you.",
+    energy: 70,
+    cd: 10,
+    unlockLevel: 4
+  },
+  {
+    id: "explosive-trap",
+    name: "Explosive Trap",
+    playstyle: "marksmanship",
+    role: "Trap burst",
+    desc: "Place a trap that detonates after 0.8s for 220% ATK AoE and slows survivors 30% for 3s.",
+    energy: 150,
+    cd: 14,
+    unlockLevel: 9,
+    aoe: true
+  },
+  {
+    id: "kill-shot",
+    name: "Kill Shot",
+    playstyle: "marksmanship",
+    role: "Execute",
+    desc: "Execute a target under 30% HP for 350% ATK. Always Crits.",
+    energy: 170,
+    cd: 13,
+    unlockLevel: 15,
+    ultimate: true
+  },
+  {
+    id: "scent",
+    name: "Scent",
+    playstyle: "wildhunt",
+    role: "Passive mark",
+    desc: "Autos apply Hunt (max 3, 8s). Other hits deal +6% per Hunt.",
+    energy: 0,
+    cd: 0,
+    unlockLevel: 1,
+    passive: true
+  },
+  {
+    id: "bait",
+    name: "Bait",
+    playstyle: "wildhunt",
+    role: "Mark shot",
+    desc: "Shot for 200% ATK. +1 Hunt.",
+    energy: 105,
+    cd: 7,
+    unlockLevel: 3
+  },
+  {
+    id: "spring",
+    name: "Spring",
+    playstyle: "wildhunt",
+    role: "Detonate",
+    desc: "AoE for 100% ATK + 40% per Hunt, then consume. At 2+ Hunt, +12% damage for 5s.",
+    energy: 130,
+    cd: 8,
+    unlockLevel: 8,
+    aoe: true
+  },
+  {
+    id: "wildhunt",
+    name: "Wildhunt",
+    playstyle: "wildhunt",
+    role: "Killing shot",
+    desc: "AoE for 260% ATK, +25% per Hunt, then consume. Stuns trash for 0.6s.",
+    energy: 310,
+    cd: 16,
+    unlockLevel: 14,
+    ultimate: true,
+    aoe: true
+  },
+  // ---- Rogue --------------------------------------------------------------
+  {
+    id: "backstab",
+    name: "Backstab",
+    playstyle: "assassination",
+    role: "Passive opener",
+    desc: "The first auto each fight and attacks from Stealth deal +90% damage and guarantee Crit.",
+    energy: 0,
+    cd: 0,
+    unlockLevel: 1,
+    passive: true
+  },
+  {
+    id: "garrote",
+    name: "Garrote",
+    playstyle: "assassination",
+    role: "Bleed DoT",
+    desc: "Bleed the front enemy for 50% ATK/s over 6s and deal 100% ATK on apply.",
+    energy: 90,
+    cd: 7,
+    unlockLevel: 3
+  },
+  {
+    id: "ambush",
+    name: "Ambush",
+    playstyle: "assassination",
+    role: "Stealth Crit",
+    desc: "Dash into Stealth for 1.5s, then strike for 260% ATK with +40% Crit Rate.",
+    energy: 160,
+    cd: 12,
+    unlockLevel: 7
+  },
+  {
+    id: "death-mark",
+    name: "Death Mark",
+    playstyle: "assassination",
+    role: "Execute finisher",
+    desc: "Finisher for 340% ATK. Below 35% HP deals +50% more. Consumes Bleed for bonus burst.",
+    energy: 350,
+    cd: 18,
+    unlockLevel: 14,
+    ultimate: true
+  },
+  {
+    id: "shadow-veil",
+    name: "Shadow Veil",
+    playstyle: "shadowdance",
+    role: "Passive evade",
+    desc: "Auto-attacks refresh a short veil (1.2s): 25% chance enemy attacks miss. Soft tempo for Shadowdance.",
+    energy: 0,
+    cd: 0,
+    unlockLevel: 1,
+    passive: true
+  },
+  {
+    id: "shadowstep",
+    name: "Shadowstep",
+    playstyle: "shadowdance",
+    role: "Dash i-frames",
+    desc: "Dash strike for 130% ATK, brief immunity (0.6s), and +35% Haste for 3s.",
+    energy: 70,
+    cd: 7,
+    unlockLevel: 1
+  },
+  {
+    id: "smoke-bomb",
+    name: "Smoke Bomb",
+    playstyle: "shadowdance",
+    role: "AoE miss",
+    desc: "Blind enemies for 4s: 45% chance their attacks miss.",
+    energy: 100,
+    cd: 14,
+    unlockLevel: 5
+  },
+  {
+    id: "flurry",
+    name: "Flurry",
+    playstyle: "shadowdance",
+    role: "Multi-hit",
+    desc: "Four rapid strikes of 85% ATK on the front enemy.",
+    energy: 130,
+    cd: 9,
+    unlockLevel: 10
+  },
+  {
+    id: "cloak-of-shadows",
+    name: "Cloak of Shadows",
+    playstyle: "shadowdance",
+    role: "Cleanse + immunity",
+    desc: "Cleanse slows/roots on self and gain 2s immunity. Restore 10% Max HP.",
+    energy: 155,
+    cd: 15,
+    unlockLevel: 16,
+    ultimate: true
+  },
+  {
+    id: "poise",
+    name: "Poise",
+    playstyle: "vendetta",
+    role: "Passive combo",
+    desc: "Auto-attacks build Combo (max 5). Eviscerate and Coup spend it.",
+    energy: 0,
+    cd: 0,
+    unlockLevel: 1,
+    passive: true
+  },
+  {
+    id: "jab",
+    name: "Jab",
+    playstyle: "vendetta",
+    role: "Combo builder",
+    desc: "Quick strike for 140% ATK and +1 Combo.",
+    energy: 75,
+    cd: 6,
+    unlockLevel: 3
+  },
+  {
+    id: "eviscerate",
+    name: "Eviscerate",
+    playstyle: "vendetta",
+    role: "Combo finisher",
+    desc: "Consume Combo. 58% ATK per point (at least 70%). At 5 Combo, +25% Crit Rate.",
+    energy: 140,
+    cd: 10,
+    unlockLevel: 8
+  },
+  {
+    id: "coup",
+    name: "Coup",
+    playstyle: "vendetta",
+    role: "Combo ultimate",
+    desc: "Consume Combo. 250% ATK plus 28% per point. At 3+ Combo, stun the target.",
+    energy: 300,
+    cd: 16,
+    unlockLevel: 14,
+    ultimate: true
+  }
+];
+var SKILL_BY_ID = Object.fromEntries(SKILLS.map((s) => [s.id, s]));
+
+// src/data/weapons.ts
+var CLASS_WEAPON_TYPE = {
+  Warrior: "melee",
+  Mage: "staff",
+  Ranger: "bow",
+  Rogue: "dagger"
+};
+var MELEE_ART = {
+  a: { kind: "axe", names: ["Hatchet", "Axe"] },
+  b: { kind: "mace", names: ["Mace", "Morningstar"] },
+  c: { kind: "sword", names: ["Sword", "Broadsword"] },
+  f: { kind: "hammer", names: ["Warhammer", "Maul"] },
+  h: { kind: "sword", names: ["Crystal Blade", "Runeblade"] },
+  i: { kind: "axe", names: ["Axe", "Battleaxe"] },
+  j: { kind: "axe", names: ["Battleaxe", "Cleaver"] },
+  k: { kind: "axe", names: ["Greataxe", "Cleaver"] }
+};
+var CLASS_WEAPON_PACKS = {
+  staff: ["a", "c", "d", "f", "h", "i", "j", "k"],
+  bow: ["a", "c", "e", "f", "h", "i", "j", "k"],
+  dagger: ["a", "c", "g", "f", "h", "i", "j", "k"]
+};
+var CLASS_WEAPON_NAMES = {
+  staff: ["Staff", "Quarterstaff", "War Staff"],
+  bow: ["Bow", "Longbow", "Recurve Bow"],
+  dagger: ["Daggers", "Dirks", "Stilettos"]
+};
+var FALLBACK_WEAPON_PACK = "a";
+function weaponPackFor(type, pack) {
+  if (type === "melee") return MELEE_ART[pack] ? pack : FALLBACK_WEAPON_PACK;
+  return CLASS_WEAPON_PACKS[type].includes(pack) ? pack : FALLBACK_WEAPON_PACK;
+}
+function weaponBaseNames(type, pack) {
+  if (type === "melee") return MELEE_ART[weaponPackFor(type, pack)].names;
+  return CLASS_WEAPON_NAMES[type];
+}
+
+// src/data/armor.ts
+var ARMOR_SLOTS = ["chest", "helmet", "shoulders", "belt", "gloves", "bracers", "boots"];
+function isArmorSlot(slot) {
+  return ARMOR_SLOTS.includes(slot);
+}
+var CLASS_ARMOR_TYPE = {
+  Warrior: "plate",
+  Mage: "cloth",
+  Ranger: "ranger-leather",
+  Rogue: "rogue-leather"
+};
+var ARMOR_BASE_NAMES = {
+  plate: {
+    chest: ["Breastplate", "Cuirass", "Hauberk"],
+    belt: ["Belt", "Girdle"],
+    helmet: ["Helm", "Greathelm"],
+    gloves: ["Gloves", "Gauntlets"],
+    bracers: ["Bracers", "Wristguards"],
+    shoulders: ["Pauldrons", "Spaulders"],
+    boots: ["Boots", "Treads", "Greaves", "Legguards"]
+  },
+  cloth: {
+    chest: ["Robe", "Vestment", "Raiment"],
+    belt: ["Sash", "Cord"],
+    helmet: ["Hood", "Cowl"],
+    gloves: ["Mitts", "Handwraps"],
+    bracers: ["Cuffs", "Wristwraps"],
+    shoulders: ["Epaulets", "Shoulderwraps"],
+    boots: ["Slippers", "Sandals", "Shoes"]
+  },
+  "ranger-leather": {
+    chest: ["Leather Jerkin", "Leather Vest", "Hide Coat"],
+    belt: ["Quiver Belt", "Hide Belt"],
+    helmet: ["Leather Hood", "Hooded Cap"],
+    gloves: ["Leather Gloves", "Grips"],
+    bracers: ["Leather Bracers", "Vambraces"],
+    shoulders: ["Shoulderguards", "Leather Pauldrons"],
+    boots: ["Leather Boots", "Hide Treads", "Stalkers"]
+  },
+  "rogue-leather": {
+    chest: ["Harness", "Strapped Jacket", "Fitted Vest"],
+    belt: ["Bandolier", "Strapped Belt"],
+    helmet: ["Mask", "Shadow Hood"],
+    gloves: ["Handguards", "Gripwraps"],
+    bracers: ["Strapped Bracers", "Wrist Straps"],
+    shoulders: ["Shoulder Straps", "Shadow Spaulders"],
+    boots: ["Soft Boots", "Silent Treads", "Footpads"]
+  }
+};
+function armorBaseNames(type, slot) {
+  return ARMOR_BASE_NAMES[type][slot];
+}
+
+// src/data/gear.ts
+var SLOTS = [
+  "weapon",
+  "chest",
+  "belt",
+  "helmet",
+  "gloves",
+  "bracers",
+  "shoulders",
+  "boots",
+  "amulet",
+  "medal",
+  "ring",
+  "cape"
+];
+var SET_SLOTS = SLOTS.filter((s) => s !== "cape");
+var RARITIES = {
+  common: {
+    id: "common",
+    label: "Common",
+    mult: 1,
+    color: "#b8b5ad",
+    substats: 0,
+    salvage: { dust: 5, crystals: 0 }
+  },
+  rare: {
+    id: "rare",
+    label: "Rare",
+    mult: 1.25,
+    color: "#3f78d8",
+    substats: 1,
+    salvage: { dust: 15, crystals: 2 }
+  },
+  epic: {
+    id: "epic",
+    label: "Epic",
+    mult: 1.55,
+    color: "#9a4bd0",
+    substats: 2,
+    salvage: { dust: 40, crystals: 8 }
+  },
+  legendary: {
+    id: "legendary",
+    label: "Legendary",
+    mult: 1.9,
+    color: "#f0cf3a",
+    substats: 3,
+    salvage: { dust: 100, crystals: 25 }
+  }
+};
+var ARMOR_WEIGHT = {
+  chest: 1.6,
+  helmet: 1,
+  shoulders: 1,
+  /** Merged former legs (1.3) + boots (0.8) so full-kit CP stays stable. */
+  boots: 2.1,
+  belt: 0.7,
+  gloves: 0.6,
+  bracers: 0.6,
+  /** Cape: light armor + specialty; power is mostly the unique effect. */
+  cape: 0.85
+};
+var SUBSTAT_POOL = ["critRate", "critDmg", "haste", "energyRegen", "skillPower"];
+function substatValue(stat, gl, mult) {
+  switch (stat) {
+    case "critRate":
+      return round1((0.8 + 0.35 * gl) * mult);
+    case "critDmg":
+      return round1((2 + 1.2 * gl) * mult);
+    case "haste":
+      return round1((0.8 + 0.3 * gl) * mult);
+    case "energyRegen":
+      return round1((0.4 + 0.25 * gl) * mult);
+    case "skillPower":
+      return round1((1 + 0.6 * gl) * mult);
+    default:
+      return 0;
+  }
+}
+function round1(n) {
+  return Math.round(n * 10) / 10;
+}
+function baseStatsForSlot(slot, gl, mult) {
+  const s = {};
+  if (slot === "weapon") {
+    s.atk = Math.round((2 + 3 * gl) * mult);
+    s.critRate = round1((1 + 0.5 * gl) * mult);
+  } else if (slot === "ring") {
+    s.atk = Math.round((1 + 0.6 * gl) * mult);
+    s.def = Math.max(1, Math.round((0.2 + 0.2 * gl) * mult));
+    s.hp = Math.round((8 + 10 * gl) * mult);
+  } else if (slot === "amulet") {
+    s.skillPower = round1((2 + 1.2 * gl) * mult);
+    s.energyRegen = round1((0.5 + 0.4 * gl) * mult);
+    s.hp = Math.round((6 + 6 * gl) * mult);
+  } else if (slot === "medal") {
+    s.haste = round1((1 + 0.6 * gl) * mult);
+    s.critDmg = round1((3 + 2 * gl) * mult);
+  } else if (slot === "cape") {
+    const w = ARMOR_WEIGHT.cape ?? 0.85;
+    s.hp = Math.round((10 + 8 * gl) * w * mult);
+    s.def = Math.max(1, Math.round((0.8 + 0.9 * gl) * w * mult));
+    s.haste = round1((0.6 + 0.25 * gl) * mult);
+  } else {
+    const w = ARMOR_WEIGHT[slot] ?? 1;
+    s.hp = Math.round((10 + 8 * gl) * w * mult);
+    s.def = Math.max(1, Math.round((0.8 + 0.9 * gl) * w * mult));
+  }
+  return s;
+}
+var BASE_NAMES = {
+  amulet: ["Amulet", "Fang Charm"],
+  medal: ["Medal", "War Token"],
+  ring: ["Ring", "Band"],
+  cape: ["Cape", "Cloak", "Mantle", "Drape"]
+};
+var PREFIX = {
+  common: ["Rusty", "Worn", "Cracked", "Battered", "Useless"],
+  rare: ["Tempered", "Reinforced", "Gleaming"],
+  epic: ["Warlord's", "Runed", "Gilded"],
+  legendary: ["Daggah-bane", "Ancient", "Emberheart"]
+};
+var SETS = {
+  "ember-raider": {
+    id: "ember-raider",
+    name: "Ember Raider",
+    act: 1,
+    favors: "Any / leveling",
+    icon: "a",
+    bonuses: [
+      { pieces: 2, text: "+5% ATK" },
+      { pieces: 4, text: "+8% HP" },
+      { pieces: 6, text: "+10% Energy Regen" }
+    ]
+  },
+  "cavern-cleaver": {
+    id: "cavern-cleaver",
+    name: "Cavern Cleaver",
+    act: 2,
+    favors: "Warrior Bladestorm (requires loadout)",
+    favorsPlaystyle: "bladestorm",
+    icon: "b",
+    bonuses: [
+      { pieces: 2, text: "+12% AoE (+18% ATK when Bladestorm bar)" },
+      { pieces: 4, text: "Whirlwind CD -3s \xB7 +25% WW dmg (Bladestorm bar)" },
+      { pieces: 6, text: "Bladestorm cost -20% \xB7 +35% ult dmg (Bladestorm bar)" }
+    ]
+  },
+  "cavern-bulwark": {
+    id: "cavern-bulwark",
+    name: "Cavern Bulwark",
+    act: 2,
+    favors: "Warrior Ironclad (requires loadout)",
+    favorsPlaystyle: "ironclad",
+    icon: "b",
+    bonuses: [
+      { pieces: 2, text: "+12% DEF (+18% HP when Ironclad bar)" },
+      { pieces: 4, text: "Iron Skin +35% absorb (Ironclad bar)" },
+      { pieces: 6, text: "Rally heals +25% \xB7 +12% DEF (Ironclad bar)" }
+    ]
+  },
+  "cavern-sunder": {
+    id: "cavern-sunder",
+    name: "Cavern Sunder",
+    act: 2,
+    favors: "Warrior Sunder (requires loadout)",
+    favorsPlaystyle: "sunder",
+    icon: "b",
+    bonuses: [
+      { pieces: 2, text: "+8% ATK (+10% Skill Power when Sunder bar)" },
+      { pieces: 4, text: "Maul CD -2s \xB7 +20% Maul dmg (Sunder bar)" },
+      { pieces: 6, text: "Ruination cost -15% \xB7 +20% dmg (Sunder bar)" }
+    ]
+  },
+  gravemarch: {
+    id: "gravemarch",
+    name: "Gravemarch",
+    act: 3,
+    favors: "Any / sustain",
+    icon: "c",
+    bonuses: [
+      { pieces: 2, text: "+6% DEF" },
+      { pieces: 4, text: "+8% HP" },
+      { pieces: 6, text: "On-kill heal 2% Max HP" }
+    ]
+  },
+  "ashen-codex": {
+    id: "ashen-codex",
+    name: "Ashen Codex",
+    act: 4,
+    favors: "Mage Inferno (requires loadout)",
+    favorsPlaystyle: "inferno",
+    icon: "d",
+    bonuses: [
+      { pieces: 2, text: "+12% burn (+15% Skill Power when Inferno bar)" },
+      { pieces: 4, text: "Meteor CD -3s (Inferno bar)" },
+      { pieces: 6, text: "Combustion +40% (Inferno bar)" }
+    ]
+  },
+  "rime-circlet": {
+    id: "rime-circlet",
+    name: "Rime Circlet",
+    act: 4,
+    favors: "Mage Frostbind (requires loadout)",
+    favorsPlaystyle: "frostbind",
+    icon: "d",
+    bonuses: [
+      { pieces: 2, text: "+12% slow (+12% DEF when Frostbind bar)" },
+      { pieces: 4, text: "Nova CD -3s (Frostbind bar)" },
+      { pieces: 6, text: "Absolute Zero +1.5s freeze (Frostbind bar)" }
+    ]
+  },
+  "ley-codex": {
+    id: "ley-codex",
+    name: "Ley Codex",
+    act: 4,
+    favors: "Mage Leyline (requires loadout)",
+    favorsPlaystyle: "leyline",
+    icon: "d",
+    bonuses: [
+      { pieces: 2, text: "+8% Skill Power (+8% Energy Regen when Leyline bar)" },
+      { pieces: 4, text: "Ley Bolt CD -1s \xB7 +15% dmg (Leyline bar)" },
+      { pieces: 6, text: "Singularity cost -15% (Leyline bar)" }
+    ]
+  },
+  quillstorm: {
+    id: "quillstorm",
+    name: "Quillstorm",
+    act: 5,
+    favors: "Ranger Volley (requires loadout)",
+    favorsPlaystyle: "volley",
+    icon: "e",
+    bonuses: [
+      { pieces: 2, text: "+12% AoE (+15% ATK when Volley bar)" },
+      { pieces: 4, text: "Arrow Rain width +30% (Volley bar)" },
+      { pieces: 6, text: "Storm of Quills +30% dmg (Volley bar)" }
+    ]
+  },
+  deadeye: {
+    id: "deadeye",
+    name: "Deadeye",
+    act: 5,
+    favors: "Ranger Marksmanship (requires loadout)",
+    favorsPlaystyle: "marksmanship",
+    icon: "e",
+    bonuses: [
+      { pieces: 2, text: "+8% Crit Rate (+12% Crit Dmg when Marksman bar)" },
+      { pieces: 4, text: "Mark duration +4s (Marksman bar)" },
+      { pieces: 6, text: "Kill Shot threshold 40% (Marksman bar)" }
+    ]
+  },
+  trailmark: {
+    id: "trailmark",
+    name: "Springjaw",
+    act: 5,
+    favors: "Ranger Wildhunt (requires loadout)",
+    favorsPlaystyle: "wildhunt",
+    icon: "e",
+    bonuses: [
+      { pieces: 2, text: "+8% ATK (+8% Skill Power when Wildhunt bar)" },
+      { pieces: 4, text: "Spring CD -2s \xB7 +15% dmg (Wildhunt bar)" },
+      { pieces: 6, text: "Wildhunt +25% dmg (Wildhunt bar)" }
+    ]
+  },
+  cinderstride: {
+    id: "cinderstride",
+    name: "Cinderstride",
+    act: 6,
+    favors: "Any / haste",
+    icon: "f",
+    bonuses: [
+      { pieces: 2, text: "+6% Haste" },
+      { pieces: 4, text: "+8% Energy Regen" },
+      { pieces: 6, text: "Skill CDs -5%" }
+    ]
+  },
+  nightfang: {
+    id: "nightfang",
+    name: "Nightfang",
+    act: 7,
+    favors: "Rogue Assassination (requires loadout)",
+    favorsPlaystyle: "assassination",
+    icon: "g",
+    bonuses: [
+      { pieces: 2, text: "+14% Crit Dmg (+12% ATK when Assassination bar)" },
+      { pieces: 4, text: "Ambush +30% (Assassination bar)" },
+      { pieces: 6, text: "Death Mark -15% cost (Assassination bar)" }
+    ]
+  },
+  gloomveil: {
+    id: "gloomveil",
+    name: "Gloomveil",
+    act: 7,
+    favors: "Rogue Shadowdance (requires loadout)",
+    favorsPlaystyle: "shadowdance",
+    icon: "g",
+    bonuses: [
+      { pieces: 2, text: "+12% Haste (+10% Energy Regen when Shadowdance bar)" },
+      { pieces: 4, text: "Shadowstep +1 charge (Shadowdance bar)" },
+      { pieces: 6, text: "Cloak +1.0s (Shadowdance bar)" }
+    ]
+  },
+  "crimson-ledger": {
+    id: "crimson-ledger",
+    name: "Crimson Ledger",
+    act: 7,
+    favors: "Rogue Vendetta (requires loadout)",
+    favorsPlaystyle: "vendetta",
+    icon: "g",
+    bonuses: [
+      { pieces: 2, text: "+8% Crit Dmg (+8% ATK when Vendetta bar)" },
+      { pieces: 4, text: "Eviscerate +20% (Vendetta bar)" },
+      { pieces: 6, text: "Coup cost -15% (Vendetta bar)" }
+    ]
+  },
+  echoplate: {
+    id: "echoplate",
+    name: "Echoplate",
+    act: 8,
+    favors: "Any / hybrid",
+    icon: "h",
+    bonuses: [
+      { pieces: 2, text: "+7% ATK" },
+      { pieces: 4, text: "+7% Skill Power" },
+      { pieces: 6, text: "After ultimate: +10% dmg 5s" }
+    ]
+  },
+  voidwoven: {
+    id: "voidwoven",
+    name: "Voidwoven",
+    act: 9,
+    favors: "Any / endgame prep",
+    icon: "i",
+    bonuses: [
+      { pieces: 2, text: "+9% all primary" },
+      { pieces: 4, text: "+10% Crit Dmg" },
+      { pieces: 6, text: "Ultimate cost -10%" }
+    ]
+  },
+  "nightscar-regalia": {
+    id: "nightscar-regalia",
+    name: "Nightscar Regalia",
+    act: 10,
+    favors: "All endgame",
+    icon: "j",
+    bonuses: [
+      { pieces: 2, text: "+10% all primary" },
+      { pieces: 4, text: "+12% Skill Power" },
+      { pieces: 6, text: "Class ultimate +20% dmg" }
+    ]
+  },
+  clanforged: {
+    id: "clanforged",
+    name: "Clanforged",
+    act: 0,
+    favors: "Clan PvP",
+    icon: "k",
+    bonuses: [
+      { pieces: 2, text: "+8% CP in PvP" },
+      { pieces: 4, text: "+10% clan token gains" },
+      { pieces: 6, text: "Clanforged legendary visual" }
+    ]
+  }
+};
+var itemCounter = 0;
+function newId() {
+  itemCounter += 1;
+  return `it_${Date.now().toString(36)}_${itemCounter.toString(36)}_${Math.floor(Math.random() * 1e6).toString(36)}`;
+}
+function rollItem(rng, opts) {
+  const slot = opts.slot ?? rng.pick(SET_SLOTS);
+  if (slot === "cape") {
+    throw new Error("rollItem cannot create capes; use rollCape");
+  }
+  const rarity = RARITIES[opts.rarity];
+  const gl = Math.max(1, opts.gearLevel);
+  const stats = baseStatsForSlot(slot, gl, rarity.mult);
+  const pool = SUBSTAT_POOL.filter((k) => stats[k] === void 0);
+  for (let i = 0; i < rarity.substats && pool.length > 0; i++) {
+    const idx = Math.floor(rng.next() * pool.length);
+    const key = pool.splice(idx, 1)[0];
+    stats[key] = substatValue(key, gl, rarity.mult);
+  }
+  const icon = opts.icon ?? (opts.setId ? SETS[opts.setId].icon : "a");
+  let weaponType;
+  let armorType;
+  let base;
+  if (slot === "weapon") {
+    weaponType = CLASS_WEAPON_TYPE[opts.heroClass ?? "Warrior"];
+    base = rng.pick(weaponBaseNames(weaponType, icon));
+  } else if (isArmorSlot(slot)) {
+    armorType = CLASS_ARMOR_TYPE[opts.heroClass ?? "Warrior"];
+    base = rng.pick(armorBaseNames(armorType, slot));
+  } else {
+    base = rng.pick(BASE_NAMES[slot]);
+  }
+  const name = opts.setId ? `${SETS[opts.setId].name} ${base}` : `${rng.pick(PREFIX[opts.rarity])} ${base}`;
+  return {
+    id: newId(),
+    slot,
+    rarity: opts.rarity,
+    gearLevel: gl,
+    name,
+    setId: opts.setId,
+    icon,
+    ...weaponType ? { weaponType } : {},
+    ...armorType ? { armorType } : {},
+    stats
+  };
+}
+function rollCape(rng, opts) {
+  const capeId = opts.capeId ?? (() => {
+    const pool = capePoolFor(opts.heroClass, opts.actId);
+    return pool.length ? rng.pick(pool) : null;
+  })();
+  if (!capeId) return null;
+  const def = CAPES[capeId];
+  if (def.heroClass !== opts.heroClass) return null;
+  const rarity = RARITIES[opts.rarity];
+  const gl = Math.max(1, opts.gearLevel);
+  const stats = baseStatsForSlot("cape", gl, rarity.mult);
+  const subPool = SUBSTAT_POOL.filter((k) => stats[k] === void 0);
+  for (let i = 0; i < rarity.substats && subPool.length > 0; i++) {
+    const idx = Math.floor(rng.next() * subPool.length);
+    const key = subPool.splice(idx, 1)[0];
+    stats[key] = substatValue(key, gl, rarity.mult);
+  }
+  return {
+    id: newId(),
+    slot: "cape",
+    rarity: opts.rarity,
+    gearLevel: gl,
+    name: def.name,
+    capeId: def.id,
+    icon: def.icon,
+    stats
+  };
+}
+var ALL_SET_IDS = Object.keys(SETS);
+var DROP_SET_IDS = ALL_SET_IDS.filter((id) => id !== "clanforged");
+function setLockedHeroClass(setId) {
+  const style = SETS[setId].favorsPlaystyle;
+  return style ? PLAYSTYLES[style].heroClass : null;
+}
+function setAllowedForClass(setId, heroClass) {
+  const locked = setLockedHeroClass(setId);
+  return locked == null || locked === heroClass;
+}
+function filterSetsForClass(sets, heroClass) {
+  return sets.filter((id) => setAllowedForClass(id, heroClass));
+}
+
+// src/game/rng.ts
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  const next = () => {
+    a = a + 1831565813 >>> 0;
+    let t = a;
+    t = Math.imul(t ^ t >>> 15, t | 1);
+    t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+  return {
+    next,
+    range: (min, max) => min + (max - min) * next(),
+    int: (min, max) => Math.floor(min + (max - min + 1) * next()),
+    pick: (arr) => arr[Math.floor(next() * arr.length)],
+    chance: (p) => next() < p
+  };
+}
+var defaultRng = mulberry32((Date.now() ^ 2654435769) >>> 0);
+
+// src/game/clan.ts
+var SEASON_WIN_DAY_CAP = 8;
+var SEASON_DAYS = 30;
+var SEASON_MS = SEASON_DAYS * 864e5;
+
+// src/game/clanChest.ts
+var CLAN_CHEST_CAPE_RATE = 1 / 60;
+var CLAN_CHEST_CAPE_PITY = 90;
+var CLAN_CHEST_BONUS_SUBSTAT_RATE = 0.35;
+var CLAN_CHEST_DAY_CAP = SEASON_WIN_DAY_CAP;
+var CLAN_CHEST_SET_WEIGHTS = {
+  common: 42,
+  rare: 33,
+  epic: 25
+};
+var SET_RARITY_ORDER = ["common", "rare", "epic"];
+function clanChestSetId(heroClass, actUnlocked, nightscarUnlocked) {
+  if (nightscarUnlocked || actUnlocked >= 10) return "nightscar-regalia";
+  const act = Math.max(1, Math.min(10, Math.floor(actUnlocked)));
+  const pool = filterSetsForClass(DROP_SET_IDS, heroClass).filter((id) => SETS[id].act <= act);
+  if (!pool.length) return "ember-raider";
+  let best = pool[0];
+  for (const id of pool) {
+    if (SETS[id].act > SETS[best].act) best = id;
+  }
+  return best;
+}
+function rollClanChestSetRarity(rng) {
+  const total = SET_RARITY_ORDER.reduce((s, r) => s + CLAN_CHEST_SET_WEIGHTS[r], 0);
+  let roll = rng.next() * total;
+  for (const r of SET_RARITY_ORDER) {
+    roll -= CLAN_CHEST_SET_WEIGHTS[r];
+    if (roll < 0) return r;
+  }
+  return "common";
+}
+function maybeApplyClanChestBonusSubstat(rng, item) {
+  if (item.capeId || item.slot === "cape") return item;
+  if (item.rarity !== "rare" && item.rarity !== "epic") return item;
+  if (rng.next() >= CLAN_CHEST_BONUS_SUBSTAT_RATE) return item;
+  const baseSubs = RARITIES[item.rarity].substats;
+  const present = SUBSTAT_POOL.filter((k) => item.stats[k] !== void 0);
+  if (present.length >= baseSubs + 1) return item;
+  const pool = SUBSTAT_POOL.filter((k) => item.stats[k] === void 0);
+  if (!pool.length) return item;
+  const key = rng.pick(pool);
+  const mult = RARITIES[item.rarity].mult;
+  return {
+    ...item,
+    warforged: true,
+    stats: { ...item.stats, [key]: substatValue(key, item.gearLevel, mult) }
+  };
+}
+function rollClanChest(rng, input) {
+  const pity = Math.max(0, Math.floor(input.pity));
+  const forceCape = input.forceCape === true || pity >= CLAN_CHEST_CAPE_PITY;
+  const wantCape = forceCape || rng.next() < CLAN_CHEST_CAPE_RATE;
+  const gl = Math.max(1, Math.min(99, Math.floor(input.level)));
+  if (wantCape) {
+    const capeId = CLAN_BIS_CAPE_BY_CLASS[input.heroClass];
+    const cape = rollCape(rng, {
+      gearLevel: gl,
+      rarity: "legendary",
+      heroClass: input.heroClass,
+      actId: 99,
+      capeId
+    });
+    if (cape) {
+      return { item: cape, capeDropped: true, nextPity: 0 };
+    }
+  }
+  const setId = clanChestSetId(input.heroClass, input.actUnlocked, input.nightscarUnlocked);
+  const rarity = rollClanChestSetRarity(rng);
+  const slot = rng.pick(SET_SLOTS);
+  let item = rollItem(rng, {
+    gearLevel: gl,
+    rarity,
+    slot,
+    setId,
+    heroClass: input.heroClass
+  });
+  item = maybeApplyClanChestBonusSubstat(rng, item);
+  return {
+    item,
+    capeDropped: false,
+    nextPity: Math.min(CLAN_CHEST_CAPE_PITY, pity + 1)
+  };
+}
+function canClaimClanChest(counters, today) {
+  if (counters.clanChestDayKey !== today) {
+    return counters.clanScoreWinsDayKey === today && counters.clanScoreWinsToday > 0;
+  }
+  if (counters.clanScoreWinsDayKey !== today) return false;
+  if (counters.clanChestsToday >= CLAN_CHEST_DAY_CAP) return false;
+  return counters.clanChestsToday < counters.clanScoreWinsToday;
+}
+function refreshClanChestDay(counters, today) {
+  if (counters.clanChestDayKey === today) return counters;
+  return { ...counters, clanChestDayKey: today, clanChestsToday: 0 };
+}
+
+// src/data/acts.ts
+var ASCENDED_NIGHTSCAR_DEF = {
+  id: "nightscar-ascended",
+  name: "Ascended Nightscar",
+  actId: 10,
+  glBand: [18, 20],
+  sets: ["nightscar-regalia"],
+  floors: 10,
+  endgame: true,
+  ascended: true
+};
+var CLAN_RAID_DEF = {
+  id: "clan-raid",
+  name: "Clan Raid",
+  actId: 10,
+  glBand: [18, 20],
+  sets: [],
+  floors: 1
+};
+
+// src/game/ascended.ts
+var ASCENDED_DUNGEON_ID = ASCENDED_NIGHTSCAR_DEF.id;
+
+// src/game/clanRaid.ts
+var CLAN_RAID_DUNGEON_ID = CLAN_RAID_DEF.id;
+
+// src/game/state.ts
+var KEY_REGEN_MS = 30 * 60 * 1e3;
+var STAGES_PER_ACT = 5;
+
 // api/_lib/saves.ts
 async function getSave(ownerKey) {
   const rows = await sql(
@@ -928,12 +2465,162 @@ async function getSave(ownerKey) {
   );
   return rows[0] ?? null;
 }
+async function upsertSave(ownerKey, payload, schemaVersion) {
+  const rows = await sql(
+    `insert into saves (owner_key, payload, schema_version, updated_at)
+     values ($1, $2, $3, now())
+     on conflict (owner_key) do update set
+       payload = excluded.payload,
+       schema_version = excluded.schema_version,
+       updated_at = now()
+     returning owner_key, payload, schema_version, updated_at`,
+    [ownerKey, payload, schemaVersion]
+  );
+  const row = rows[0];
+  if (!row) throw new Error("upsertSave returned no row");
+  return row;
+}
 function parseStoredPayload(payload) {
   try {
     return JSON.parse(payload);
   } catch {
     return null;
   }
+}
+
+// api/_lib/clanChestClaim.ts
+function dayKey2(now = Date.now()) {
+  return new Date(now).toISOString().slice(0, 10);
+}
+function isHeroClass(v) {
+  return typeof v === "string" && HERO_CLASSES.includes(v);
+}
+function asInt(v, fallback = 0) {
+  const n = typeof v === "number" ? v : Number(v);
+  return Number.isFinite(n) ? Math.max(0, Math.floor(n)) : fallback;
+}
+function hashSeed(...parts) {
+  let h = 2166136261;
+  for (const p of parts) {
+    const s = String(p);
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+  }
+  return h >>> 0;
+}
+async function claimClanChestForOwner(opts) {
+  const now = opts.now ?? Date.now();
+  const today = dayKey2(now);
+  const row = await getSave(opts.ownerKey);
+  if (!row) {
+    return {
+      ok: false,
+      error: "missing_save",
+      hint: "Sync your save, then claim the Clan chest.",
+      status: 400
+    };
+  }
+  const parsed = parseStoredPayload(row.payload);
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return { ok: false, error: "bad_save", status: 400 };
+  }
+  const save = parsed;
+  if (!isHeroClass(save.heroClass)) {
+    return { ok: false, error: "bad_class", status: 400 };
+  }
+  const matchId = typeof opts.matchId === "string" && opts.matchId.trim() ? opts.matchId.trim().slice(0, 48) : "";
+  const claimIds = Array.isArray(save.clanChestClaimIds) ? save.clanChestClaimIds.filter((x) => typeof x === "string").map((x) => x.slice(0, 48)) : [];
+  if (matchId && claimIds.includes(matchId)) {
+    return {
+      ok: false,
+      error: "already_claimed",
+      hint: "This match already granted a Clan chest.",
+      status: 409
+    };
+  }
+  let scoreWinsToday = asInt(save.clanScoreWinsToday);
+  let scoreDay = typeof save.clanScoreWinsDayKey === "string" && save.clanScoreWinsDayKey ? save.clanScoreWinsDayKey : today;
+  if (scoreDay !== today) {
+    scoreWinsToday = 0;
+    scoreDay = today;
+  }
+  let chestsToday = asInt(save.clanChestsToday);
+  let chestDay = typeof save.clanChestDayKey === "string" && save.clanChestDayKey ? save.clanChestDayKey : today;
+  const refreshed = refreshClanChestDay(
+    {
+      clanChestsToday: chestsToday,
+      clanChestDayKey: chestDay,
+      clanCapePity: asInt(save.clanCapePity),
+      clanScoreWinsToday: scoreWinsToday,
+      clanScoreWinsDayKey: scoreDay
+    },
+    today
+  );
+  chestsToday = refreshed.clanChestsToday;
+  chestDay = refreshed.clanChestDayKey;
+  const pity = refreshed.clanCapePity;
+  if (!canClaimClanChest(
+    {
+      clanChestsToday: chestsToday,
+      clanChestDayKey: chestDay,
+      clanCapePity: pity,
+      clanScoreWinsToday: scoreWinsToday,
+      clanScoreWinsDayKey: scoreDay
+    },
+    today
+  )) {
+    return {
+      ok: false,
+      error: "not_eligible",
+      hint: chestsToday >= CLAN_CHEST_DAY_CAP ? `Clan chest day cap (${CLAN_CHEST_DAY_CAP}) reached.` : "Need a scored win that has not claimed a chest yet.",
+      status: 400
+    };
+  }
+  const stagesCleared = asInt(save.stagesCleared);
+  const actUnlocked = Math.max(1, Math.min(10, Math.floor(stagesCleared / STAGES_PER_ACT) + 1));
+  const nightscarUnlocked = save.clanNightscarUnlocked === true || !!(save.dungeons && typeof save.dungeons === "object" && save.dungeons["nightscar-apex"]);
+  const seedBase = typeof opts.matchSeed === "number" && Number.isFinite(opts.matchSeed) ? opts.matchSeed >>> 0 : hashSeed(opts.userId, today, chestsToday, pity, matchId || "practice");
+  const rng = mulberry32(seedBase ^ hashSeed("clan-chest", opts.userId));
+  const rolled = rollClanChest(rng, {
+    heroClass: save.heroClass,
+    level: Math.max(1, asInt(save.level, 1)),
+    actUnlocked,
+    nightscarUnlocked,
+    pity
+  });
+  const nextChests = chestsToday + 1;
+  const nextPity = rolled.nextPity;
+  const nextClaims = matchId ? [...claimIds, matchId].slice(-32) : claimIds;
+  const pending = Array.isArray(save.pending) ? [...save.pending] : [];
+  pending.push(rolled.item);
+  const nextSave = {
+    ...save,
+    clanScoreWinsToday: scoreWinsToday,
+    clanScoreWinsDayKey: scoreDay,
+    clanChestsToday: nextChests,
+    clanChestDayKey: today,
+    clanCapePity: nextPity,
+    clanChestClaimIds: nextClaims,
+    pending,
+    savedAt: now
+  };
+  let payload;
+  try {
+    payload = JSON.stringify(nextSave);
+  } catch {
+    return { ok: false, error: "serialize_failed", status: 500 };
+  }
+  await upsertSave(opts.ownerKey, payload, asInt(save.version, 1) || 1);
+  return {
+    ok: true,
+    item: rolled.item,
+    capeDropped: rolled.capeDropped,
+    clanChestsToday: nextChests,
+    clanCapePity: nextPity,
+    clanChestDayKey: today
+  };
 }
 
 // api/_lib/traffic.ts
@@ -1339,7 +3026,7 @@ async function requireUser(request) {
   if (!user) return { error: json({ error: "unauthorized" }, 401) };
   return { token, user };
 }
-function isHeroClass(value) {
+function isHeroClass2(value) {
   return typeof value === "string" && HERO_CLASSES.includes(value);
 }
 function parseRoster(raw) {
@@ -1353,7 +3040,7 @@ function parseRoster(raw) {
       return { error: "Invalid roster member." };
     }
     const m = row;
-    if (!isHeroClass(m.heroClass)) return { error: "Invalid hero class." };
+    if (!isHeroClass2(m.heroClass)) return { error: "Invalid hero class." };
     if (seen.has(m.heroClass)) return { error: "Duplicate class in roster." };
     seen.add(m.heroClass);
     const id = typeof m.id === "string" ? m.id.slice(0, 48) : "";
@@ -1584,6 +3271,51 @@ async function POST(request) {
     if (action === "cancel") {
       await removeQueueTicket(user.id);
       return json({ ok: true, status: "cancelled" });
+    }
+    if (action === "claim-clan-chest") {
+      const matchId = typeof obj.matchId === "string" ? obj.matchId.slice(0, 48) : "";
+      let matchSeed = null;
+      if (matchId) {
+        const match = await getMatch(matchId);
+        if (!match) return json({ error: "not_found", hint: "Match not found." }, 404);
+        if (match.team_a_user_id !== user.id && match.team_b_user_id !== user.id) {
+          return json({ error: "forbidden" }, 403);
+        }
+        const reports = await listMatchReports(matchId);
+        const mine = reports.find((r) => r.user_id === user.id);
+        if (!mine || !mine.won) {
+          return json(
+            {
+              error: "not_eligible",
+              hint: "Report a win for this match before claiming the Clan chest."
+            },
+            400
+          );
+        }
+        matchSeed = Number(match.seed);
+        if (!Number.isFinite(matchSeed)) matchSeed = null;
+      }
+      const claimed = await claimClanChestForOwner({
+        ownerKey: ownerKeyForUser(user.id),
+        userId: user.id,
+        matchId: matchId || null,
+        matchSeed
+      });
+      if (!claimed.ok) {
+        return json(
+          { error: claimed.error, hint: claimed.hint },
+          claimed.status
+        );
+      }
+      return json({
+        ok: true,
+        status: "clan-chest",
+        item: claimed.item,
+        capeDropped: claimed.capeDropped,
+        clanChestsToday: claimed.clanChestsToday,
+        clanCapePity: claimed.clanCapePity,
+        clanChestDayKey: claimed.clanChestDayKey
+      });
     }
     if (action === "poll" || action === "enqueue") {
       const snap = action === "poll" ? await readPollSnapshot(user.id) : null;

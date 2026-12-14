@@ -176,9 +176,9 @@ const ARMOR_WEIGHT: Partial<Record<SlotId, number>> = {
   cape: 0.85,
 };
 
-const SUBSTAT_POOL: StatKey[] = ['critRate', 'critDmg', 'haste', 'energyRegen', 'skillPower'];
+export const SUBSTAT_POOL: StatKey[] = ['critRate', 'critDmg', 'haste', 'energyRegen', 'skillPower'];
 
-function substatValue(stat: StatKey, gl: number, mult: number): number {
+export function substatValue(stat: StatKey, gl: number, mult: number): number {
   switch (stat) {
     case 'critRate':
       return round1((0.8 + 0.35 * gl) * mult);
@@ -1090,7 +1090,12 @@ export function unequipWrongClassGear(
 }
 
 export function salvageValue(item: Item): { dust: number; crystals: number } {
-  return RARITIES[item.rarity].salvage;
+  const base = RARITIES[item.rarity].salvage;
+  // Clan BiS cape duplicates stay worthwhile (Legendary floor + small bump).
+  if (item.capeId && item.rarity === 'legendary' && (CAPES[item.capeId]?.minAct ?? 0) >= 99) {
+    return { dust: base.dust + 25, crystals: base.crystals + 5 };
+  }
+  return base;
 }
 
 /** Toast / bag preview line for salvage returns (dust always, crystals when > 0). */

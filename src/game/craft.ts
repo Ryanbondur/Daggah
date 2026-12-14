@@ -255,7 +255,8 @@ export function buildCapeCraftOffers(opts: {
 }): CraftCapeOffer[] {
   const gearLevel = Math.max(1, Math.min(20, opts.gearLevel));
   const act = Math.max(1, Math.min(10, opts.actUnlocked));
-  return CAPE_IDS.filter((id) => CAPES[id].heroClass === opts.heroClass).map((capeId) => {
+  // Clan 4v4 BiS capes (minAct 99) are chest-only — never craftable.
+  return CAPE_IDS.filter((id) => CAPES[id].heroClass === opts.heroClass && CAPES[id].minAct < 99).map((capeId) => {
     const def = CAPES[capeId];
     const rarity = craftRarityForCape(capeId);
     const dustCost = craftDustCost({ rarity, gearLevel, cape: true });

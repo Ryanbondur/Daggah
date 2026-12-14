@@ -164,7 +164,70 @@ export const CAPES: Record<CapeId, CapeDef> = {
       fx.skillCostPct['death-mark'] = (fx.skillCostPct['death-mark'] ?? 0) + 12;
     },
   },
+  // Clan 4v4 BiS (chest-only). minAct 99 keeps them out of dungeon capePoolFor.
+  'oathscar-mantle': {
+    id: 'oathscar-mantle',
+    name: 'Oathscar Mantle',
+    heroClass: 'Warrior',
+    minAct: 99,
+    effectText: 'Take 12% less damage. Iron Skin / shields absorb +20%. +4% HP.',
+    icon: 'k',
+    apply: (fx) => {
+      fx.dmgTakenReductionPct += 12;
+      fx.absorbPct += 20;
+      fx.hpPct += 4;
+    },
+  },
+  'aetherloom-veil': {
+    id: 'aetherloom-veil',
+    name: 'Aetherloom Veil',
+    heroClass: 'Mage',
+    minAct: 99,
+    effectText: 'On skill cast: refund 14 Energy. +16% Skill Power. +6% Haste.',
+    icon: 'k',
+    apply: (fx) => {
+      fx.skillEnergyRefund += 14;
+      fx.skillPowerPct += 16;
+      fx.hastePct += 6;
+    },
+  },
+  'skybreak-shroud': {
+    id: 'skybreak-shroud',
+    name: 'Skybreak Shroud',
+    heroClass: 'Ranger',
+    minAct: 99,
+    effectText: '+10% Haste. All skill cooldowns −9%. +6% Crit Rate.',
+    icon: 'k',
+    apply: (fx) => {
+      fx.hastePct += 10;
+      fx.globalCdPct += 9;
+      fx.critRatePct += 6;
+    },
+  },
+  'umbracrown-drape': {
+    id: 'umbracrown-drape',
+    name: 'Umbracrown Drape',
+    heroClass: 'Rogue',
+    minAct: 99,
+    effectText: '+16% Crit Dmg. Ambush deals +30%. On critical hit: heal 2% Max HP.',
+    icon: 'k',
+    apply: (fx) => {
+      fx.critDmgPct += 16;
+      fx.skillDmgPct.ambush = (fx.skillDmgPct.ambush ?? 0) + 30;
+      fx.onCritHealPct += 2;
+    },
+  },
 };
+
+/** Class → Clan 4v4 BiS cape (never rolled from dungeon tables). */
+export const CLAN_BIS_CAPE_BY_CLASS: Record<HeroClass, CapeId> = {
+  Warrior: 'oathscar-mantle',
+  Mage: 'aetherloom-veil',
+  Ranger: 'skybreak-shroud',
+  Rogue: 'umbracrown-drape',
+};
+
+export const CLAN_BIS_CAPE_IDS = Object.values(CLAN_BIS_CAPE_BY_CLASS);
 
 export const CAPE_IDS = Object.keys(CAPES) as CapeId[];
 
@@ -176,7 +239,8 @@ export function capeDef(id: CapeId): CapeDef {
 export function capePoolFor(heroClass: HeroClass, actId: number): CapeId[] {
   return CAPE_IDS.filter((id) => {
     const c = CAPES[id];
-    return c.heroClass === heroClass && c.minAct <= actId;
+    // BiS clan capes are chest-only (minAct 99).
+    return c.heroClass === heroClass && c.minAct <= actId && c.minAct < 99;
   });
 }
 

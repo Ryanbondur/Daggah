@@ -55,7 +55,8 @@ export function slotHtml(
 }
 
 export function rarityLabel(item: Item): string {
-  return `[${RARITIES[item.rarity].label}]`;
+  const tag = item.warforged ? ' Warforged' : '';
+  return `[${RARITIES[item.rarity].label}${tag}]`;
 }
 
 export function statValue(key: StatKey, v: number): string {

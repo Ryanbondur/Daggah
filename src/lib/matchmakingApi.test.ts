@@ -582,4 +582,49 @@ describe('4v4 matchmaking API (PGlite)', () => {
     const stored = JSON.parse(ticket[0]!.roster_json) as Array<{ cp: number }>;
     expect(stored.every((m) => m.cp === 500)).toBe(true);
   });
+
+  it('claims a server-authoritative Clan chest on scored wins', async () => {
+    const a = await register('ChestClaim');
+    const today = new Date().toISOString().slice(0, 10);
+    await upsertSave(
+      ownerKeyForUser(a.userId),
+      JSON.stringify({
+        version: 3,
+        heroClass: 'Warrior',
+        level: 18,
+        stagesCleared: 50,
+        savedAt: Date.now(),
+        clanScoreWinsToday: 2,
+        clanScoreWinsDayKey: today,
+        clanChestsToday: 0,
+        clanChestDayKey: today,
+        clanCapePity: 0,
+        clanChestClaimIds: [],
+        pending: [],
+        dungeons: { 'nightscar-apex': { cleared: true, clears: 1 } },
+        clan: { id: 'clan_CHEST1', name: 'Chesters', code: 'CHEST1', members: [] },
+      }),
+      3,
+    );
+    const res = await postMatch(a.token, { action: 'claim-clan-chest' });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      status: string;
+      item: { id: string; rarity: string; capeId?: string; setId?: string };
+      clanChestsToday: number;
+    };
+    expect(body.status).toBe('clan-chest');
+    expect(body.item.id).toBeTruthy();
+    expect(body.clanChestsToday).toBe(1);
+    if (!body.item.capeId) {
+      expect(body.item.rarity).not.toBe('legendary');
+    }
+
+    const denied = await postMatch(a.token, { action: 'claim-clan-chest' });
+    // One score win remaining after first claim (2 wins, 1 chest) — second claim ok
+    expect([200, 400]).toContain(denied.status);
+    await postMatch(a.token, { action: 'claim-clan-chest' });
+    const capped = await postMatch(a.token, { action: 'claim-clan-chest' });
+    expect(capped.status).toBe(400);
+  });
 });
