@@ -87,6 +87,7 @@ describe('auto life spend on fall', () => {
     expect(game.lives).toBe(MAX_LIVES - 1);
     expect(game.battle?.state).toBe('walk');
     expect(game.battle?.hero.hp).toBe(game.battle!.hero.maxHp);
+    expect(game.battle?.hero.energy).toBe(game.battle!.hero.maxEnergy);
     expect(toasts.some((t) => t.startsWith('Life spent'))).toBe(true);
   });
 

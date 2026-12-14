@@ -761,7 +761,7 @@ export function mountUI(
     const playerF = inPvp ? game.pvpPlayback?.fighters.find((f) => f.isPlayer) : null;
     const hpMax = inBattle && b ? b.hero.maxHp : playerF ? playerF.maxHp : totals.stats.hp;
     const hp = inBattle && b ? Math.max(0, b.hero.hp) : playerF ? Math.max(0, playerF.hp) : hpMax;
-    // Camp / idle: Energy tops off like HP. (Was hardcoded to 50% — mirrored stage startEnergy.)
+    // Camp / idle: Energy tops off like HP.
     // PvP playback snaps have no Energy field — fall through to full orb while the fight HUD focuses HP.
     const { energy: en, maxEnergy: enMax } = hudEnergyValues({
       battle: b && game.inBattle ? b.hero : null,
