@@ -795,6 +795,74 @@ function clientIp(request) {
   return "local";
 }
 
+// api/_lib/csrf.ts
+var CSRF_HEADER = "x-daggah-csrf";
+var CSRF_HEADER_VALUE = "1";
+var APP_HOST = "daggah.apps.grok.bot";
+var SAFE_METHODS = /* @__PURE__ */ new Set(["GET", "HEAD", "OPTIONS"]);
+var ALLOWED_FETCH_SITES = /* @__PURE__ */ new Set(["same-origin", "same-site", "none"]);
+var NO_STORE = { "cache-control": "private, no-store" };
+function csrfResponse(reason) {
+  const hints = {
+    missing_header: "State-changing requests need the x-daggah-csrf header.",
+    cross_site: "Cross-site requests are not allowed.",
+    bad_origin: "Request Origin is not allowed for this API."
+  };
+  const body = { error: "csrf", reason, hint: hints[reason] };
+  return Response.json(body, { status: 403, headers: NO_STORE });
+}
+function allowedAppHosts() {
+  const hosts = /* @__PURE__ */ new Set([APP_HOST, "localhost", "127.0.0.1"]);
+  const extra = typeof process !== "undefined" ? process.env.DAGGAH_ALLOWED_ORIGINS : void 0;
+  if (extra) {
+    for (const part of extra.split(",")) {
+      const raw = part.trim();
+      if (!raw) continue;
+      try {
+        const host = raw.includes("://") ? new URL(raw).host : raw;
+        if (host) hosts.add(host.toLowerCase());
+      } catch {
+      }
+    }
+  }
+  return hosts;
+}
+function originHost(origin) {
+  try {
+    return new URL(origin).host.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+function requestHost(request) {
+  try {
+    return new URL(request.url).host.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+function isAllowedOrigin(origin, request) {
+  const host = originHost(origin);
+  if (!host) return false;
+  const reqHost = requestHost(request);
+  if (reqHost && host === reqHost) return true;
+  return allowedAppHosts().has(host);
+}
+function assertCsrf(request) {
+  const method = request.method.toUpperCase();
+  if (SAFE_METHODS.has(method)) return null;
+  const header = request.headers.get(CSRF_HEADER);
+  if (header !== CSRF_HEADER_VALUE) return csrfResponse("missing_header");
+  const site = (request.headers.get("sec-fetch-site") ?? "").toLowerCase();
+  if (site === "cross-site") return csrfResponse("cross_site");
+  if (site && !ALLOWED_FETCH_SITES.has(site)) return csrfResponse("cross_site");
+  const origin = request.headers.get("origin");
+  if (origin) {
+    if (!isAllowedOrigin(origin, request)) return csrfResponse("bad_origin");
+  }
+  return null;
+}
+
 // api/_lib/rateLimit.ts
 function retryAfter(resetAt) {
   const t = resetAt instanceof Date ? resetAt.getTime() : new Date(resetAt).getTime();
@@ -1005,7 +1073,7 @@ async function leaveHallForUser(userId) {
 
 // api/_lib/clanApi.ts
 var CLAN_BODY_MAX_BYTES = 12e4;
-var NO_STORE = { "cache-control": "private, no-store" };
+var NO_STORE2 = { "cache-control": "private, no-store" };
 var CLAN_CREATE_LIMIT = 40;
 var CLAN_CREATE_WINDOW_MS = 10 * 60 * 1e3;
 var CLAN_MUTATE_LIMIT = 40;
@@ -1025,7 +1093,7 @@ function mintInviteCode() {
   return s;
 }
 function json(data, status = 200, extraHeaders = {}) {
-  return Response.json(data, { status, headers: { ...NO_STORE, ...extraHeaders } });
+  return Response.json(data, { status, headers: { ...NO_STORE2, ...extraHeaders } });
 }
 function limited(retryAfterSec) {
   return json({ error: "rate_limited", retryAfterSec }, 429, {
@@ -1177,7 +1245,7 @@ async function OPTIONS() {
   return new Response(null, {
     status: 204,
     headers: {
-      ...NO_STORE,
+      ...NO_STORE2,
       allow: "GET, POST, OPTIONS"
     }
   });
@@ -1208,6 +1276,8 @@ async function GET(request) {
 }
 async function POST(request) {
   try {
+    const csrf = assertCsrf(request);
+    if (csrf) return csrf;
     const pre = await guardIpAndGlobal(
       request,
       "clan:post",

@@ -5,6 +5,7 @@ import { ACCOUNT_CODE_HEADER, hashAccountCode, normalizeAccountCode } from './ow
 import { dbMode, sql } from './db';
 import { resetPgliteForTests } from './dbPglite';
 import { getSave, sanitizeSavePayload, upsertSave } from './saves';
+import { csrfTestHeaders } from './csrfTest';
 
 function validAccountCode(): string {
   // Build a checksum-valid code the same way the client does.
@@ -89,7 +90,7 @@ describe('migrations + save roundtrip (PGlite)', () => {
     const issued = await POST(
       new Request('http://localhost/api/daggah-save', {
         method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-forwarded-for': '1.2.3.4' },
+        headers: { 'content-type': 'application/json', ...csrfTestHeaders(), 'x-forwarded-for': '1.2.3.4' },
         body: '{}',
       }),
     );
@@ -98,6 +99,7 @@ describe('migrations + save roundtrip (PGlite)', () => {
     expect(normalizeAccountCode(creds.accountCode)).toBe(creds.accountCode);
     const headers = {
       'content-type': 'application/json',
+      ...csrfTestHeaders(),
       [ACCOUNT_CODE_HEADER]: creds.accountCode,
       [GUEST_SECRET_HEADER]: creds.guestSecret,
     };

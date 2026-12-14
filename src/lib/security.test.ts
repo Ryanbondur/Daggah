@@ -14,6 +14,7 @@ import { resetRateLimitsForTests } from './auth';
 import { sql } from './db';
 import { resetPgliteForTests } from './dbPglite';
 import { upsertSave } from './saves';
+import { csrfTestHeaders } from './csrfTest';
 
 const save = { version: 3, heroClass: 'Warrior', savedAt: 1_700_000_000_000 };
 
@@ -21,7 +22,10 @@ function auth(body: Record<string, unknown>, xff?: string) {
   return authPost(
     new Request('http://localhost/api/daggah-auth', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', ...(xff ? { 'x-forwarded-for': xff } : {}) },
+      headers: {
+        'content-type': 'application/json',
+        ...csrfTestHeaders(xff ? { 'x-forwarded-for': xff } : {}),
+      },
       body: JSON.stringify(body),
     }),
   );
@@ -31,7 +35,10 @@ function issue(xff = '9.9.9.9') {
   return savePost(
     new Request('http://localhost/api/daggah-save', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-forwarded-for': xff },
+      headers: {
+        'content-type': 'application/json',
+        ...csrfTestHeaders({ 'x-forwarded-for': xff }),
+      },
       body: '{}',
     }),
   );
@@ -55,7 +62,7 @@ function putGuest(
         'content-type': 'application/json',
         'x-daggah-account-code': id.accountCode,
         'x-daggah-guest-secret': id.guestSecret,
-        'x-forwarded-for': xff,
+        ...csrfTestHeaders({ 'x-forwarded-for': xff }),
       },
       body: JSON.stringify(body),
     }),
@@ -211,6 +218,7 @@ describe('save endpoint abuse limits', () => {
         method: 'PUT',
         headers: {
           'content-type': 'application/json',
+          ...csrfTestHeaders(),
           'x-daggah-account-code': minted,
           'x-forwarded-for': '6.1.1.1',
         },
@@ -245,6 +253,7 @@ describe('save endpoint abuse limits', () => {
         method: 'PUT',
         headers: {
           'content-type': 'application/json',
+          ...csrfTestHeaders(),
           'x-daggah-account-code': code,
           'x-forwarded-for': '6.2.2.2',
         },
@@ -314,7 +323,7 @@ describe('auth abuse limits', () => {
       matchPost(
         new Request('http://local/api/daggah-match', {
           method: 'POST',
-          headers: { 'content-type': 'application/json', 'x-forwarded-for': xff },
+          headers: { 'content-type': 'application/json', ...csrfTestHeaders(), 'x-forwarded-for': xff },
           body: '{}',
         }),
       );
@@ -444,7 +453,7 @@ describe('auth abuse limits', () => {
     const res = await authPost(
       new Request('http://localhost/api/daggah-auth', {
         method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-forwarded-for': '4.0.0.1' },
+        headers: { 'content-type': 'application/json', ...csrfTestHeaders(), 'x-forwarded-for': '4.0.0.1' },
         body: 'x'.repeat(20_000),
       }),
     );
@@ -465,6 +474,7 @@ describe('auth abuse limits', () => {
           method: 'POST',
           headers: {
             'content-type': 'application/json',
+            ...csrfTestHeaders(),
             'x-daggah-session': token,
             'x-forwarded-for': '5.0.0.1',
           },

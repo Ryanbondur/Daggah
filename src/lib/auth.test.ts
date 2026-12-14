@@ -15,6 +15,7 @@ import {
 } from './auth';
 import { dbMode, sql } from './db';
 import { resetPgliteForTests } from './dbPglite';
+import { csrfTestHeaders } from './csrfTest';
 
 function sampleSave(overrides: Record<string, unknown> = {}) {
   return {
@@ -149,7 +150,7 @@ describe('register / login / save roundtrip (PGlite)', () => {
     const register = await authPost(
       new Request('http://localhost/api/daggah-auth', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', ...csrfTestHeaders() },
         body: JSON.stringify({
           action: 'register',
           username: 'Nightscar',
@@ -179,6 +180,7 @@ describe('register / login / save roundtrip (PGlite)', () => {
         method: 'PUT',
         headers: {
           'content-type': 'application/json',
+          ...csrfTestHeaders(),
           [SESSION_HEADER]: regBody.token,
         },
         body: JSON.stringify(sampleSave({ level: 14, savedAt: 200 })),
@@ -190,7 +192,7 @@ describe('register / login / save roundtrip (PGlite)', () => {
     const login = await authPost(
       new Request('http://localhost/api/daggah-auth', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', ...csrfTestHeaders() },
         body: JSON.stringify({
           action: 'login',
           username: 'nightscar',
@@ -225,7 +227,7 @@ describe('register / login / save roundtrip (PGlite)', () => {
     const first = await authPost(
       new Request('http://localhost/api/daggah-auth', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', ...csrfTestHeaders() },
         body: JSON.stringify({
           action: 'register',
           username: 'UniqueHero',
@@ -238,7 +240,7 @@ describe('register / login / save roundtrip (PGlite)', () => {
     const dup = await authPost(
       new Request('http://localhost/api/daggah-auth', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', ...csrfTestHeaders() },
         body: JSON.stringify({
           action: 'register',
           username: 'uniquehero',
@@ -251,7 +253,7 @@ describe('register / login / save roundtrip (PGlite)', () => {
     const badLogin = await authPost(
       new Request('http://localhost/api/daggah-auth', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', ...csrfTestHeaders() },
         body: JSON.stringify({
           action: 'login',
           username: 'UniqueHero',
@@ -264,7 +266,7 @@ describe('register / login / save roundtrip (PGlite)', () => {
     const weak = await authPost(
       new Request('http://localhost/api/daggah-auth', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', ...csrfTestHeaders() },
         body: JSON.stringify({
           action: 'register',
           username: 'OtherHero',
@@ -277,7 +279,7 @@ describe('register / login / save roundtrip (PGlite)', () => {
     const xssName = await authPost(
       new Request('http://localhost/api/daggah-auth', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', ...csrfTestHeaders() },
         body: JSON.stringify({
           action: 'register',
           username: '<img src=x onerror=alert(1)>',
@@ -290,7 +292,7 @@ describe('register / login / save roundtrip (PGlite)', () => {
     const spaced = await authPost(
       new Request('http://localhost/api/daggah-auth', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', ...csrfTestHeaders() },
         body: JSON.stringify({
           action: 'login',
           username: 'Mod Bons',
@@ -305,7 +307,7 @@ describe('register / login / save roundtrip (PGlite)', () => {
     const short = await authPost(
       new Request('http://localhost/api/daggah-auth', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', ...csrfTestHeaders() },
         body: JSON.stringify({
           action: 'register',
           username: 'ShortPass',
@@ -319,7 +321,7 @@ describe('register / login / save roundtrip (PGlite)', () => {
     const common = await authPost(
       new Request('http://localhost/api/daggah-auth', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', ...csrfTestHeaders() },
         body: JSON.stringify({
           action: 'register',
           username: 'CommonPass',
@@ -338,7 +340,7 @@ describe('register / login / save roundtrip (PGlite)', () => {
     const login = await authPost(
       new Request('http://localhost/api/daggah-auth', {
         method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-forwarded-for': '8.8.1.1' },
+        headers: { 'content-type': 'application/json', ...csrfTestHeaders(), 'x-forwarded-for': '8.8.1.1' },
         body: JSON.stringify({
           action: 'login',
           username: 'LegacyHero',
@@ -354,6 +356,7 @@ describe('register / login / save roundtrip (PGlite)', () => {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
+          ...csrfTestHeaders(),
           'x-forwarded-for': '8.8.1.1',
           [SESSION_HEADER]: token,
         },
@@ -370,7 +373,7 @@ describe('register / login / save roundtrip (PGlite)', () => {
     const still = await authPost(
       new Request('http://localhost/api/daggah-auth', {
         method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-forwarded-for': '8.8.1.2' },
+        headers: { 'content-type': 'application/json', ...csrfTestHeaders(), 'x-forwarded-for': '8.8.1.2' },
         body: JSON.stringify({
           action: 'login',
           username: 'LegacyHero',
@@ -385,6 +388,7 @@ describe('register / login / save roundtrip (PGlite)', () => {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
+          ...csrfTestHeaders(),
           'x-forwarded-for': '8.8.1.2',
           [SESSION_HEADER]: token,
         },
@@ -402,7 +406,7 @@ describe('register / login / save roundtrip (PGlite)', () => {
     const register = await authPost(
       new Request('http://localhost/api/daggah-auth', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', ...csrfTestHeaders() },
         body: JSON.stringify({
           action: 'register',
           username: 'LogoutTest',
@@ -417,6 +421,7 @@ describe('register / login / save roundtrip (PGlite)', () => {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
+          ...csrfTestHeaders(),
           [SESSION_HEADER]: token,
         },
         body: JSON.stringify({ action: 'logout' }),

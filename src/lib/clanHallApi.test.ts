@@ -5,12 +5,13 @@ import { SESSION_HEADER, resetRateLimitsForTests } from './auth';
 import { dbMode, sql } from './db';
 import { resetPgliteForTests } from './dbPglite';
 import { CLAN_MAX_SIZE } from '../game/clanAdmit';
+import { csrfTestHeaders } from './csrfTest';
 
 async function register(username: string, password = 'good-pass-99') {
   const res = await authPost(
     new Request('http://local/api/daggah-auth', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...csrfTestHeaders() },
       body: JSON.stringify({ action: 'register', username, password }),
     }),
   );
@@ -63,7 +64,7 @@ describe('clan hall API (PGlite)', () => {
     const unauth = await clanPost(
       new Request('http://local/api/daggah-clan', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', ...csrfTestHeaders() },
         body: JSON.stringify({ action: 'create', name: 'No Auth', ...playerBody('Warrior') }),
       }),
     );
@@ -75,6 +76,7 @@ describe('clan hall API (PGlite)', () => {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
+          ...csrfTestHeaders(),
           [SESSION_HEADER]: leader.token,
         },
         body: JSON.stringify({
@@ -132,6 +134,7 @@ describe('clan hall API (PGlite)', () => {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
+          ...csrfTestHeaders(),
           [SESSION_HEADER]: leader.token,
         },
         body: JSON.stringify({ action: 'publish', clan: withAi }),
@@ -145,6 +148,7 @@ describe('clan hall API (PGlite)', () => {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
+          ...csrfTestHeaders(),
           [SESSION_HEADER]: joiner.token,
         },
         body: JSON.stringify({
@@ -170,6 +174,7 @@ describe('clan hall API (PGlite)', () => {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
+          ...csrfTestHeaders(),
           [SESSION_HEADER]: joiner.token,
         },
         body: JSON.stringify({ action: 'sync', code: 'CROSS1', ...playerBody('Rogue', { cp: 900 }) }),
@@ -182,6 +187,7 @@ describe('clan hall API (PGlite)', () => {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
+          ...csrfTestHeaders(),
           [SESSION_HEADER]: joiner.token,
         },
         body: JSON.stringify({ action: 'leave' }),
@@ -229,6 +235,7 @@ describe('clan hall API (PGlite)', () => {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
+          ...csrfTestHeaders(),
           [SESSION_HEADER]: leader.token,
         },
         body: JSON.stringify({
@@ -246,6 +253,7 @@ describe('clan hall API (PGlite)', () => {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
+          ...csrfTestHeaders(),
           [SESSION_HEADER]: leader.token,
         },
         body: JSON.stringify({
@@ -264,6 +272,7 @@ describe('clan hall API (PGlite)', () => {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
+          ...csrfTestHeaders(),
           [SESSION_HEADER]: joiner.token,
         },
         body: JSON.stringify({
@@ -284,6 +293,7 @@ describe('clan hall API (PGlite)', () => {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
+          ...csrfTestHeaders(),
           [SESSION_HEADER]: leader.token,
         },
         body: JSON.stringify({
@@ -315,6 +325,7 @@ describe('clan hall API (PGlite)', () => {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
+          ...csrfTestHeaders(),
           [SESSION_HEADER]: leader.token,
         },
         body: JSON.stringify({
@@ -353,6 +364,7 @@ describe('clan hall API (PGlite)', () => {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
+          ...csrfTestHeaders(),
           [SESSION_HEADER]: leader.token,
         },
         body: JSON.stringify({ action: 'publish', clan: withAi }),
@@ -366,6 +378,7 @@ describe('clan hall API (PGlite)', () => {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
+          ...csrfTestHeaders(),
           [SESSION_HEADER]: joiner.token,
         },
         body: JSON.stringify({
@@ -412,6 +425,7 @@ describe('clan hall API (PGlite)', () => {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
+          ...csrfTestHeaders(),
           [SESSION_HEADER]: joiner.token,
         },
         body: JSON.stringify({ action: 'publish', clan: escalate }),
@@ -451,6 +465,7 @@ describe('clan hall API (PGlite)', () => {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
+          ...csrfTestHeaders(),
           [SESSION_HEADER]: leader.token,
         },
         body: JSON.stringify({
@@ -472,6 +487,7 @@ describe('clan hall API (PGlite)', () => {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
+          ...csrfTestHeaders(),
           [SESSION_HEADER]: joiner.token,
         },
         body: JSON.stringify({
@@ -493,6 +509,7 @@ describe('clan hall API (PGlite)', () => {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
+          ...csrfTestHeaders(),
           [SESSION_HEADER]: leader.token,
         },
         body: JSON.stringify({
@@ -519,6 +536,7 @@ describe('clan hall API (PGlite)', () => {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
+          ...csrfTestHeaders(),
           [SESSION_HEADER]: joiner.token,
         },
         body: JSON.stringify({
@@ -559,6 +577,7 @@ describe('clan hall API (PGlite)', () => {
     const browser = await register('HallBrowser');
     const headers = {
       'content-type': 'application/json',
+      ...csrfTestHeaders({}, { origin: 'http://local' }),
       [SESSION_HEADER]: browser.token,
     };
 
@@ -607,6 +626,7 @@ describe('clan hall API (PGlite)', () => {
     const spammer = await register('CreateSpam');
     const headers = {
       'content-type': 'application/json',
+      ...csrfTestHeaders({}, { origin: 'http://local' }),
       [SESSION_HEADER]: spammer.token,
     };
 
@@ -656,6 +676,7 @@ describe('clan hall API (PGlite)', () => {
     const founder = await register('JoinLeaveLead');
     const founderHeaders = {
       'content-type': 'application/json',
+      ...csrfTestHeaders({}, { origin: 'http://local' }),
       [SESSION_HEADER]: founder.token,
     };
     const made = await clanPost(
@@ -704,6 +725,7 @@ describe('clan hall API (PGlite)', () => {
     const hopper = await register('JoinLeaveHop');
     const hopHeaders = {
       'content-type': 'application/json',
+      ...csrfTestHeaders({}, { origin: 'http://local' }),
       [SESSION_HEADER]: hopper.token,
     };
     // 15 join+leave pairs = 30 mutate hits (under the 40/10m join/leave budget).
@@ -754,6 +776,7 @@ describe('clan hall API (PGlite)', () => {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
+          ...csrfTestHeaders(),
           [SESSION_HEADER]: leader.token,
         },
         body: JSON.stringify({
@@ -772,6 +795,7 @@ describe('clan hall API (PGlite)', () => {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
+          ...csrfTestHeaders(),
           [SESSION_HEADER]: leader.token,
         },
         body: JSON.stringify({ action: 'record-fight', won: true, tokenDelta: 20 }),
@@ -792,6 +816,7 @@ describe('clan hall API (PGlite)', () => {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
+          ...csrfTestHeaders(),
           [SESSION_HEADER]: leader.token,
         },
         body: JSON.stringify({ action: 'record-fight', won: false, tokenDelta: 99 }),
@@ -811,6 +836,7 @@ describe('clan hall API (PGlite)', () => {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
+          ...csrfTestHeaders(),
           [SESSION_HEADER]: leader.token,
         },
         body: JSON.stringify({

@@ -22,6 +22,7 @@ import {
   verifyPassword,
 } from './auth';
 import { maxUsers, reclaimInactiveUsers } from './capacity';
+import { assertCsrf } from './csrf';
 import { isDatabaseUnavailable, isUndefinedTable, sql } from './db';
 import { clearRateLimit, hitRateLimit, peekRateLimit } from './rateLimit';
 import { readJsonBody } from './readBody';
@@ -114,6 +115,8 @@ export async function GET(request: Request): Promise<Response> {
 
 export async function POST(request: Request): Promise<Response> {
   try {
+    const csrf = assertCsrf(request);
+    if (csrf) return csrf;
     const guarded = await guardAuth(request);
     if (guarded) return guarded;
 

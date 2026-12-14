@@ -22,6 +22,7 @@ import {
 import { BRACKET_TOKEN_WIN } from '../../src/game/clanBrackets';
 import { HERO_CLASSES, type HeroClass, type SkillId } from '../../src/data/types';
 import { extractSessionToken, resolveSessionToken, clientIp } from './auth';
+import { assertCsrf } from './csrf';
 import { isDatabaseUnavailable, isUndefinedTable } from './db';
 import { hitRateLimit } from './rateLimit';
 import { readJsonBody } from './readBody';
@@ -308,6 +309,8 @@ export async function GET(request: Request): Promise<Response> {
 
 export async function POST(request: Request): Promise<Response> {
   try {
+    const csrf = assertCsrf(request);
+    if (csrf) return csrf;
     const pre = await guardIpAndGlobal(
       request,
       'clan:post',
