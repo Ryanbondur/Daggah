@@ -357,6 +357,23 @@ button {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.queue-seats {
+  display: flex;
+  flex-direction: column;
+  gap: 1.2cqw;
+  margin-top: 1.6cqw;
+}
+.queue-seat {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1cqw;
+}
+.queue-seat-label {
+  font-size: 2.8cqw;
+  font-weight: 700;
+  min-width: 18cqw;
+}
 .node {
   position: relative;
   width: 6.2cqw;

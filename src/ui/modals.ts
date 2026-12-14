@@ -1510,15 +1510,34 @@ export function showClanQueueWait(
     }
   }
 
-  const built = g.buildLiveQueueRoster();
-  const allyPreview =
-    'error' in built
+  const refreshAlly = () => {
+    const built = g.buildLiveQueueRoster();
+    return 'error' in built
       ? null
       : {
           clanName: g.save.clan?.name ?? 'Your clan',
           teamCp: built.teamCp,
           roster: built.roster,
         };
+  };
+  let allyPreview = refreshAlly();
+
+  const seatBlockHtml = () => {
+    const seats = g.queueSeatChoices();
+    if (!seats.length) return '';
+    return `<div class="queue-seats" aria-label="Class seats">
+      ${seats
+        .map((s) => {
+          const alt = s.alts[0]!;
+          return `<div class="queue-seat">
+            <span class="queue-seat-label">${escapeHtml(s.heroClass)} seat</span>
+            <button type="button" class="chip on" data-action="queue-seat" data-class="${escapeHtml(s.heroClass)}" data-id="${escapeHtml(s.picked.id)}">${escapeHtml(s.picked.name)}</button>
+            <button type="button" class="chip" data-action="queue-seat" data-class="${escapeHtml(s.heroClass)}" data-id="${escapeHtml(alt.id)}">${escapeHtml(alt.name)}</button>
+          </div>`;
+        })
+        .join('')}
+    </div>`;
+  };
 
   const paint = (waitS: number) => {
     const band = matchCpBandForQueue(waitS, { atTopOfLadder: atTop });
@@ -1537,6 +1556,7 @@ export function showClanQueueWait(
       ? `<div class="queue-roster-preview" aria-label="Your lineup">
           <h3>Your lineup</h3>
           ${allyPreview.roster.map(queueRosterRowHtml).join('')}
+          ${seatBlockHtml()}
         </div>`
       : '';
     const aiNowBtn = practiceOnly
@@ -1895,6 +1915,18 @@ export function showClanQueueWait(
         if (closed || practiceOnly) return;
         const waitNow = (performance.now() - started) / 1000;
         finishAi(waitNow, 'Filled with bots. AI practice.');
+      } else if (t.dataset.action === 'queue-seat') {
+        ev.preventDefault();
+        const cls = t.dataset.class as import('../data/types').HeroClass;
+        const id = t.dataset.id ?? '';
+        const err = g.setQueueSeat(cls, id);
+        if (err) {
+          g.toast(err, 'bad');
+          return;
+        }
+        allyPreview = refreshAlly();
+        const waitNow = (performance.now() - started) / 1000;
+        el.innerHTML = paint(waitNow);
       }
     },
     true,

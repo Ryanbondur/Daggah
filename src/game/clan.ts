@@ -526,6 +526,25 @@ export function recruitForRoster(clan: ClanData, rng: Rng, playerLevel: number):
 }
 
 /**
+ * Seat candidates for a class. Prefers the real-human pool when any exist,
+ * else AI. Player seat is excluded by default.
+ */
+export function candidatesForClass(
+  members: ClanMember[],
+  heroClass: HeroClass,
+  opts?: { excludePlayer?: boolean },
+): ClanMember[] {
+  const excludePlayer = opts?.excludePlayer !== false;
+  const candidates = members.filter(
+    (m) => m.heroClass === heroClass && (!excludePlayer || !m.isPlayer),
+  );
+  if (!candidates.length) return [];
+  const reals = candidates.filter((m) => !m.isAi);
+  const pool = reals.length ? reals : candidates;
+  return [...pool].sort((a, b) => b.cp - a.cp || a.name.localeCompare(b.name));
+}
+
+/**
  * Strongest member of a class for 4v4 queue picks.
  * Prefers real humans over AI, then highest CP within that pool.
  */
@@ -534,28 +553,33 @@ export function pickStrongestForClass(
   heroClass: HeroClass,
   opts?: { excludePlayer?: boolean },
 ): ClanMember | null {
-  const excludePlayer = opts?.excludePlayer !== false;
-  const candidates = members.filter(
-    (m) => m.heroClass === heroClass && (!excludePlayer || !m.isPlayer),
-  );
-  if (!candidates.length) return null;
-  const reals = candidates.filter((m) => !m.isAi);
-  const pool = reals.length ? reals : candidates;
+  const pool = candidatesForClass(members, heroClass, opts);
+  if (!pool.length) return null;
   return pool.reduce((best, m) => (m.cp > best.cp ? m : best));
 }
 
 /**
  * Pick one of each class for the 4v4 queue.
  * Player always included; other seats = strongest real of that class, else strongest AI.
+ * Optional `seats` maps a class to a member id when two clanmates share that class.
  */
-export function pickQueueRoster(members: ClanMember[], playerClass: HeroClass): ClanMember[] | null {
+export function pickQueueRoster(
+  members: ClanMember[],
+  playerClass: HeroClass,
+  seats?: Partial<Record<HeroClass, string>> | null,
+): ClanMember[] | null {
   if (!rosterReady(members)) return null;
   const player = members.find((m) => m.isPlayer);
   if (!player || player.heroClass !== playerClass) return null;
   const team: ClanMember[] = [player];
   for (const cls of PVP_LANE_ORDER) {
     if (cls === playerClass) continue;
-    const pick = pickStrongestForClass(members, cls);
+    const pool = candidatesForClass(members, cls);
+    if (!pool.length) return null;
+    const overrideId = seats?.[cls];
+    const pick =
+      (overrideId ? pool.find((m) => m.id === overrideId) : null) ??
+      pickStrongestForClass(members, cls);
     if (!pick) return null;
     team.push(pick);
   }
