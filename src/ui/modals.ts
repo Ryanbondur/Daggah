@@ -66,6 +66,7 @@ import { pickDungeonChestPrize, shouldShowDungeonChest } from '../game/dungeonCh
 import { CLAN_VENDOR, type RunResult } from '../game/game';
 import type { FightSummary } from '../game/fightSummary';
 import { defaultGearPresetName } from '../game/gearPresets';
+import { scheduleClanChestAutoroll, type ClanChestAutorollHandle } from './clanChestAutoroll';
 import {
   clanChestReelHtml,
   dungeonChestReelHtml,
@@ -3053,20 +3054,15 @@ export function showLastFight(ctx: UIContext): void {
   });
 }
 
-export function showPvpResult(
-  ctx: UIContext,
-  result: PvpResult,
-  tokens: number,
-  chest: Item | null = null,
-): void {
+export function showPvpResult(ctx: UIContext, result: PvpResult, tokens: number): void {
   const row = (f: { name: string; heroClass: HeroClass; hp: number; maxHp: number; isAi: boolean }) =>
     `<div class="pvp-f"><b>${f.heroClass}</b><span>${f.isAi ? '<span class="ai-pill">AI</span> ' : '<span class="ai-pill you">YOU</span> '}${escapeHtml(f.name)}</span><i>${f.hp}/${f.maxHp}</i></div>`;
   const ally = result.allyTeam.map(row).join('');
   const enemy = result.enemyTeam.map(row).join('');
   const fight = ctx.game.lastFight?.kind === 'pvp' ? ctx.game.lastFight : null;
   const g = ctx.game;
-  const prize = chest && result.won ? chest : null;
-  const showReel = !!prize && !g.skipLootReveal;
+  /** Scored-win chest may auto-claim ~2s after this sheet; loss / unscored / already claimed → false. */
+  const expectChest = result.won && g.hasPendingClanChest();
   const stripEvents = result.log.filter((e) => e.t === 'skill' || e.t === 'kill');
   const strip = stripEvents
     .map((e) => {
@@ -3119,16 +3115,24 @@ export function showPvpResult(
       </div>
     </div>`;
   };
-  const chestBlock = showReel && prize ? clanChestReelHtml(prize) : '';
-  const lootButtons = prize
-    ? `<button class="btn stone" data-action="pvp-chest-salvage"${showReel ? ' disabled aria-disabled="true"' : ''}>Salvage Non-Upgrades</button>
-       <button class="btn gold" data-action="pvp-chest-review"${showReel ? ' disabled aria-disabled="true"' : ''}>Review Gear</button>`
+  const lootButtons = expectChest
+    ? `<button class="btn stone" data-action="pvp-chest-salvage" disabled aria-disabled="true">Salvage Non-Upgrades</button>
+       <button class="btn gold" data-action="pvp-chest-review" disabled aria-disabled="true">Review Gear</button>`
     : `<button class="btn gold" data-action="close">OK</button>`;
+  let prize: Item | null = null;
+  let chestReel: ReturnType<typeof mountDungeonChestReel> | null = null;
+  let autoroll: ClanChestAutorollHandle | null = null;
+  const teardownChest = () => {
+    autoroll?.cancel();
+    autoroll = null;
+    chestReel?.destroy();
+    chestReel = null;
+  };
   const el = ctx.openModal(
     `<div class="sheet pvp-sheet">
       <h2>${result.won ? 'Clan Victory' : 'Clan Defeat'}</h2>
       <div class="body">
-        ${chestBlock}
+        <div class="pvp-chest-host"></div>
         <div class="pvp-arena" style="background-image:${cssImageUrl(asset('bg/bg-clan-arena.jpg'))}">
           <div class="pvp-arena-mvps">
             ${arenaMvpCard(allyMvp, 'ally')}
@@ -3148,9 +3152,12 @@ export function showPvpResult(
       </div>
       <div class="btns">${lootButtons}</div>
     </div>`,
-    {},
+    {
+      onClose: () => teardownChest(),
+    },
   );
-  let chestReel: ReturnType<typeof mountDungeonChestReel> | null = null;
+  const btns = el.querySelector('.btns') as HTMLElement | null;
+  const chestHost = el.querySelector('.pvp-chest-host') as HTMLElement | null;
   const unlockChestActions = () => {
     for (const btn of el.querySelectorAll<HTMLButtonElement>(
       '[data-action="pvp-chest-salvage"], [data-action="pvp-chest-review"]',
@@ -3159,24 +3166,43 @@ export function showPvpResult(
       btn.removeAttribute('aria-disabled');
     }
   };
-  if (showReel && prize) {
-    const host = el.querySelector('.dungeon-chest') as HTMLElement | null;
-    if (host) {
-      chestReel = mountDungeonChestReel(host, {
-        loot: [prize],
-        prize,
-        sweep: false,
-        instant: prefersReducedMotion(),
-        heroClass: g.save.heroClass,
-        muted: g.muted,
-        haptics: g.haptics,
-        onLanded: () => unlockChestActions(),
-      });
-    } else {
+  const showOkOnly = () => {
+    if (btns) btns.innerHTML = `<button class="btn gold" data-action="close">OK</button>`;
+  };
+  const mountPrizeReel = (item: Item) => {
+    prize = item;
+    if (g.skipLootReveal) {
       unlockChestActions();
+      return;
     }
-  } else if (prize && g.skipLootReveal) {
-    // Still grant via Review path buttons (enabled).
+    if (!chestHost) {
+      unlockChestActions();
+      return;
+    }
+    chestHost.innerHTML = clanChestReelHtml(item);
+    const host = chestHost.querySelector('.dungeon-chest') as HTMLElement | null;
+    if (!host) {
+      unlockChestActions();
+      return;
+    }
+    chestReel = mountDungeonChestReel(host, {
+      loot: [item],
+      prize: item,
+      sweep: false,
+      instant: prefersReducedMotion(),
+      heroClass: g.save.heroClass,
+      muted: g.muted,
+      haptics: g.haptics,
+      onLanded: () => unlockChestActions(),
+    });
+  };
+  if (expectChest) {
+    autoroll = scheduleClanChestAutoroll({
+      claim: () => g.claimPendingClanChest(),
+      onPrize: (item) => mountPrizeReel(item),
+      onEmpty: () => showOkOnly(),
+      onOrphaned: (item) => g.queueLoot([item], false),
+    });
   }
   el.addEventListener('click', (ev) => {
     const t = (ev.target as HTMLElement).closest('[data-action]') as HTMLElement | null;
@@ -3187,18 +3213,18 @@ export function showPvpResult(
       return;
     }
     if (t.dataset.action === 'close') {
-      chestReel?.destroy();
+      teardownChest();
       ctx.closeModal();
       return;
     }
     if (t.dataset.action === 'pvp-chest-review' && prize) {
-      chestReel?.destroy();
+      teardownChest();
       ctx.closeModal();
       g.queueLoot([prize], false);
       return;
     }
     if (t.dataset.action === 'pvp-chest-salvage' && prize) {
-      chestReel?.destroy();
+      teardownChest();
       ctx.closeModal();
       g.queueLoot([prize], true);
     }

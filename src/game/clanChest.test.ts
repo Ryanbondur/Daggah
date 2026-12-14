@@ -3,7 +3,10 @@ import { CLAN_BIS_CAPE_BY_CLASS, CAPES } from '../data/capes';
 import { SET_SLOTS } from '../data/gear';
 import type { HeroClass } from '../data/types';
 import { HERO_CLASSES } from '../data/types';
+import { CLAN_CREATE_COST, buildAiMember } from './clan';
+import { CLAN_QUEUE_FLOOR_STAGES } from './clanBrackets';
 import {
+  CLAN_CHEST_AUTOROLL_MS,
   CLAN_CHEST_CAPE_PITY,
   CLAN_CHEST_CAPE_RATE,
   CLAN_CHEST_DAY_CAP,
@@ -25,6 +28,31 @@ function memoryStorage(): Storage {
     setItem: (k, v) => void m.set(k, v),
     removeItem: (k) => void m.delete(k),
   };
+}
+
+function weakEnemies(seed = 1) {
+  const rng = mulberry32(seed);
+  return HERO_CLASSES.map((heroClass) => buildAiMember(rng, heroClass, 1));
+}
+
+async function scoredWinGame(seed = 9): Promise<Game> {
+  const game = new Game(memoryStorage(), mulberry32(seed));
+  game.pickClass('Warrior');
+  game.devUnlockThroughAct(10);
+  game.save.crystals = CLAN_CREATE_COST;
+  game.save.stagesCleared = CLAN_QUEUE_FLOOR_STAGES;
+  game.save.level = 20;
+  expect(await game.createClan('Autoroll')).toBeNull();
+  game.fillAiClanRoster();
+  // Keep retrying weak foes until a scored win arms the chest.
+  for (let i = 0; i < 24; i++) {
+    expect(game.queueClanPvp({ enemyRoster: weakEnemies(i + seed) })).toBeNull();
+    const won = game.pvpPlayback!.result.won;
+    const scored = game.save.clanScoreWinsToday > 0 && won;
+    game.finishPvpPlayback({ force: true });
+    if (scored && game.hasPendingClanChest()) return game;
+  }
+  throw new Error('expected a scored win to arm a Clan chest');
 }
 
 describe('clanChest table', () => {
@@ -211,5 +239,47 @@ describe('Game Clan chest grant (local / offline path)', () => {
       if (!r.capeDropped && r.item.rarity === 'legendary') legSets += 1;
     }
     expect(legSets).toBe(0);
+  });
+
+  it(`exposes ${CLAN_CHEST_AUTOROLL_MS}ms as the victory auto-roll delay`, () => {
+    expect(CLAN_CHEST_AUTOROLL_MS).toBe(2000);
+  });
+
+  it('arms a pending chest on scored win and claims exactly once', async () => {
+    const game = await scoredWinGame(17);
+    expect(game.hasPendingClanChest()).toBe(true);
+    const before = game.save.clanChestsToday;
+    const a = game.claimPendingClanChest();
+    const b = game.claimPendingClanChest();
+    expect(a).toBe(b);
+    expect(game.hasPendingClanChest()).toBe(false);
+    const item = await a;
+    expect(item).toBeTruthy();
+    expect(await b).toBe(item);
+    expect(game.save.clanChestsToday).toBe(before + 1);
+    // Reconnect / re-render style retries share the settled prize — no second grant.
+    expect(await game.claimPendingClanChest()).toBe(item);
+    expect(game.save.clanChestsToday).toBe(before + 1);
+  });
+
+  it('returns null without claiming when nothing is armed (loss / unscored)', async () => {
+    const game = new Game(memoryStorage(), mulberry32(3));
+    game.pickClass('Mage');
+    game.devUnlockThroughAct(10);
+    game.save.crystals = CLAN_CREATE_COST;
+    expect(await game.createClan('No Chest')).toBeNull();
+    game.fillAiClanRoster();
+    expect(game.hasPendingClanChest()).toBe(false);
+    expect(await game.claimPendingClanChest()).toBeNull();
+    expect(game.save.clanChestsToday).toBe(0);
+  });
+
+  it('returns null when the daily chest cap is already reached', async () => {
+    const game = await scoredWinGame(21);
+    expect(game.hasPendingClanChest()).toBe(true);
+    game.save.clanChestsToday = CLAN_CHEST_DAY_CAP;
+    game.save.clanChestDayKey = game.save.clanScoreWinsDayKey;
+    expect(await game.claimPendingClanChest()).toBeNull();
+    expect(game.save.clanChestsToday).toBe(CLAN_CHEST_DAY_CAP);
   });
 });
