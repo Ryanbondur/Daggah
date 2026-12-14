@@ -43,6 +43,9 @@ describe('clan services tiles', () => {
     expect(html).toContain('id="svc-heading"');
     expect(html).toContain('>Services<');
     expect(html).toContain('class="svc-grid"');
+    // Services tiles sit above the embedded clan leaderboard on the same pane.
+    expect(html.indexOf('id="svc-heading"')).toBeLessThan(html.indexOf('>Leaderboard<'));
+    expect(html.indexOf('class="svc-grid"')).toBeLessThan(html.indexOf('clan-board-embed'));
     expect(tiles(html)).toHaveLength(5);
     expect(html).toContain('data-action="gear-hub"');
     expect(html).toContain('data-action="open-daily-shop"');
