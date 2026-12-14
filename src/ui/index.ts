@@ -69,7 +69,7 @@ import {
   preloadImages,
   safeImg,
 } from './safeImage';
-import { ensureHeavyScene } from './loadingScreen';
+import { prefetchHeavyScene } from './loadingScreen';
 
 const NODE_ICON: Record<NodeType, string> = {
   camp: ICON.camp,
@@ -1135,10 +1135,10 @@ export function mountUI(
         const id = d.id!;
         const dungeon = getDungeon(id);
         if (game.canAffordDungeonKeys(dungeon.actId)) {
-          void ensureHeavyScene('dungeon', id).finally(() => {
-            void withStage(() => {
-              if (game.startDungeon(id)) ctx.setTab('camp');
-            });
+          // Warm textures in the background. Never reopen the cold-boot plate.
+          prefetchHeavyScene('dungeon', id);
+          void withStage(() => {
+            if (game.startDungeon(id)) ctx.setTab('camp');
           });
         } else {
           showDungeonKeyBuy(ctx, { dungeonId: id, intent: 'enter' });
@@ -1166,12 +1166,11 @@ export function mountUI(
         break;
       }
       case 'clan-raid': {
-        void ensureHeavyScene('raid').finally(() => {
-          void withStage(() => {
-            const err = game.startClanRaid();
-            if (err) game.toast(err, 'bad');
-            else ctx.setTab('camp');
-          });
+        prefetchHeavyScene('raid');
+        void withStage(() => {
+          const err = game.startClanRaid();
+          if (err) game.toast(err, 'bad');
+          else ctx.setTab('camp');
         });
         break;
       }
@@ -1324,7 +1323,8 @@ export function mountUI(
         break;
       }
       case 'clan-practice': {
-        void ensureHeavyScene('clan').finally(() => showClanQueueWait(ctx, { practice: true }));
+        prefetchHeavyScene('clan');
+        showClanQueueWait(ctx, { practice: true });
         break;
       }
       case 'clan-queue': {
@@ -1332,7 +1332,8 @@ export function mountUI(
           game.toast('Need one of each class', 'bad');
           break;
         }
-        void ensureHeavyScene('clan').finally(() => showClanQueueWait(ctx));
+        prefetchHeavyScene('clan');
+        showClanQueueWait(ctx);
         break;
       }
       case 'clan-queue-challenge': {
@@ -1340,7 +1341,8 @@ export function mountUI(
           game.toast('Need one of each class', 'bad');
           break;
         }
-        void ensureHeavyScene('clan').finally(() => showClanQueueWait(ctx, { challengeUp: true }));
+        prefetchHeavyScene('clan');
+        showClanQueueWait(ctx, { challengeUp: true });
         break;
       }
       case 'clan-leave':

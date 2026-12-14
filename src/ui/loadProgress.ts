@@ -1,10 +1,11 @@
 /**
- * Weighted load progress any boot or scene loader can report into.
+ * Weighted load progress for the cold-boot bar.
  *
- * Stage on-demand texture loads should call {@link reportLoad} while a session
- * is active (the boot screen and heavy-scene overlay each push one). Weights
- * are relative. A failed task still counts as finished so one broken asset
- * cannot pin the bar, and a timeout skips whatever is still pending.
+ * Stage on-demand texture loads may call {@link reportLoad} while the boot
+ * session is active. After boot finishes, the active session is cleared and
+ * those calls are no-ops, so Phaser queue work cannot reopen the plate.
+ * Weights are relative. A failed task still counts as finished so one broken
+ * asset cannot pin the bar, and a timeout skips whatever is still pending.
  */
 
 export const STAGE_TASK_ID = 'stage';
@@ -166,7 +167,7 @@ export class LoadProgress {
 
 let active: LoadProgress | null = null;
 
-/** The boot screen or a scene overlay. Pass null when that session ends. */
+/** The cold-boot screen. Pass null when boot finishes so later loads stay quiet. */
 export function setActiveProgress(progress: LoadProgress | null): void {
   active = progress;
 }

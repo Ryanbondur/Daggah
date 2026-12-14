@@ -1,9 +1,13 @@
 /**
- * Boot plate and the same plate for heavy scenes.
+ * Cold-boot loading plate only.
  *
  * The DOM and the critical CSS live in index.html so the first paint is the
  * splash, before this module evaluates. This file drives real progress,
  * the minimum hold, the fade, and the offline Retry state.
+ *
+ * After {@link BootScreen.finish}, the plate stays hidden. In-game scene
+ * switches (dungeons, raids, clan 4v4, camp, on-demand textures) must not
+ * reopen it. Warm those textures with {@link prefetchHeavyScene} instead.
  */
 import { ENEMIES, getAct, getDungeon, type BackgroundId } from '../data/acts';
 import { HERO_CLASSES } from '../data/types';
@@ -19,7 +23,7 @@ import {
   shouldOfferRetry,
   type LoadSettle,
 } from './loadProgress';
-import { imageUrlReady, preloadImage } from './safeImage';
+import { preloadImage } from './safeImage';
 
 export const BOOT_WEIGHT = {
   save: 5,
@@ -34,10 +38,7 @@ export const BOOT_WEIGHT = {
 } as const;
 
 const BOOT_TIMEOUT_MS = 12_000;
-const SCENE_TIMEOUT_MS = 8_000;
 const MIN_BOOT_MS = 600;
-const SCENE_REVEAL_MS = 140;
-const SCENE_HOLD_MS = 280;
 const FADE_MS = 420;
 const EASE_CAP_MS = 700;
 const FLAVOR_MS = 3400;
@@ -100,7 +101,7 @@ export function campUrls(): string[] {
   return [asset('sprites/camp-tent-fire.webp')];
 }
 
-/** Textures a heavy scene needs. Already-decoded URLs make the overlay a no-op. */
+/** Textures a heavy scene needs. Used for silent prefetch only. */
 export function heavySceneUrls(kind: HeavyScene, dungeonId?: string): string[] {
   const urls = new Set<string>(classArtUrls());
   const addBg = (id: BackgroundId) => urls.add(asset(`bg/${BG_FILE[id]}`));
@@ -124,6 +125,20 @@ export function heavySceneUrls(kind: HeavyScene, dungeonId?: string): string[] {
     }
   }
   return [...urls];
+}
+
+/**
+ * Warm browser-decoded textures for a dungeon, raid, or clan fight without
+ * showing the boot plate. Safe to call after cold boot; fire and forget.
+ */
+export function prefetchHeavyScene(kind: HeavyScene, dungeonId?: string): void {
+  for (const url of heavySceneUrls(kind, dungeonId)) void preloadImage(url);
+}
+
+/** Test-only: drop the singleton so a fresh cold boot can be exercised. */
+export function resetBootScreenForTests(): void {
+  singleton = null;
+  setActiveProgress(null);
 }
 
 type Report = (fraction: number) => void;
@@ -150,15 +165,13 @@ export function openBootScreen(): BootScreen {
   return singleton;
 }
 
-/** Show the plate only when heavy-scene textures are not already decoded. */
-export function ensureHeavyScene(kind: HeavyScene, dungeonId?: string): Promise<void> {
-  const screen = singleton ?? (singleton = new BootController());
-  return screen.ensureHeavy(kind, dungeonId);
+/** True after the cold-boot plate has faded. Tests and guards use this. */
+export function bootScreenFinished(): boolean {
+  return singleton?.isFinished() ?? false;
 }
 
 class BootController implements BootScreen {
   private tracker = new LoadProgress();
-  private shown: LoadProgress;
   private jobs = new Map<string, WorkJob>();
   private retryHook: (() => Promise<unknown>) | null = null;
   private criticalOk = 0;
@@ -170,10 +183,7 @@ class BootController implements BootScreen {
   private raf = 0;
   private lastFrame = 0;
   private closed = false;
-  private revealedAt = 0;
-  private bootGate: Promise<void>;
-  private releaseBoot: () => void = () => undefined;
-  private sceneChain: Promise<void> = Promise.resolve();
+  private finished = false;
   private root: HTMLElement | null;
   private fillEl: HTMLElement | null;
   private pctEl: HTMLElement | null;
@@ -183,10 +193,6 @@ class BootController implements BootScreen {
   private retryBtn: HTMLButtonElement | null;
 
   constructor() {
-    this.shown = this.tracker;
-    this.bootGate = new Promise((resolve) => {
-      this.releaseBoot = resolve;
-    });
     this.root = document.getElementById('boot-screen');
     this.fillEl = this.root?.querySelector('.boot-bar-fill') ?? null;
     this.pctEl = this.root?.querySelector('.boot-pct') ?? null;
@@ -194,10 +200,13 @@ class BootController implements BootScreen {
     this.flavorEl = document.getElementById('boot-flavor');
     this.statusEl = document.getElementById('boot-status');
     this.retryBtn = document.getElementById('boot-retry') as HTMLButtonElement | null;
-    this.revealedAt = typeof performance !== 'undefined' ? performance.now() : 0;
     setActiveProgress(this.tracker);
     this.startLoop();
     this.startFlavor();
+  }
+
+  isFinished(): boolean {
+    return this.finished;
   }
 
   settle(id: string, weight: number): void {
@@ -216,7 +225,7 @@ class BootController implements BootScreen {
   }
 
   preload(id: string, weight: number, urls: readonly string[]): void {
-    this.watch(id, weight, (report) => this.preloadUrls(urls, report, true));
+    this.watch(id, weight, (report) => this.preloadUrls(urls, report));
   }
 
   armStage(): void {
@@ -228,6 +237,7 @@ class BootController implements BootScreen {
   }
 
   async finish(): Promise<void> {
+    if (this.finished) return;
     this.setAppHidden(true);
     for (;;) {
       const result = await this.tracker.whenSettled(BOOT_TIMEOUT_MS);
@@ -239,54 +249,8 @@ class BootController implements BootScreen {
     if (now < MIN_BOOT_MS) await sleep(MIN_BOOT_MS - now);
     await this.easeToFull();
     await this.fade();
-    this.releaseBoot();
-  }
-
-  ensureHeavy(kind: HeavyScene, dungeonId?: string): Promise<void> {
-    const run = this.sceneChain
-      .then(() => this.bootGate)
-      .then(() => this.runScene(heavySceneUrls(kind, dungeonId)));
-    this.sceneChain = run.catch(() => undefined);
-    return run;
-  }
-
-  private async runScene(urls: string[]): Promise<void> {
-    if (urls.length === 0 || urls.every((url) => imageUrlReady(url))) return;
-    const local = new LoadProgress();
-    local.register('scene', urls.length);
-    const previous = this.shown;
-    this.shown = local;
-    setActiveProgress(local);
-    let revealed = false;
-    const timer = window.setTimeout(() => {
-      revealed = true;
-      this.reveal();
-    }, SCENE_REVEAL_MS);
-    void this.preloadUrls(urls, (fraction) => local.set('scene', fraction), false).then(
-      () => local.done('scene'),
-      () => local.fail('scene'),
-    );
-    let result: LoadSettle = 'ready';
-    try {
-      result = await local.whenSettled(SCENE_TIMEOUT_MS);
-    } finally {
-      window.clearTimeout(timer);
-    }
-    const ok = urls.filter((url) => imageUrlReady(url)).length;
-    if (revealed && this.needsRetry(result, ok, urls.length)) {
-      await this.showRetry();
-      this.shown = previous;
-      setActiveProgress(previous);
-      return this.runScene(urls);
-    }
-    if (revealed) {
-      const held = performance.now() - this.revealedAt;
-      if (held < SCENE_HOLD_MS) await sleep(SCENE_HOLD_MS - held);
-      await this.easeToFull();
-      await this.fade();
-    }
-    this.shown = previous;
     setActiveProgress(null);
+    this.finished = true;
   }
 
   private needsRetry(result: LoadSettle, ok: number, attempted: number): boolean {
@@ -325,7 +289,7 @@ class BootController implements BootScreen {
     for (const id of again) this.startJob(id);
   }
 
-  private async preloadUrls(urls: readonly string[], report: Report, tally: boolean): Promise<void> {
+  private async preloadUrls(urls: readonly string[], report: Report): Promise<void> {
     if (urls.length === 0) {
       report(1);
       return;
@@ -338,33 +302,13 @@ class BootController implements BootScreen {
       done += 1;
       report(done / urls.length);
     });
-    if (tally) {
-      this.criticalOk += ok;
-      this.criticalAttempted += urls.length;
-    }
-  }
-
-  private reveal(): void {
-    this.displayed = 0;
-    this.pctShown = -1;
-    this.closed = false;
-    this.revealedAt = performance.now();
-    this.hideRetry();
-    if (this.root) {
-      this.root.hidden = false;
-      this.root.classList.remove('is-done');
-      this.root.setAttribute('aria-busy', 'true');
-      this.root.removeAttribute('aria-hidden');
-    }
-    this.setAppHidden(true);
-    this.paint();
-    this.startLoop();
-    this.startFlavor();
+    this.criticalOk += ok;
+    this.criticalAttempted += urls.length;
   }
 
   private async easeToFull(): Promise<void> {
     if (this.prefersReduced()) {
-      this.displayed = Math.max(this.displayed, this.shown.ratio());
+      this.displayed = Math.max(this.displayed, this.tracker.ratio());
       this.paint();
       return;
     }
@@ -430,7 +374,7 @@ class BootController implements BootScreen {
       if (this.closed) return;
       const dt = Math.min(48, now - this.lastFrame);
       this.lastFrame = now;
-      this.displayed = advanceDisplayed(this.displayed, this.shown.ratio(), dt, this.prefersReduced());
+      this.displayed = advanceDisplayed(this.displayed, this.tracker.ratio(), dt, this.prefersReduced());
       this.paint();
       this.raf = requestAnimationFrame(tick);
     };
@@ -467,6 +411,7 @@ class BootController implements BootScreen {
   }
 
   private prefersReduced(): boolean {
+    if (typeof window === 'undefined') return true;
     return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
   }
 
