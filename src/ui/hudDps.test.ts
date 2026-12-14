@@ -68,4 +68,17 @@ describe('hud-dps CSS', () => {
     expect(css).toMatch(/\.hud-dps\s*\{[^}]*pointer-events:\s*none/s);
     expect(css).toMatch(/\.quest-fab\s*\{[^}]*pointer-events:\s*auto/s);
   });
+
+  it('keeps a readable gap under the quest FAB in portrait', () => {
+    expect(css).toMatch(/\.quest-stack\s*\{[^}]*--quest-dps-gap:\s*max\(7px,\s*1\.2cqw\)/s);
+    expect(css).toMatch(/\.hud-dps\s*\{[^}]*top:\s*calc\(max\(44px,\s*9\.2cqw\)\s*\+\s*var\(--quest-dps-gap\)\)/s);
+  });
+
+  it('parks the landscape quest stack under the avatar, not on the Camp row', () => {
+    expect(css).toMatch(
+      /#frame\.landscape-phone\s+\.quest-stack\s*\{[^}]*top:\s*max\(calc\(0\.4cqh\s*\+\s*min\(9cqw,\s*16cqh\)\s*\+\s*1\.4cqh\),\s*52px\)/s,
+    );
+    expect(css).toMatch(/#frame\.landscape-phone\s+\.quest-stack\s*\{[^}]*bottom:\s*auto/s);
+    expect(css).toMatch(/#frame\.landscape-phone\s+\.hud-dps\s*\{[^}]*top:\s*calc\(max\(40px/s);
+  });
 });
