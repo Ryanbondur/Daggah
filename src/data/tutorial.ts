@@ -18,8 +18,8 @@ export interface TutorialStep {
  */
 export const TUTORIAL_STEPS: TutorialStep[] = [
   { id: 'camp', line: 'Your steel is at camp.', target: 'camp' },
-  { id: 'battle', line: 'Send them into the Hollow.', target: 'battle' },
-  { id: 'skills', line: 'Four marks on the bar.', target: 'skill' },
+  { id: 'battle', line: 'Hit Battle, then AUTO.', target: 'battle' },
+  { id: 'skills', line: 'Four marks. Tap them in a fight.', target: 'skill' },
   { id: 'gear', line: 'The anvil keeps your kits.', target: 'arsenal' },
   { id: 'adventure', line: 'Ember Hollow. Act 1.', target: 'adventure' },
   { id: 'clan', line: 'Banners outlast thirty days.', target: 'clan' },

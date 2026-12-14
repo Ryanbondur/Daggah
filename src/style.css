@@ -412,34 +412,109 @@ button {
   background: radial-gradient(circle at 35% 30%, #a8532a, #4a1f10);
   box-shadow: 0 0 0 0.3cqw #d98a3a, 0 0 2cqw rgba(255, 140, 50, 0.6);
 }
-.chat-log {
+/*
+  In-fight equipped skill bar (replaces the old System feed).
+  Touch targets follow --ls-touch / 44px portrait convention.
+*/
+.cast-skillbar {
   position: absolute;
-  /* Clear chat/fight 44px buttons on SE-width frames (DG-71); was 14cqw → clipped under bubble */
-  left: max(16.5cqw, calc(1.2cqw + max(44px, 9.2cqw) + 2.8cqw));
-  right: max(16.5cqw, calc(1.2cqw + max(44px, 9.2cqw) + 2.8cqw));
-  top: 0.4cqw;
-  height: min(7.5cqw, 28cqh);
-  overflow: hidden;
+  left: max(16.5cqw, calc(1.2cqw + max(44px, 9.2cqw) + 1.6cqw));
+  right: max(16.5cqw, calc(1.2cqw + max(44px, 9.2cqw) + 1.6cqw));
+  top: 0.2cqw;
+  height: max(44px, min(11.5cqw, 36cqh));
   display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  gap: 0.35cqw;
-  font-size: 2.5cqw;
-  line-height: 1.2;
-  color: #bdb6a3;
-  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 35%);
-  mask-image: linear-gradient(to bottom, transparent, #000 35%);
+  align-items: center;
+  justify-content: center;
+  gap: clamp(4px, 1.4cqw, 8px);
+  z-index: 6;
   pointer-events: none;
-  z-index: 5;
 }
-.chat-log > div {
-  white-space: nowrap;
+.cast-skillbar[hidden] {
+  display: none !important;
+}
+.cast-skill {
+  position: relative;
+  flex: 0 0 auto;
+  width: max(44px, min(11cqw, 52px));
+  height: max(44px, min(11cqw, 52px));
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  border: 0.45cqw solid #1a1510;
+  background: radial-gradient(circle at 35% 28%, #3a342c, #121018 70%);
+  box-shadow:
+    0 0 0 0.22cqw rgba(90, 78, 58, 0.55),
+    0 0.4cqw 0.6cqw rgba(0, 0, 0, 0.55);
   overflow: hidden;
-  text-overflow: ellipsis;
+  pointer-events: auto;
+  touch-action: manipulation;
+  cursor: pointer;
 }
-.chat-log b {
-  color: #f0b45a;
-  font-weight: 700;
+.cast-skill.empty {
+  opacity: 0.28;
+  pointer-events: none;
+  box-shadow: none;
+  background: rgba(20, 16, 24, 0.45);
+}
+.cast-skill img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.cast-skill .cast-cd {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(rgba(5, 5, 10, 0.72) var(--cd, 0%), transparent 0);
+  pointer-events: none;
+}
+.cast-skill.disabled {
+  opacity: 0.55;
+  filter: saturate(0.7);
+}
+.cast-skill.pas {
+  opacity: 0.5;
+  pointer-events: none;
+}
+.cast-skill.ready:not(.disabled) {
+  box-shadow:
+    0 0 0 0.28cqw rgba(232, 196, 90, 0.75),
+    0 0 1.4cqw rgba(255, 210, 90, 0.45);
+}
+.cast-skill.clean {
+  animation: glow 0.55s ease-in-out infinite;
+}
+.cast-skill.primary {
+  box-shadow:
+    0 0 0 0.28cqw rgba(240, 180, 90, 0.85),
+    0 0.4cqw 0.6cqw rgba(0, 0, 0, 0.55);
+}
+.cast-skill.ult {
+  border-color: #6b2a18;
+}
+.cast-skill.ps-bladestorm,
+.cast-skill.ps-ironclad,
+.cast-skill.ps-sunder {
+  background: radial-gradient(circle at 35% 28%, #5a3a2a, #1a1010 72%);
+}
+.cast-skill.ps-inferno,
+.cast-skill.ps-frostbind,
+.cast-skill.ps-leyline {
+  background: radial-gradient(circle at 35% 28%, #3a3a5a, #101018 72%);
+}
+.cast-skill.ps-volley,
+.cast-skill.ps-marksmanship,
+.cast-skill.ps-wildhunt {
+  background: radial-gradient(circle at 35% 28%, #2a4a32, #0e1410 72%);
+}
+.cast-skill.ps-assassination,
+.cast-skill.ps-shadowdance,
+.cast-skill.ps-vendetta {
+  background: radial-gradient(circle at 35% 28%, #3a2a4a, #120e18 72%);
 }
 .orb {
   position: absolute;
@@ -866,10 +941,7 @@ button {
 #frame:has(#pane.wide) .speed-btn {
   visibility: hidden;
 }
-/* Wide panes used to cover the HUD log; keep it hidden in the clearance strip. */
-#frame:has(#pane.wide) .chat-log {
-  visibility: hidden;
-}
+/* Skill bar stays visible in combat even under wide Camp gear. */
 .pane-inner {
   position: absolute;
   inset: 1cqw 1.4cqw 0.6cqw;
@@ -1396,8 +1468,54 @@ button {
   border-radius: 50%;
   background: conic-gradient(rgba(5, 5, 10, 0.72) var(--cd, 0%), transparent 0);
 }
+.battle-btn .auto-face {
+  position: absolute;
+  left: 50%;
+  top: 34%;
+  width: 54%;
+  aspect-ratio: 1;
+  transform: translate(-50%, 0);
+  border-radius: 50%;
+  display: none;
+  place-items: center;
+  background: radial-gradient(circle at 35% 30%, #6a2a1e, #2a0c08 70%);
+  border: 0.35cqw solid #1a0a08;
+  box-shadow: inset 0 0 1cqw rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+.battle-btn .auto-face b {
+  font-family: var(--font-title);
+  font-weight: 800;
+  font-size: clamp(10px, 2.8cqw, 13px);
+  letter-spacing: 0.04em;
+  color: #f6e6d2;
+  -webkit-text-stroke: 0.28cqw #1a0806;
+  paint-order: stroke fill;
+}
+.battle-btn.fighting.auto-on .auto-face,
+.battle-btn.fighting.auto-off .auto-face,
+.battle-btn.fighting.brace .auto-face {
+  display: grid;
+}
+.battle-btn.fighting.auto-on .auto-face {
+  background: radial-gradient(circle at 35% 30%, #3f8a3a, #143018 70%);
+  border-color: #0e1a0e;
+  box-shadow:
+    inset 0 0 1cqw rgba(0, 0, 0, 0.4),
+    0 0 1.2cqw rgba(70, 180, 70, 0.45);
+}
+.battle-btn.fighting.auto-off .auto-face {
+  background: radial-gradient(circle at 35% 30%, #b03a28, #3a100c 70%);
+  border-color: #2a0c08;
+  box-shadow:
+    inset 0 0 1cqw rgba(0, 0, 0, 0.4),
+    0 0 1.2cqw rgba(220, 70, 40, 0.5);
+}
+.battle-btn.fighting.brace .auto-face {
+  background: radial-gradient(circle at 35% 30%, #c07040, #3a1810 70%);
+}
 .battle-btn.fighting .skill-face {
-  display: block;
+  display: none;
 }
 .battle-btn.fighting .frame-img {
   filter: drop-shadow(0 0.6cqw 0.6cqw rgba(0, 0, 0, 0.7));
@@ -1414,6 +1532,12 @@ button {
 }
 .battle-btn.brace .cost {
   color: #ffd0c2;
+}
+.battle-btn.auto-on .cost {
+  color: #c8f0c0;
+}
+.battle-btn.auto-off .cost {
+  color: #ffc8b8;
 }
 .stack-pip {
   position: absolute;
@@ -5776,21 +5900,38 @@ img.safe-img:not([data-ok]) {
 
   /* ---- Collapse secondary stage chrome ---- */
   #frame.landscape-phone .track,
-  #frame.landscape-phone .chat-log,
   #frame.landscape-phone .plate .name,
   #frame.landscape-phone .plate .cp-rec,
   #frame.landscape-phone .orb img.guard,
   #frame.landscape-phone .battle-btn .cost {
     display: none !important;
   }
+  /*
+    Landscape skill bar: between HP and EN orbs on the stage HUD strip so it
+    clears chat, quest+DPS, fight, and the parchment seam.
+  */
+  #frame.landscape-phone .cast-skillbar {
+    left: calc(max(11cqw, 48px) + min(10cqw, 44cqh) + 1cqw);
+    right: calc(max(12cqw, 56px) + min(10cqw, 44cqh) + 1cqw);
+    top: auto;
+    bottom: max(1.2cqh, 6px);
+    height: max(44px, min(8cqw, 46px));
+    gap: 0.5cqw;
+    justify-content: center;
+    align-items: center;
+  }
+  #frame.landscape-phone .cast-skill {
+    width: var(--ls-touch);
+    height: var(--ls-touch);
+    min-width: var(--ls-touch);
+    min-height: var(--ls-touch);
+    border-width: 0.3cqw;
+  }
   /* Keep skip above the overlaid HUD strip in landscape cinema mode. */
   #frame.landscape-phone .pvp-skip {
     bottom: max(20%, 58px);
     min-height: 44px;
     font-size: max(13px, 2.6cqh);
-  }
-  #frame.landscape-phone:has(#pane.wide) .chat-log {
-    visibility: hidden;
   }
 
   /* Slim plate — avatar + CP only */
@@ -6767,7 +6908,8 @@ img.safe-img:not([data-ok]) {
   #frame.landscape-phone .hud-btn,
   #frame.landscape-phone .speed-btn,
   #frame.landscape-phone .quest-fab,
-  #frame.landscape-phone .sheet-back {
+  #frame.landscape-phone .sheet-back,
+  #frame.landscape-phone .cast-skill:not(.empty) {
     min-width: var(--ls-touch);
     min-height: var(--ls-touch);
   }

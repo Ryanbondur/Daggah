@@ -5,6 +5,8 @@ import { xpToNext } from '../data/xp';
 import { playSfx, unlockAudio } from '../game/audio';
 import { hudEnergyValues } from './hudEnergy';
 import { createHudDpsTracker } from './hudDps';
+import { castSkillBarHtml, castSkillBarKey } from './hudCastBar';
+import type { SkillId } from '../data/types';
 import type { ClanLeaderboardEntry } from '../game/clan';
 import {
   fetchLiveClanBoard,
@@ -286,7 +288,7 @@ export function mountUI(
     <section id="hud">
       <button type="button" class="hud-btn chat" data-action="chat" aria-label="Chat" title="Chat">${ICON.chat}</button>
       <button type="button" class="hud-btn fight" id="fight-toggle" data-action="toggle-battle" aria-label="Battle" title="Battle">${ICON.swords}</button>
-      <div class="chat-log" id="chat-log"></div>
+      <div class="cast-skillbar" id="cast-skillbar" hidden aria-label="Equipped skills"></div>
       <div class="orb hp"><div class="ring"><div class="liquid"><div class="fill" id="hp-fill"></div></div></div><span class="val" id="hp-val"></span>${safeImg(asset('ui/gargoyle.webp'), { className: 'guard', fallback: 'crest', width: 415, height: 420 })}</div>
       <div class="orb en"><div class="ring"><div class="liquid"><div class="fill" id="en-fill"></div></div></div><span class="val" id="en-val"></span>${safeImg(asset('ui/hooded-statue.webp'), { className: 'guard', fallback: 'crest', width: 343, height: 420 })}</div>
       <span class="stack-pip" id="stack-pip" hidden></span>
@@ -318,6 +320,7 @@ export function mountUI(
       <button type="button" class="battle-btn" id="battle-btn" data-action="battle" aria-label="Battle" title="Battle">
         ${safeImg(asset('ui/battle-button.webp'), { className: 'frame-img', fallback: 'crest', width: 278, height: 320 })}
         <span class="skill-face">${safeImg(iconFallbackUri(), { id: 'battle-skill', width: 64, height: 64 })}</span>
+        <span class="auto-face" aria-hidden="true"><b>AUTO</b></span>
         <span class="cost" id="battle-cost">Battle</span>
       </button>
     </nav>
@@ -842,17 +845,19 @@ export function mountUI(
     });
 
     const btn = $('#battle-btn');
-    btn.classList.toggle('fighting', inBattle);
+    const liveFight = !!(game.inBattle && b) && !inPvp;
+    btn.classList.toggle('fighting', liveFight || inPvp);
     const loadout = game.heroInput().loadout;
     const prim = game.save.primary && loadout.includes(game.save.primary) ? game.save.primary : defaultPrimary(loadout);
-    const bracing = !!(inBattle && b && b.bracing);
-    const cleaning = !!(inBattle && b && b.cleanSecondsLeft > 0 && !bracing);
+    const bracing = !!(liveFight && b && b.bracing);
+    const cleaning = !!(liveFight && b && b.cleanSecondsLeft > 0 && !bracing);
+    const autoOn = game.autoCast;
     let battleLabel = 'Battle';
     if (inPvp) battleLabel = game.canSkipPvpPlayback ? 'Skip to end' : 'Watch fight';
     else if (bracing) battleLabel = 'Brace';
-    else if (inBattle && prim && SKILL_BY_ID[prim]) battleLabel = `Cast ${SKILL_BY_ID[prim].name}`;
+    else if (liveFight) battleLabel = autoOn ? 'AUTO on' : 'AUTO off';
     const pip = $('#stack-pip');
-    const pipLabel = inBattle && b ? (b.stackLabel ?? '') : '';
+    const pipLabel = liveFight && b ? (b.stackLabel ?? '') : '';
     if (pip.textContent !== pipLabel) pip.textContent = pipLabel;
     pip.hidden = !pipLabel;
     if (btn.getAttribute('aria-label') !== battleLabel) {
@@ -869,36 +874,48 @@ export function mountUI(
         btn.style.setProperty('--cd', value);
       });
     };
+    btn.classList.toggle('auto-on', liveFight && !bracing && autoOn);
+    btn.classList.toggle('auto-off', liveFight && !bracing && !autoOn);
     if (inPvp) {
-      btn.classList.remove('ready', 'clean', 'brace');
+      btn.classList.remove('ready', 'clean', 'brace', 'auto-on', 'auto-off');
       setCd('0%');
       const costEl = $('#battle-cost');
       const skipLabel = canSkipPvp ? 'Skip' : 'Watch';
       if (costEl.textContent !== skipLabel) costEl.textContent = skipLabel;
-    } else if (inBattle && b && prim) {
-      const img = $('#battle-skill') as unknown as HTMLImageElement;
-      assignSafeSrc(img, skillIcon(prim), iconFallbackUri());
-      const cost = b.skillCost(prim);
+    } else if (liveFight && b) {
+      setCd('0%');
       const costEl = $('#battle-cost');
       if (bracing) {
+        btn.classList.remove('auto-on', 'auto-off');
         if (costEl.textContent !== 'Brace') costEl.textContent = 'Brace';
-      } else if (cleaning) {
-        if (costEl.textContent !== 'Clean') costEl.textContent = 'Clean';
       } else {
-        const html = `${ICON.droplet}${cost}`;
-        if (costEl.innerHTML !== html) costEl.innerHTML = html;
+        const label = 'AUTO';
+        if (costEl.textContent !== label) costEl.textContent = label;
       }
-      const cd = b.cdFraction(prim);
-      setCd(`${cd * 100}%`);
-      btn.classList.toggle('ready', !bracing && !cleaning && cd === 0 && b.hero.energy >= cost && b.state === 'fight');
-      btn.classList.toggle('clean', cleaning);
+      btn.classList.remove('ready', 'clean');
       btn.classList.toggle('brace', bracing);
     } else {
-      btn.classList.remove('ready', 'clean', 'brace');
+      btn.classList.remove('ready', 'clean', 'brace', 'auto-on', 'auto-off', 'fighting');
       setCd('0%');
       const costEl = $('#battle-cost');
       if (costEl.textContent !== 'Battle') costEl.textContent = 'Battle';
-      btn.classList.remove('fighting');
+    }
+
+    // Equipped skills replace the old System feed during live fights.
+    const skillBar = $('#cast-skillbar');
+    const showSkills = liveFight;
+    assignIfChanged(hudStyle, 'skillbar-hide', showSkills ? '0' : '1', () => {
+      skillBar.hidden = !showSkills;
+    });
+    if (showSkills && b) {
+      const key = castSkillBarKey(loadout, b, prim, cleaning);
+      assignIfChanged(hudStyle, 'skillbar', key, () => {
+        skillBar.innerHTML = castSkillBarHtml(loadout, b, prim, cleaning);
+      });
+    } else if (!showSkills) {
+      assignIfChanged(hudStyle, 'skillbar', 'hidden', () => {
+        skillBar.innerHTML = '';
+      });
     }
     updateStageChrome();
   }
@@ -934,12 +951,6 @@ export function mountUI(
     return null;
   }
 
-  function renderChat(): void {
-    // HUD band only fits ~2 lines at 390×844; more stacks into unreadable overlap.
-    const lines = game.chat.slice(-2);
-    $('#chat-log').innerHTML = lines.map((l) => `<div><b>System:</b> ${escapeHtml(l)}</div>`).join('');
-  }
-
   // ---- events -------------------------------------------------------------
 
   game.on((e) => {
@@ -953,7 +964,7 @@ export function mountUI(
         else if (!game.save.classPicked) showClassPick(ctx);
         break;
       case 'chat':
-        renderChat();
+        // System feed left the HUD; full log stays in the chat modal.
         break;
       case 'battle': {
         const ev = e.ev;
@@ -1031,7 +1042,7 @@ export function mountUI(
           else game.toast('Skip unlocks after 15s', 'info');
         } else if (game.inBattle) {
           if (game.battle?.bracing) game.brace();
-          else if (!game.forceCast()) game.toast('Primary skill not ready', 'info');
+          else game.toggleAutoCast();
         } else {
           void withStage(() => {
             game.startBattle();
@@ -1042,6 +1053,19 @@ export function mountUI(
           });
         }
         break;
+      case 'cast-skill': {
+        const id = d.id as SkillId | undefined;
+        if (!id || !game.inBattle) break;
+        if (game.battle?.bracing) {
+          game.brace();
+          break;
+        }
+        if (!game.castSkill(id)) {
+          const def = SKILL_BY_ID[id];
+          game.toast(def ? `${def.name} not ready` : 'Skill not ready', 'info');
+        }
+        break;
+      }
       case 'pvp-skip':
         if (game.canSkipPvpPlayback) game.finishPvpPlayback();
         break;
@@ -1478,7 +1502,6 @@ export function mountUI(
     requestAnimationFrame(frameLoop);
   }
 
-  renderChat();
   renderNow();
   if (maybeShowLoginGate(ctx)) {
     // Class pick / tutorial / what's-new run after login or guest continue.

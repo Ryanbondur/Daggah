@@ -26,7 +26,7 @@ npm run art        # re-slice generated art from art-src/ into public/assets/ (n
 
 - **Class pick**: on a new save (or after Reset / season reset), choose Warrior / Mage / Ranger / Rogue. Class is locked for the season.
 - **Camp**: 12-slot gear pane, HP and Energy orbs, level/XP track, speed toggle, onboarding quest strip, bag, hero stats and settings.
-- **Battle**: auto-combat west→east through stage nodes. Skills fire from the equipped 4-bar; center **Battle** starts a run and force-casts Primary mid-fight.
+- **Battle**: auto-combat west→east through stage nodes. Center **Battle** starts a run; mid-fight it becomes an **AUTO** toggle (green on / red off). Equipped skills sit on the HUD skill bar for manual taps when AUTO is off.
 - **Skill**: each class has 3 playstyles × 4 skills (12 total). Equip freely within class out of combat. Ranger's third style is Wildhunt (mark, detonate, killing shot).
 - **Adventure**: Acts 1–10 (through Voidgate and Nightscar Depths), 5 stages each. Dungeons through Gate Reliquary and **Nightscar Apex** (endgame, stingy drops).
 - **Sets**: Ember Raider through Nightscar Regalia, plus vendor-only **Clanforged** (2pc +8% PvP CP, 4pc +10% token gains).
@@ -43,7 +43,7 @@ Out of scope: realtime shared-HP multiplayer. Cross-device clan halls, season bo
 ## Controls
 
 - Bottom nav: Camp · Skill · Battle · Adventure · Town.
-- Center **Battle**: start current stage, then force-cast Primary.
+- Center **Battle**: start current stage; mid-fight toggles AUTO. Tap HUD skill icons to cast (clean-cast pulse on Primary).
 - Top-right HUD swords: start or retreat. Speed cycles unlocked multipliers (clan 4v4 locked to 1x).
 - Settings playtest tools: +500 XP, +1 Level, Clear Acts 1–10, +Keys +Crystals +Tokens, Roll 5 drops, **Fill AI roster**, **Queue vs AI**, Reset season, Reset save.
 
