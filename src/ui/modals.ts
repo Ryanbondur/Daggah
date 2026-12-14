@@ -65,6 +65,7 @@ import { pickDungeonChestPrize, shouldShowDungeonChest } from '../game/dungeonCh
 import { CLAN_VENDOR, type RunResult } from '../game/game';
 import type { FightSummary } from '../game/fightSummary';
 import { defaultGearPresetName } from '../game/gearPresets';
+import { dungeonChestReelHtml, mountDungeonChestReel } from './dungeonChestReel';
 import type { LiveMatchPayload } from '../game/matchmakingClient';
 import { buildOpponentRoster, type PvpDpsEntry, type PvpResult } from '../game/pvp';
 import {
@@ -3099,6 +3100,8 @@ export function showResult(ctx: UIContext, r: RunResult): void {
   const g = ctx.game;
   let body = '';
   let buttons = '';
+  let chestPrize: Item | null = null;
+  let chestSweep = false;
   const fightBlock = r.fight
     ? fightSummaryBodyHtml(ctx, r.fight, {
         // Dungeon already lists loot in the spoils section; avoid duplicating the row.
@@ -3133,24 +3136,9 @@ export function showResult(ctx: UIContext, r: RunResult): void {
       skipLootReveal: g.skipLootReveal,
       sweep: !!r.sweep,
     });
-    const prize = showChest ? pickDungeonChestPrize(r.loot) : null;
-    const prizeName = prize
-      ? prize.setId
-        ? SETS[prize.setId]?.name ?? prize.name
-        : prize.capeId
-          ? CAPES[prize.capeId]?.name ?? prize.name
-          : prize.name
-      : '';
-    const prizeRarity = prize ? RARITIES[prize.rarity].label : '';
-    const chestBlock =
-      prize && showChest
-        ? `<div class="dungeon-chest" data-prize-id="${escapeHtml(prize.id)}" data-rarity="${escapeHtml(prize.rarity)}">
-        <h3>Dungeon chest</h3>
-        <p class="tagline">Best find of the run</p>
-        <div class="dungeon-chest-prize${prize.rarity === 'legendary' ? ' legendary-land' : ''}">${slotHtml(prize)}</div>
-        <p class="dungeon-chest-meta"><b class="rarity-label r-${prize.rarity}">${escapeHtml(prizeRarity)}</b> · ${escapeHtml(prizeName)}</p>
-      </div>`
-        : '';
+    chestPrize = showChest ? pickDungeonChestPrize(r.loot) : null;
+    chestSweep = !!r.sweep;
+    const chestBlock = chestPrize ? dungeonChestReelHtml(chestPrize, chestSweep) : '';
     body = `${chestBlock}
       <p>${r.success ? (r.loot.length ? 'Spoils:' : 'Boss defeated!') : escapeHtml(r.note ?? '')}</p>
       <div class="row"><span>XP gained</span><b>${fmt(r.xp)}</b></div>
@@ -3160,8 +3148,8 @@ export function showResult(ctx: UIContext, r: RunResult): void {
       ${r.success && r.note ? `<p>${escapeHtml(r.note)}</p>` : ''}
       ${fightBlock}`;
     buttons = r.loot.length
-      ? `<button class="btn stone" data-action="res-salvage">Salvage Non-Upgrades</button>
-         <button class="btn gold" data-action="res-review">Review Gear</button>`
+      ? `<button class="btn stone" data-action="res-salvage"${chestPrize ? ' disabled aria-disabled="true"' : ''}>Salvage Non-Upgrades</button>
+         <button class="btn gold" data-action="res-review"${chestPrize ? ' disabled aria-disabled="true"' : ''}>Review Gear</button>`
       : `<button class="btn gold" data-action="res-ok">OK</button>`;
   } else if (r.kind === 'stageFailed') {
     const your = r.yourCp ?? g.cp;
@@ -3197,11 +3185,38 @@ export function showResult(ctx: UIContext, r: RunResult): void {
         }
       : {},
   );
+
+  let chestReel: ReturnType<typeof mountDungeonChestReel> | null = null;
+  const unlockLootActions = () => {
+    for (const btn of el.querySelectorAll<HTMLButtonElement>('[data-action="res-salvage"], [data-action="res-review"]')) {
+      btn.disabled = false;
+      btn.removeAttribute('aria-disabled');
+    }
+  };
+  if (chestPrize) {
+    const host = el.querySelector('.dungeon-chest') as HTMLElement | null;
+    if (host) {
+      chestReel = mountDungeonChestReel(host, {
+        loot: r.loot,
+        prize: chestPrize,
+        sweep: chestSweep,
+        onLanded: () => unlockLootActions(),
+      });
+    } else {
+      unlockLootActions();
+    }
+  }
+
   el.addEventListener('click', (ev) => {
     const t = (ev.target as HTMLElement).closest('[data-action]') as HTMLElement | null;
     if (!t) return;
+    if (t instanceof HTMLButtonElement && t.disabled) return;
     switch (t.dataset.action) {
+      case 'chest-skip':
+        chestReel?.skip();
+        break;
       case 'res-ok':
+        chestReel?.destroy();
         ctx.closeModal();
         break;
       case 'res-push':
@@ -3228,10 +3243,12 @@ export function showResult(ctx: UIContext, r: RunResult): void {
         void ctx.ensureStage().then(() => g.startBattle());
         break;
       case 'res-review':
+        chestReel?.destroy();
         ctx.closeModal();
         g.queueLoot(r.loot, false);
         break;
       case 'res-salvage':
+        chestReel?.destroy();
         ctx.closeModal();
         g.queueLoot(r.loot, true);
         break;

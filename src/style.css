@@ -2178,20 +2178,108 @@ button {
 .loot-row .slot {
   aspect-ratio: 1;
 }
-/* Dungeon chest — cosmetic prize reveal (instant card in PR1; reel in PR2). */
+/* Dungeon chest — cosmetic prize reel (outcome decided before spin). */
 .dungeon-chest {
   text-align: center;
   margin: 0 0 2.4cqw;
   padding: 2cqw 1.6cqw 2.4cqw;
   border-bottom: 0.3cqw dotted rgba(90, 80, 60, 0.35);
 }
-.dungeon-chest h3 {
+.dungeon-chest-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2cqw;
   margin: 0 0 0.6cqw;
+}
+.dungeon-chest h3 {
+  margin: 0;
   font-size: 4.2cqw;
   letter-spacing: 0.02em;
+  text-align: left;
+}
+.dungeon-chest-skip {
+  flex: none;
+  min-height: 40px;
+  padding: 1.2cqw 2.4cqw;
+  font-size: 3cqw;
 }
 .dungeon-chest .tagline {
   margin: 0 0 1.6cqw;
+  text-align: left;
+}
+.dungeon-chest-reel {
+  position: relative;
+  margin: 0 0 1.6cqw;
+}
+.dungeon-chest-window {
+  position: relative;
+  overflow: hidden;
+  height: 16cqw;
+  max-height: 72px;
+  border-radius: 1.2cqw;
+  border: 0.4cqw solid #6a5344;
+  background: linear-gradient(180deg, #2a241c 0%, #1a1612 100%);
+  box-shadow: inset 0 0 2cqw rgba(0, 0, 0, 0.45);
+}
+.dungeon-chest-pointer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 0.5cqw;
+  transform: translateX(-50%);
+  background: #e2b15a;
+  box-shadow: 0 0 1.2cqw rgba(226, 177, 90, 0.85);
+  z-index: 2;
+  pointer-events: none;
+}
+.dungeon-chest-pointer::before,
+.dungeon-chest-pointer::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  border-left: 1.4cqw solid transparent;
+  border-right: 1.4cqw solid transparent;
+}
+.dungeon-chest-pointer::before {
+  top: 0;
+  border-top: 1.6cqw solid #e2b15a;
+}
+.dungeon-chest-pointer::after {
+  bottom: 0;
+  border-bottom: 1.6cqw solid #e2b15a;
+}
+.dungeon-chest-track {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 1.2cqw;
+  height: 100%;
+  padding: 0 1.2cqw;
+  will-change: transform;
+}
+.dungeon-chest-slot {
+  flex: none;
+  width: 12cqw;
+  max-width: 56px;
+  height: 12cqw;
+  max-height: 56px;
+}
+.dungeon-chest-slot .slot {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 1;
+}
+.dungeon-chest-slot.is-prize .slot {
+  box-shadow: 0 0 0 0.35cqw #e2b15a, 0 0 2cqw rgba(255, 215, 50, 0.55);
+}
+.dungeon-chest-reel.landed .dungeon-chest-window {
+  border-color: #a87810;
+}
+.dungeon-chest-landed {
+  margin-top: 0.8cqw;
 }
 .dungeon-chest-prize {
   display: flex;
@@ -2201,6 +2289,8 @@ button {
 .dungeon-chest-prize .slot {
   width: 18cqw;
   height: 18cqw;
+  max-width: 72px;
+  max-height: 72px;
   aspect-ratio: 1;
 }
 .dungeon-chest-prize.legendary-land .slot {
@@ -2214,6 +2304,28 @@ button {
 .dungeon-chest-meta .rarity-label.r-rare { color: #3a6ec8; }
 .dungeon-chest-meta .rarity-label.r-epic { color: #8a3cc0; }
 .dungeon-chest-meta .rarity-label.r-legendary { color: #b8860b; }
+.sheet.chest-legendary-celebrate {
+  box-shadow: 0 0 0 0.4cqw #d4a820, 0 0 3.5cqw rgba(255, 220, 80, 0.55);
+}
+.dim.chest-legendary-flash {
+  animation: chest-leg-flash 0.7s ease-out 1;
+}
+@keyframes chest-leg-flash {
+  0% { background: rgba(0, 0, 0, 0.55); }
+  35% { background: rgba(80, 55, 10, 0.62); }
+  100% { background: rgba(0, 0, 0, 0.55); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dungeon-chest-track {
+    transition: none !important;
+  }
+  .dim.chest-legendary-flash {
+    animation: none;
+  }
+  .dungeon-chest-prize.legendary-land .slot {
+    animation: none;
+  }
+}
 .toggle {
   display: flex;
   justify-content: space-between;
@@ -6193,6 +6305,35 @@ img.safe-img:not([data-ok]) {
     flex-shrink: 0;
     margin-top: var(--ls-space-sm);
     gap: var(--ls-space-sm);
+  }
+  /* Dungeon chest reel: one short icon row; Skip / actions stay ≥ --ls-touch. */
+  #frame.landscape-phone .dungeon-chest {
+    padding: var(--ls-space-xs) 0 var(--ls-space-sm);
+    margin-bottom: var(--ls-space-sm);
+  }
+  #frame.landscape-phone .dungeon-chest h3 {
+    font-size: var(--ls-type-md);
+  }
+  #frame.landscape-phone .dungeon-chest-skip,
+  #frame.landscape-phone .dungeon-chest .btn {
+    min-height: var(--ls-touch);
+  }
+  #frame.landscape-phone .dungeon-chest-window {
+    height: clamp(40px, 10svh, 56px);
+    max-height: 56px;
+  }
+  #frame.landscape-phone .dungeon-chest-slot {
+    width: clamp(36px, 8svh, 48px);
+    height: clamp(36px, 8svh, 48px);
+    max-width: 48px;
+    max-height: 48px;
+  }
+  #frame.landscape-phone .dungeon-chest-prize .slot {
+    width: clamp(44px, 10svh, 56px);
+    height: clamp(44px, 10svh, 56px);
+  }
+  #frame.landscape-phone .dungeon-chest-meta {
+    font-size: var(--ls-type-sm);
   }
   #frame.landscape-phone .sw {
     width: 44px;

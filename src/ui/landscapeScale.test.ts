@@ -44,6 +44,14 @@ describe('landscape phone scale', () => {
     expect(block).toMatch(/#frame\.landscape-phone\s+\.sheet\s+\.row[\s\S]*?font-size:\s*var\(--ls-type-sm\)/);
   });
 
+  it('fits the dungeon chest reel and keeps Skip at the 40px touch floor', () => {
+    expect(block).toMatch(/#frame\.landscape-phone\s+\.dungeon-chest-window/);
+    expect(block).toMatch(
+      /#frame\.landscape-phone\s+\.dungeon-chest-skip[\s\S]*?min-height:\s*var\(--ls-touch\)/,
+    );
+    expect(block).toMatch(/#frame\.landscape-phone\s+\.dungeon-chest-slot/);
+  });
+
   it('keeps toasts compact on the stage column', () => {
     expect(block).toMatch(/#frame\.landscape-phone\s+#toasts\s*\{[^}]*width:\s*min\(42%,\s*240px\)/s);
     expect(block).toMatch(/#frame\.landscape-phone\s+\.toast\s*\{[^}]*font-size:\s*var\(--ls-type-sm\)/s);
