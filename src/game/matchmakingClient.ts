@@ -5,6 +5,7 @@
 import type { ClanBracketId } from './clanBrackets';
 import type { ClanMember } from './clan';
 import { authHeaders, readAuthSession, type Storage as AuthStorage } from './authSession';
+import { csrfHeaders } from './csrf';
 import type { Storage } from './state';
 
 export const MATCH_API_PATH = '/api/daggah-match';
@@ -48,6 +49,7 @@ function headers(storage?: Storage): HeadersInit {
   return {
     accept: 'application/json',
     'content-type': 'application/json',
+    ...csrfHeaders(),
     ...authHeaders(asAuthStorage(storage)),
   };
 }

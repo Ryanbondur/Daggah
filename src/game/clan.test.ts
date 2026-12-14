@@ -858,16 +858,18 @@ describe('clan armorer + season', () => {
     expect(fx.tokenGainPct).toBe(10);
   });
 
-  it('local season reset keeps clan and reopens class pick', async () => {
+  it('character reset keeps clan record and reopens class pick', async () => {
     const store = memoryStorage();
     const game = new Game(store, mulberry32(2));
     game.pickClass('Warrior');
     game.save.crystals = CLAN_CREATE_COST;
     await game.createClan('Persist');
+    game.save.clan!.wins = 3;
+    game.save.clan!.losses = 1;
     game.save.level = 10;
     game.devUnlockThroughAct(4);
     game.save.dungeons['rime-vault'] = { cleared: true, clears: 3 };
-    game.resetSeasonLocal();
+    game.resetCharacterLocal();
     expect(game.save.classPicked).toBe(false);
     expect(game.save.level).toBe(1);
     expect(game.save.stagesCleared).toBe(0);
@@ -876,7 +878,8 @@ describe('clan armorer + season', () => {
     expect(game.clan?.name).toBe('Persist');
     expect(game.save.season.seasonId).toBe(game.seasonNumber);
     expect(game.save.season.startedAt).toBeLessThanOrEqual(Date.now());
-    expect(game.clan?.wins ?? 0).toBe(0);
+    expect(game.clan?.wins).toBe(3);
+    expect(game.clan?.losses).toBe(1);
   });
 
   it('migrates v2 saves to current schema with clan defaults', () => {

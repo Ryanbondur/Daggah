@@ -3,6 +3,7 @@
  * Token stored in localStorage (same-origin); sent as x-daggah-session / Bearer.
  */
 import { sanitizePlainText } from '../util/text';
+import { csrfHeaders } from './csrf';
 
 export const AUTH_API_PATH = '/api/daggah-auth';
 export const SESSION_TOKEN_KEY = 'daggah.sessionToken';
@@ -109,6 +110,7 @@ async function postAuth(
       headers: {
         accept: 'application/json',
         'content-type': 'application/json',
+        ...csrfHeaders(),
         ...authHeaders(storage),
       },
       body: JSON.stringify(body),
@@ -169,6 +171,7 @@ export async function logoutAccount(storage?: Storage): Promise<void> {
         headers: {
           accept: 'application/json',
           'content-type': 'application/json',
+          ...csrfHeaders(),
           ...authHeaders(storage),
         },
         body: JSON.stringify({ action: 'logout' }),

@@ -4,6 +4,7 @@
  */
 import { authHeaders, readAuthSession, type Storage as AuthStorage } from './authSession';
 import type { ClanData, ClanPlayerSnapshot } from './clan';
+import { csrfHeaders } from './csrf';
 import type { Storage } from './state';
 
 export const CLAN_HALL_API_PATH = '/api/daggah-clan';
@@ -31,6 +32,7 @@ function headers(storage?: Storage): HeadersInit {
   return {
     accept: 'application/json',
     'content-type': 'application/json',
+    ...csrfHeaders(),
     ...authHeaders(asAuthStorage(storage)),
   };
 }

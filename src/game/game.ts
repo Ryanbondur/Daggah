@@ -179,6 +179,7 @@ import {
 import { mergeLiveWithLivingAi, mergePlayerOntoBoard } from './clanBoardClient';
 import { currentGlobalSeason, seasonNow } from './seasonAuthority';
 import { seasonDayNumber, seasonRemainingMsAt } from './seasonClock';
+import { resetCharacterProgress } from './characterReset';
 import { alignSaveToGlobalSeason, rollSeasonProgress } from './seasonReset';
 import { sanitizeSeasonLegacy, type SeasonArchive, type SeasonLegacy } from './seasonCeremony';
 import {
@@ -401,7 +402,8 @@ export type GameEvent =
   | { t: 'pvpFx'; ev: PvpEvent }
   | { t: 'pvp'; result: PvpResult; tokens: number }
   | { t: 'chat'; text: string }
-  | { t: 'season-reset' };
+  | { t: 'season-reset' }
+  | { t: 'character-reset' };
 
 /** Clan Armorer catalog (GDD Clanforged). Legendaries are Nightscar-exclusive. */
 export const CLAN_VENDOR: {
@@ -1102,7 +1104,7 @@ export class Game {
     };
   }
 
-  /** Season / new-save class pick. Locked afterward until reset. */
+  /** Season / new-save class pick. Locked afterward until character reset. */
   pickClass(heroClass: HeroClass): boolean {
     if (this.save.classPicked) return false;
     this.save.heroClass = heroClass;
@@ -1111,8 +1113,9 @@ export class Game {
     this.save.loadout = [...DEFAULT_LOADOUT[heroClass]];
     this.save.seenSkills = [...DEFAULT_LOADOUT[heroClass]];
     this.save.primary = null;
-    this.say(`${heroClass} chosen. Class is locked for this season.`);
+    this.say(`${heroClass} chosen. Class is locked until character reset.`);
     this.changed();
+    if (this.save.clan) this.syncPlayerClanMember();
     return true;
   }
 
@@ -3282,7 +3285,7 @@ export class Game {
     }
   }
 
-  /** Replace the in-memory save (cloud pull). A season wipe re-opens class pick. */
+  /** Replace the in-memory save (cloud pull). Class unpicked → reopen class pick. */
   replaceSave(save: SaveData): void {
     const rolled = this.save.classPicked && !save.classPicked;
     this.save = save;
@@ -4577,9 +4580,9 @@ export class Game {
   }
 
   /**
-   * Playtest wipe onto the current global season.
-   * Does not open a private next season. A save already behind the clock
-   * takes the normal one-time rollover instead of wiping twice.
+   * Playtest / test helper: wipe onto the current global season (true season roll).
+   * Not exposed in UI — character reset is the player-facing control.
+   * A save already behind the clock takes the normal one-time rollover instead.
    */
   resetSeasonLocal(): void {
     const now = seasonNow();
@@ -4596,6 +4599,29 @@ export class Game {
     } finally {
       this.seasonSyncing = false;
     }
+  }
+
+  /**
+   * Character reset for a new class: level, gear, gold, acts, skills → class pick.
+   * Keeps account, clan membership + hall record, season timer/standing, season points,
+   * crystals/dust/seals, and lifetime cosmetics. Does not advance or wipe the season.
+   */
+  resetCharacterLocal(): void {
+    const next = resetCharacterProgress(this.save, seasonNow());
+    this.save = next;
+    this.battle = null;
+    this.pvpPlayback = null;
+    this.pvpResim = null;
+    this.mode = 'camp';
+    this.dungeonCtx = null;
+    this.lives = MAX_LIVES;
+    this.say('Character reset. Pick a new class.');
+    this.emit({ t: 'run' });
+    this.emit({ t: 'character-reset' });
+    this.changed();
+    // Publish only after soft player-row update — never zero clan W/L/tokens.
+    if (this.save.clan) this.publishHall();
+    flushCloudPush(this.storage, this.save);
   }
 
   /** Shared runtime half of a season wipe (battle cleared, class pick, cloud push). */

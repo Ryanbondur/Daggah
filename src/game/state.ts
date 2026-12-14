@@ -281,7 +281,7 @@ export interface SaveData {
   queueSeats: Partial<Record<HeroClass, string>>;
   /**
    * Account cosmetics that persist across seasons (Clanforged crest, etc.).
-   * Season reset keeps this block — see Game.resetSeasonLocal.
+   * Season rollover and character reset keep this block.
    */
   clanCosmetics: ClanCosmeticState;
   /**
