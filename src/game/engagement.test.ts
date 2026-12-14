@@ -208,6 +208,24 @@ describe('clean cast window and damage', () => {
     }
   });
 
+  it('excludes overkill from heroDamageDealt while hit events keep the roll', () => {
+    const b = reachBoss(17);
+    const boss = bossOf(b);
+    boss.x = HERO_X + 0.05;
+    boss.defense = 0;
+    boss.hp = 5;
+    b.hero.energy = b.hero.maxEnergy;
+    b.setHandsOff(true);
+    b.drain();
+    const before = b.heroDamageDealt;
+    expect(b.forceCastPrimary()).toBe(true);
+    const hits = b.drain().filter((e) => e.t === 'hit');
+    expect(hits.length).toBeGreaterThan(0);
+    const rolled = hits.reduce((n, e) => n + (e.t === 'hit' ? e.dmg : 0), 0);
+    expect(rolled).toBeGreaterThan(5);
+    expect(b.heroDamageDealt - before).toBe(5);
+  });
+
   it('pays +10% on a clean tap and +20% at Cleave 5', () => {
     function hit(seed: number, cleave: number, clean: boolean): number {
       const b = reachBoss(seed);
