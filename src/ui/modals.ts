@@ -3570,3 +3570,251 @@ export function showGearLoadouts(ctx: UIContext, opts: { hub?: boolean } = {}): 
     }
   });
 }
+
+/** Live Raid duel queue → accept → race/raid reports → result. */
+export function showRaidDuelQueue(ctx: UIContext): void {
+  const g = ctx.game;
+  const gate = g.raidDuelGate();
+  if (!gate.ok) {
+    g.toast(gate.hint, 'bad');
+    return;
+  }
+  let closed = false;
+  let matchId = '';
+  let pollTimer = 0;
+  let phase: 'queue' | 'accept' | 'race' | 'raid' | 'done' = 'queue';
+
+  const paint = (body: string, btns: string) =>
+    `<div class="sheet clan-sheet raid-duel-sheet">
+      <h2>Raid duel</h2>
+      <div class="body">${body}</div>
+      <div class="btns">${btns}</div>
+    </div>`;
+
+  const stop = () => {
+    closed = true;
+    if (pollTimer) window.clearInterval(pollTimer);
+    pollTimer = 0;
+    document.removeEventListener('click', onClick, true);
+  };
+
+  const leave = () => {
+    if (closed) return;
+    stop();
+    void g.cancelRaidDuel();
+    ctx.closeModal();
+  };
+
+  const open = (html: string, onDismiss: () => void = leave) => {
+    ctx.openModal(html, { onDismiss });
+  };
+
+  const showResult = (payload: Record<string, unknown>) => {
+    stop();
+    phase = 'done';
+    const match = payload.match as
+      | {
+          winnerUserId?: string | null;
+          yourScore?: number | null;
+          opponentScore?: number | null;
+          opponent?: { name?: string };
+        }
+      | undefined;
+    const payout = payload.payout as
+      | { stakeToWinner?: number; systemPaid?: number; burn?: number; refunded?: boolean }
+      | undefined;
+    const title = payout?.refunded
+      ? 'Duel void'
+      : match?.winnerUserId
+        ? 'Duel resolved'
+        : 'Raid duel';
+    const lines = [
+      match?.opponent?.name ? `vs ${escapeHtml(match.opponent.name)}` : '',
+      `Score ${fmt(match?.yourScore ?? 0)} – ${fmt(match?.opponentScore ?? 0)}`,
+      payout?.refunded
+        ? 'Escrow refunded'
+        : `Stake +${fmt(payout?.stakeToWinner ?? 0)} · Purse +${fmt(payout?.systemPaid ?? 0)} · Burn ${fmt(payout?.burn ?? 0)}`,
+    ]
+      .filter(Boolean)
+      .join('<br>');
+    open(
+      paint(`<p class="tagline"><b>${escapeHtml(title)}</b><br>${lines}</p>`, ''),
+      () => {
+        ctx.closeModal();
+        ctx.render();
+      },
+    );
+  };
+
+  const runPhases = async (id: string) => {
+    phase = 'race';
+    open(
+      paint(
+        `<p class="tagline">Racing the gauntlet…</p>`,
+        `<button type="button" class="btn tan" data-action="raid-duel-forfeit">Forfeit</button>`,
+      ),
+    );
+    await new Promise((r) => setTimeout(r, 900));
+    if (closed) return;
+    let res = await g.reportRaidDuelPhase(id, 'race');
+    if (closed) return;
+    if (!res.ok) {
+      g.toast(res.hint || res.error, 'bad');
+      leave();
+      return;
+    }
+    phase = 'raid';
+    open(
+      paint(
+        `<p class="tagline">Raiding their kit…</p>`,
+        `<button type="button" class="btn tan" data-action="raid-duel-forfeit">Forfeit</button>`,
+      ),
+    );
+    await new Promise((r) => setTimeout(r, 1100));
+    if (closed) return;
+    res = await g.reportRaidDuelPhase(id, 'raid');
+    if (closed) return;
+    if (!res.ok) {
+      g.toast(res.hint || res.error, 'bad');
+      leave();
+      return;
+    }
+    if (res.status === 'settled' || res.status === 'void') {
+      showResult(res as unknown as Record<string, unknown>);
+      return;
+    }
+    open(
+      paint(
+        `<p class="tagline">Waiting for opponent…</p>`,
+        `<button type="button" class="btn tan" data-action="raid-duel-forfeit">Forfeit</button>`,
+      ),
+    );
+    pollTimer = window.setInterval(() => {
+      void (async () => {
+        const st = await g.raidDuelStatus();
+        if (!st.ok || closed) return;
+        if (st.status === 'settled' || st.status === 'void') {
+          showResult(st as unknown as Record<string, unknown>);
+        }
+      })();
+    }, 1200);
+  };
+
+  const onClick = (ev: MouseEvent) => {
+    if (closed) return;
+    const t = (ev.target as HTMLElement | null)?.closest?.('[data-action]') as HTMLElement | null;
+    if (!t || !t.closest('.raid-duel-sheet')) return;
+    const action = t.dataset.action;
+    if (action === 'raid-duel-cancel') {
+      leave();
+      return;
+    }
+    if (action === 'raid-duel-accept' && matchId) {
+      void (async () => {
+        const acc = await g.acceptRaidDuel(matchId);
+        if (!acc.ok) {
+          g.toast(acc.hint || acc.error, 'bad');
+          leave();
+          return;
+        }
+        const m = acc.match as
+          | { accepted?: { you: boolean; opponent: boolean }; status?: string }
+          | undefined;
+        if (m?.status === 'active' || (m?.accepted?.you && m?.accepted?.opponent)) {
+          await runPhases(matchId);
+          return;
+        }
+        open(
+          paint(
+            `<p class="tagline">Accepted · waiting for opponent…</p>`,
+            `<button type="button" class="btn tan" data-action="raid-duel-forfeit">Forfeit</button>`,
+          ),
+        );
+        pollTimer = window.setInterval(() => {
+          void (async () => {
+            const st = await g.raidDuelStatus();
+            if (!st.ok || closed) return;
+            const mm = st.match as
+              | { status?: string; accepted?: { opponent: boolean } }
+              | undefined;
+            if (mm?.status === 'active' || mm?.accepted?.opponent) {
+              if (pollTimer) window.clearInterval(pollTimer);
+              pollTimer = 0;
+              await runPhases(matchId);
+            }
+          })();
+        }, 1000);
+      })();
+      return;
+    }
+    if ((action === 'raid-duel-forfeit' || action === 'raid-duel-decline') && matchId) {
+      void (async () => {
+        const res = await g.forfeitRaidDuel(matchId);
+        if (res.ok) showResult(res as unknown as Record<string, unknown>);
+        else leave();
+      })();
+    }
+  };
+
+  document.addEventListener('click', onClick, true);
+
+  open(
+    paint(
+      `<p class="tagline">Stake ${fmt(gate.stakePreview)} gold · searching…</p>`,
+      `<button type="button" class="btn tan" data-action="raid-duel-cancel">Leave queue</button>`,
+    ),
+  );
+
+  void (async () => {
+    const queued = await g.queueRaidDuel();
+    if (closed) return;
+    if (!queued.ok) {
+      g.toast(queued.error, 'bad');
+      leave();
+      return;
+    }
+    if (queued.status === 'matched' && queued.match) {
+      matchId = queued.match.matchId;
+      phase = 'accept';
+      const stake = queued.match.yourEscrow || gate.stakePreview;
+      open(
+        paint(
+          `<p class="tagline">Matched vs <b>${escapeHtml(queued.match.opponent.name)}</b><br>CP ${fmt(queued.match.opponent.cp)} · Stake ${fmt(stake)}</p>`,
+          `<button type="button" class="btn primary" data-action="raid-duel-accept">Accept</button>
+           <button type="button" class="btn tan" data-action="raid-duel-forfeit">Decline</button>`,
+        ),
+      );
+      return;
+    }
+    pollTimer = window.setInterval(() => {
+      void (async () => {
+        if (closed || phase !== 'queue') return;
+        const polled = await g.pollRaidDuel();
+        if (!polled.ok) return;
+        if (polled.status === 'cancelled') {
+          g.toast('No opponent found.', 'info');
+          leave();
+          return;
+        }
+        if (polled.status === 'matched' && polled.match) {
+          if (pollTimer) window.clearInterval(pollTimer);
+          pollTimer = 0;
+          matchId = (polled.match as { matchId: string }).matchId;
+          phase = 'accept';
+          const m = polled.match as {
+            matchId: string;
+            opponent: { name: string; cp: number };
+            yourEscrow: number;
+          };
+          open(
+            paint(
+              `<p class="tagline">Matched vs <b>${escapeHtml(m.opponent.name)}</b><br>CP ${fmt(m.opponent.cp)} · Stake ${fmt(m.yourEscrow || gate.stakePreview)}</p>`,
+              `<button type="button" class="btn primary" data-action="raid-duel-accept">Accept</button>
+               <button type="button" class="btn tan" data-action="raid-duel-forfeit">Decline</button>`,
+            ),
+          );
+        }
+      })();
+    }, 1000);
+  })();
+}

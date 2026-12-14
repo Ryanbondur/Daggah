@@ -49,6 +49,7 @@ import {
   showQuestHub,
   showSetProgress,
   showSettings,
+  showRaidDuelQueue,
   maybeShowLoginGate,
   maybeShowWhatsNew,
 } from './modals';
@@ -1401,6 +1402,16 @@ export function mountUI(
         else ctx.render();
         break;
       }
+      case 'shop-clan-chest': {
+        void game.buyShopClanChest().then((err) => {
+          if (err) game.toast(err, 'bad');
+          else ctx.render();
+        });
+        break;
+      }
+      case 'raid-duel-queue':
+        showRaidDuelQueue(ctx);
+        break;
       case 'clan-pane': {
         const paneId = d.pane as ClanPane;
         if (paneId === 'hall' || paneId === 'board' || paneId === 'town') {
