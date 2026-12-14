@@ -20,6 +20,8 @@ export const BRACE_HIT_MUL = 0.6;
  * Out of reach falls back to nearest; no damage bonus.
  */
 export const FOCUS_DURATION_S = 8;
+/** Wall-clock pause after a fall before a life is spent for you. */
+export const LIFE_PROMPT_S = 3;
 
 export interface StackSnap {
   playstyle: PlaystyleId | null;

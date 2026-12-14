@@ -39,6 +39,7 @@ import {
   showItemInfo,
   showLogin,
   showLastFight,
+  showLifePrompt,
   showPvpResult,
   showResult,
   showSeasonBoard,
@@ -944,6 +945,10 @@ export function mountUI(
       }
       case 'result':
         resultQueue.push(e.result);
+        break;
+      case 'lifePrompt':
+        if (modalEl) closeModalInternal(false, { restoreFocus: false });
+        showLifePrompt(ctx, e.livesLeft);
         break;
       case 'pvp':
         if (modalEl) closeModalInternal(false, { restoreFocus: false });

@@ -264,6 +264,7 @@ import type { Rng } from './rng';
 import { defaultRng, mulberry32 } from './rng';
 import { flushCloudPush, pushCloudSave, scheduleCloudPush } from './cloudSave';
 import { exportSaveCode, importSaveCode } from './saveCode';
+import { LIFE_PROMPT_S } from './engagement';
 import { applyOfflineProgress, type OfflineSummary } from './offline';
 import type { DailyShopOffer } from './shop';
 import { buildDailyOffers, hashDayKey } from './shop';
@@ -370,6 +371,7 @@ export type GameEvent =
   | { t: 'toast'; text: string; kind: 'good' | 'bad' | 'info' }
   | { t: 'levelUp'; level: number; newSkills: SkillId[] }
   | { t: 'result'; result: RunResult }
+  | { t: 'lifePrompt'; livesLeft: number }
   | { t: 'pvpFx'; ev: PvpEvent }
   | { t: 'pvp'; result: PvpResult; tokens: number }
   | { t: 'chat'; text: string }
@@ -540,6 +542,10 @@ export class Game {
   private fightDeaths = 0;
   /** Suppress per-event toasts/chat while applying AFK catch-up. */
   private quiet = false;
+  /** True while the death prompt waits for Spend a life / Retreat / timeout. */
+  private awaitingLife = false;
+  /** Wall seconds left on the fall prompt when the game is not paused. */
+  private lifePromptLeft = 0;
   /** Guards season sync against re-entry from publish/render. */
   private seasonSyncing = false;
 
@@ -1118,6 +1124,13 @@ export class Game {
       return;
     }
     if (!this.battle || this.paused) return;
+    // No modal (sims / headless): spend the life after LIFE_PROMPT_S wall time.
+    // The UI pauses the game and uses its own 3s timer while the sheet is up.
+    if (this.awaitingLife) {
+      this.lifePromptLeft -= Math.min(dtReal, 0.25);
+      if (this.lifePromptLeft <= 0) this.spendLife();
+      return;
+    }
     this.acc += Math.min(dtReal, 0.25) * this.speed;
     let guard = 0;
     while (this.acc >= STEP && guard < 12) {
@@ -1131,7 +1144,7 @@ export class Game {
       const events = b.drain();
       for (const ev of events) this.emit({ t: 'battle', ev });
       this.processEvents(b, events);
-      if (this.battle !== b) {
+      if (this.battle !== b || this.awaitingLife) {
         this.acc = 0;
         break;
       }
@@ -1200,9 +1213,18 @@ export class Game {
     this.lives -= 1;
     this.fightDeaths += 1;
     if (this.lives > 0) {
-      this.say(`You fell! ${this.lives} ${this.lives === 1 ? 'life' : 'lives'} left.`);
-      this.toast(`Defeated - ${this.lives} ${this.lives === 1 ? 'life' : 'lives'} left`, 'bad');
-      b.revive();
+      const lifeWord = this.lives === 1 ? 'life' : 'lives';
+      // Quiet offline catch-up spends the life at once so a backgrounded run
+      // cannot sit on the prompt for four hours.
+      if (this.quiet) {
+        this.say(`You fell! ${this.lives} ${lifeWord} left.`);
+        b.revive();
+        this.emit({ t: 'change' });
+        return;
+      }
+      this.awaitingLife = true;
+      this.lifePromptLeft = LIFE_PROMPT_S;
+      this.emit({ t: 'lifePrompt', livesLeft: this.lives });
       this.emit({ t: 'change' });
       return;
     }
@@ -1456,8 +1478,41 @@ export class Game {
     this.battle = null;
     this.mode = 'camp';
     this.acc = 0;
+    this.awaitingLife = false;
+    this.lifePromptLeft = 0;
     this.changed();
     this.emit({ t: 'run' });
+  }
+
+  /**
+   * Spend the life after a fall prompt (or its 3s timeout).
+   * Quiet catch-up never opens the prompt and revives in onHeroDeath.
+   */
+  spendLife(): boolean {
+    if (!this.awaitingLife) return false;
+    const b = this.battle;
+    if (!b || b.state !== 'defeat') {
+      this.awaitingLife = false;
+      this.lifePromptLeft = 0;
+      return false;
+    }
+    this.awaitingLife = false;
+    this.lifePromptLeft = 0;
+    const lifeWord = this.lives === 1 ? 'life' : 'lives';
+    this.say(`You fell. ${this.lives} ${lifeWord} left.`);
+    this.toast(`Defeated - ${this.lives} ${lifeWord} left`, 'bad');
+    b.revive();
+    this.emit({ t: 'change' });
+    return true;
+  }
+
+  /** Retreat from the fall prompt. Life is already spent; stage progress stays. */
+  retreatFromFall(): boolean {
+    if (!this.awaitingLife) return false;
+    this.awaitingLife = false;
+    this.lifePromptLeft = 0;
+    this.retreat();
+    return true;
   }
 
   // ---- XP -----------------------------------------------------------------
