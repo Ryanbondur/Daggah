@@ -224,6 +224,8 @@ async function settleRaidMatch(
     forfeitUserId?: string | null;
     bothDisconnect?: boolean;
     allowPending?: boolean;
+    /** When set, response includes this player's post-settle gold. */
+    viewerUserId?: string | null;
   } = {},
 ): Promise<Response> {
   const match = await getRaidMatch(matchId);
@@ -390,10 +392,30 @@ async function settleRaidMatch(
   });
 
   const settled = await getRaidMatch(matchId);
+  const viewer = opts.viewerUserId ?? null;
+  let viewerGold: number | null = null;
+  let viewerSeq: number | null = null;
+  if (viewer) {
+    const isWinner = winnerUserId === viewer;
+    const isLoser = loserUserId === viewer;
+    if (isWinner) viewerGold = paid.winnerGoldAfter;
+    else if (isLoser) viewerGold = paid.loserGoldAfter;
+    const peek = await peekSaveGold(ownerKeyForUser(viewer));
+    const seq = peek?.save?.raidGoldSeq;
+    viewerSeq = typeof seq === 'number' ? seq : null;
+    if (viewerGold == null) viewerGold = peek?.gold ?? null;
+  }
   return json({
     ok: true,
     status: settled?.status ?? 'settled',
-    match: settled ? publicRaidMatch(settled, match.user_a) : null,
+    match: settled
+      ? publicRaidMatch(
+          settled,
+          viewer && (viewer === match.user_a || viewer === match.user_b) ? viewer : match.user_a,
+        )
+      : null,
+    gold: viewerGold,
+    raidGoldSeq: viewerSeq,
     payout: {
       stakeToWinner: paid.stakeToWinner,
       systemPaid: paid.systemPaid,
@@ -480,16 +502,16 @@ export async function POST(request: Request): Promise<Response> {
       if (active) {
         if (matchTimedOut(active) && (active.status === 'active' || active.status === 'pending_accept')) {
           if (!active.accepted_a && !active.accepted_b) {
-            return settleRaidMatch(active.id, { bothDisconnect: true, allowPending: true });
+            return settleRaidMatch(active.id, { bothDisconnect: true, allowPending: true , viewerUserId: user.id });
           }
           if (active.status === 'pending_accept') {
             // Accept timeout: whoever didn't accept forfeits if the other did.
             if (active.accepted_a !== active.accepted_b) {
               const slow = active.accepted_a ? active.user_b : active.user_a;
               await markForfeit(active.id, slow);
-              return settleRaidMatch(active.id, { forfeitUserId: slow, allowPending: true });
+              return settleRaidMatch(active.id, { forfeitUserId: slow, allowPending: true , viewerUserId: user.id });
             }
-            return settleRaidMatch(active.id, { bothDisconnect: true, allowPending: true });
+            return settleRaidMatch(active.id, { bothDisconnect: true, allowPending: true , viewerUserId: user.id });
           }
           const aDone = await phaseCompletion(active.id, active.user_a);
           const bDone = await phaseCompletion(active.id, active.user_b);
@@ -497,18 +519,18 @@ export async function POST(request: Request): Promise<Response> {
           const bComplete = bDone.race && bDone.raid;
           // Both finished race+raid — settle normally (do not void a completed duel).
           if (aComplete && bComplete) {
-            return settleRaidMatch(active.id);
+            return settleRaidMatch(active.id, { viewerUserId: user.id });
           }
           if (aComplete && !bComplete) {
             await markForfeit(active.id, active.user_b);
-            return settleRaidMatch(active.id, { forfeitUserId: active.user_b });
+            return settleRaidMatch(active.id, { forfeitUserId: active.user_b , viewerUserId: user.id });
           }
           if (bComplete && !aComplete) {
             await markForfeit(active.id, active.user_a);
-            return settleRaidMatch(active.id, { forfeitUserId: active.user_a });
+            return settleRaidMatch(active.id, { forfeitUserId: active.user_a , viewerUserId: user.id });
           }
           // Neither finished after grace → void + refund.
-          return settleRaidMatch(active.id, { bothDisconnect: true, allowPending: true });
+          return settleRaidMatch(active.id, { bothDisconnect: true, allowPending: true , viewerUserId: user.id });
         }
         return json({ ok: true, status: active.status, match: publicRaidMatch(active, user.id) });
       }
@@ -655,7 +677,7 @@ export async function POST(request: Request): Promise<Response> {
       }
       if (phase === 'forfeit') {
         await markForfeit(matchId, user.id);
-        return settleRaidMatch(matchId, { forfeitUserId: user.id, allowPending: true });
+        return settleRaidMatch(matchId, { forfeitUserId: user.id, allowPending: true , viewerUserId: user.id });
       }
       if (match.status !== 'active') {
         return json({ error: 'not_active', hint: 'Accept the match first.' }, 400);
@@ -663,7 +685,7 @@ export async function POST(request: Request): Promise<Response> {
       await recordPhaseReport(matchId, user.id, phase);
       const done = await bothPhasesDone(matchId);
       if (done) {
-        return settleRaidMatch(matchId);
+        return settleRaidMatch(matchId, { viewerUserId: user.id });
       }
       return json({
         ok: true,
@@ -682,7 +704,7 @@ export async function POST(request: Request): Promise<Response> {
         return json({ error: 'forbidden' }, 403);
       }
       await markForfeit(matchId, user.id);
-      return settleRaidMatch(matchId, { forfeitUserId: user.id, allowPending: true });
+      return settleRaidMatch(matchId, { forfeitUserId: user.id, allowPending: true , viewerUserId: user.id });
     }
 
     if (action === 'settle') {
@@ -695,7 +717,7 @@ export async function POST(request: Request): Promise<Response> {
       }
       // Client settle is only a nudge — server still requires accept + phases
       // (or forfeit / timeout paths).
-      return settleRaidMatch(matchId);
+      return settleRaidMatch(matchId, { viewerUserId: user.id });
     }
 
     return json({ error: 'unknown_action' }, 400);
