@@ -281,6 +281,7 @@ export function mountUI(
         <div class="track" id="track"></div>
       </div>
       <button type="button" id="pvp-skip" class="pvp-skip" data-action="pvp-skip" hidden aria-label="Skip to end">Skip to end</button>
+      <div id="pvp-call" class="pvp-call" hidden role="group" aria-label="Call target"></div>
     </section>
     <section id="hud">
       <button type="button" class="hud-btn chat" data-action="chat" aria-label="Chat" title="Chat">${ICON.chat}</button>
@@ -843,6 +844,28 @@ export function mountUI(
     assignIfChanged(hudStyle, 'pvp-skip', canSkipPvp ? '1' : '0', () => {
       pvpSkipBtn.hidden = !canSkipPvp;
     });
+    const callEl = $('#pvp-call');
+    const canCall = inPvp && game.canCallPvpTarget;
+    const callKey = canCall
+      ? (game.pvpPlayback?.result.enemyTeam.map((e) => e.name).join('|') ?? '')
+      : '';
+    assignIfChanged(hudStyle, 'pvp-call', `${canCall ? 1 : 0}:${callKey}`, () => {
+      callEl.hidden = !canCall;
+      if (!canCall) {
+        callEl.innerHTML = '';
+        return;
+      }
+      const foes = game.pvpPlayback?.result.enemyTeam ?? [];
+      callEl.innerHTML = foes
+        .map(
+          (e) =>
+            `<button type="button" class="pvp-call-btn" data-action="pvp-call" data-name="${escapeHtml(e.name)}" aria-label="Call ${escapeHtml(e.name)}">
+              <span class="pvp-call-face" style="${portraitFallbackStyle(e.heroClass)}">${portraitImg(e.heroClass)}</span>
+              <span class="pvp-call-name">${escapeHtml(e.name)}</span>
+            </button>`,
+        )
+        .join('');
+    });
     const setCd = (value: string) => {
       assignIfChanged(hudStyle, 'cd', value, () => {
         btn.style.setProperty('--cd', value);
@@ -1001,6 +1024,11 @@ export function mountUI(
       case 'pvp-skip':
         if (game.canSkipPvpPlayback) game.finishPvpPlayback();
         break;
+      case 'pvp-call': {
+        const name = String(d.name ?? '');
+        if (name) game.callPvpTarget(name);
+        break;
+      }
       case 'toggle-battle':
         if (game.mode === 'pvp') {
           if (game.canSkipPvpPlayback) game.finishPvpPlayback();

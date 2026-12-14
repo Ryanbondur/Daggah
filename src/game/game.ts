@@ -354,6 +354,19 @@ export interface PvpPlayback {
   rate: number;
   fighters: PvpPlaybackFighter[];
   finished: boolean;
+  /** Enemy name called during the first 15s, if any. */
+  callTarget: string | null;
+}
+
+interface PvpResimCtx {
+  ally: ClanMember[];
+  enemy: ClanMember[];
+  seed: number;
+  bracket: ClanBracketId;
+  challengeUp: boolean;
+  teamCp: number;
+  matchBandLabel?: string;
+  liveMatch?: boolean;
 }
 
 export type GameEvent =
@@ -517,6 +530,8 @@ export class Game {
   chat: string[] = [];
   /** Authoritative sim result playing out on the Phaser stage before the breakdown modal. */
   pvpPlayback: PvpPlayback | null = null;
+  /** Seed + rosters so a watch-window call can re-sim the same fight. */
+  private pvpResim: PvpResimCtx | null = null;
   /** Most recent Act / PvP fight summary (runtime; reopen from Camp). */
   lastFight: FightSummary | null = null;
   readonly rng: Rng;
@@ -941,6 +956,7 @@ export class Game {
     this.stripWrongClassEquipped();
     this.battle = null;
     this.pvpPlayback = null;
+    this.pvpResim = null;
     this.mode = 'camp';
     this.dungeonCtx = null;
     this.lives = MAX_LIVES;
@@ -1027,6 +1043,12 @@ export class Game {
   get canSkipPvpPlayback(): boolean {
     const pb = this.pvpPlayback;
     return !!pb && !pb.finished && pvpSkipReady(pb.wallT);
+  }
+
+  /** True while skip is locked and no call has been made yet. */
+  get canCallPvpTarget(): boolean {
+    const pb = this.pvpPlayback;
+    return !!pb && !pb.finished && !pb.callTarget && !pvpSkipReady(pb.wallT) && !!this.pvpResim;
   }
 
   get clanFightSpeedLocked(): boolean {
@@ -3101,6 +3123,7 @@ export class Game {
     if (rolled) {
       this.battle = null;
       this.pvpPlayback = null;
+      this.pvpResim = null;
       this.mode = 'camp';
       this.dungeonCtx = null;
       this.lives = MAX_LIVES;
@@ -4048,12 +4071,24 @@ export class Game {
       }
     }
     if (!enemies) enemies = buildOpponentRoster(this.rng, roster, matchAvg, { bandPct: band.pct });
-    const simRng = live ? mulberry32(live.seed) : this.rng;
+    const seed = live ? live.seed : (Math.floor(this.rng.next() * 0xffffffff) >>> 0);
+    const simRng = mulberry32(seed);
+    const matchBandLabel = live?.bandLabel || band.label;
+    this.pvpResim = {
+      ally: roster,
+      enemy: enemies,
+      seed,
+      bracket: matchBracket,
+      challengeUp: usedChallenge,
+      teamCp,
+      matchBandLabel,
+      liveMatch: !!live,
+    };
     const result = simulatePvp(roster, enemies, this.save.gear, this.save.level, simRng, {
       bracket: matchBracket,
       challengeUp: usedChallenge,
       teamCp,
-      matchBandLabel: live?.bandLabel || band.label,
+      matchBandLabel,
       liveMatch: !!live,
     });
     this.refreshClanTokenDay();
@@ -4179,7 +4214,7 @@ export class Game {
     this.emitPvpResult(pb);
   }
 
-  private beginPvpPlayback(result: PvpResult, tokens: number): void {
+  private beginPvpPlayback(result: PvpResult, tokens: number, callTarget: string | null = null): void {
     // Clan/4v4 only: stretch sim log into a weighty AFK-Arena-like watch (~20–45s body).
     // Adventure Battle uses its own tick loop and is not affected.
     this.pvpPlayback = {
@@ -4192,6 +4227,7 @@ export class Game {
       wallT: 0,
       rate: pvpPlaybackRate(result.duration),
       finished: false,
+      callTarget,
       fighters: result.fighters.map((f) => ({
         ...f,
         hp: f.maxHp,
@@ -4204,6 +4240,32 @@ export class Game {
     this.mode = 'pvp';
     this.battle = null;
     this.emit({ t: 'run' });
+  }
+
+  /**
+   * Call an enemy during the first 15s. Re-sims on the same seed with an 8%
+   * primary amp on that foe, then restarts playback from the intro.
+   */
+  callPvpTarget(enemyName: string): boolean {
+    const pb = this.pvpPlayback;
+    const ctx = this.pvpResim;
+    if (!pb || !ctx || pb.finished || pb.callTarget || pvpSkipReady(pb.wallT)) return false;
+    const name = enemyName.trim();
+    if (!ctx.enemy.some((m) => m.name === name)) return false;
+    const result = simulatePvp(ctx.ally, ctx.enemy, this.save.gear, this.save.level, mulberry32(ctx.seed), {
+      bracket: ctx.bracket,
+      challengeUp: ctx.challengeUp,
+      teamCp: ctx.teamCp,
+      matchBandLabel: ctx.matchBandLabel,
+      liveMatch: ctx.liveMatch,
+      callTargetName: name,
+    });
+    const tokens = pb.tokens;
+    // Keep hall tokens from the initial resolve; only the watched sheet follows the call.
+    this.beginPvpPlayback(result, tokens, name);
+    this.say(`Called ${name}.`);
+    this.emit({ t: 'change' });
+    return true;
   }
 
   private tickPvp(dtReal: number): void {
@@ -4272,6 +4334,7 @@ export class Game {
     pb.finished = true;
     const { result, tokens } = pb;
     this.pvpPlayback = null;
+    this.pvpResim = null;
     this.mode = 'camp';
     this.lastFight = summaryFromPvp(result, tokens);
     this.emit({ t: 'pvp', result, tokens });
@@ -4342,6 +4405,7 @@ export class Game {
     this.save = next;
     this.battle = null;
     this.pvpPlayback = null;
+    this.pvpResim = null;
     this.mode = 'camp';
     this.dungeonCtx = null;
     this.lives = MAX_LIVES;
@@ -4498,6 +4562,7 @@ export class Game {
     this.wipeActProgress();
     this.battle = null;
     this.pvpPlayback = null;
+    this.pvpResim = null;
     this.mode = 'camp';
     this.dungeonCtx = null;
     this.lives = MAX_LIVES;
