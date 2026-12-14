@@ -21,6 +21,7 @@ const routes = [
   { entry: 'api/_entries/daggah-clan.ts', outfile: 'api/daggah-clan.js' },
   { entry: 'api/_entries/daggah-match.ts', outfile: 'api/daggah-match.js' },
   { entry: 'api/_entries/daggah-season.ts', outfile: 'api/daggah-season.js' },
+  { entry: 'api/_entries/daggah-raid-duel.ts', outfile: 'api/daggah-raid-duel.js' },
 ];
 
 async function bundleOne({ entry, outfile }) {
