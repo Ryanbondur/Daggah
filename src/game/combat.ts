@@ -1900,10 +1900,10 @@ export class Battle {
     }
   }
 
-  /** After a defeat with lives left: restart the current node at full health. */
+  /** After a defeat with lives left: restart the current node at full health + Energy. */
   revive(): void {
     this.hero.hp = this.hero.maxHp;
-    this.hero.energy = this.hero.maxEnergy * 0.5;
+    this.hero.energy = this.hero.maxEnergy;
     this.buffs = freshBuffs();
     this.buffs.shadowCharges = 1 + (this.heroInput.effects.shadowstepCharges ?? 0);
     this.cds = {};

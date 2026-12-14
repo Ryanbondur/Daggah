@@ -3,7 +3,7 @@ import { maxEnergy } from '../data/xp';
 /**
  * HUD Energy orb values.
  * Camp / idle rests at full Energy (mirrors HP). Live battle / PvP use fight state.
- * Stage runs still begin at 50% via RunDef.startEnergy — that is battle start, not camp display.
+ * Stage and dungeon runs both begin at full Energy via RunDef.startEnergy.
  */
 export function hudEnergyValues(opts: {
   battle?: { energy: number; maxEnergy: number } | null;

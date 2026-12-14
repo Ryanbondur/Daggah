@@ -1606,7 +1606,8 @@ export class Game {
       elite: a.elite,
       boss: a.boss,
       startNode,
-      startEnergy: 0.5,
+      // Full Energy when leaving camp into a stage (was 0.5 by older GDD; Ryan wants full).
+      startEnergy: 1,
       walkTime: 2.2,
     };
   }

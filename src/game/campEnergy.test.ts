@@ -46,8 +46,8 @@ describe('camp Energy refill on return', () => {
     const game = gearedWarrior(3);
     game.startBattle();
     expect(game.mode).toBe('stage');
-    // Stage startEnergy is still 50% (GDD); camp display is separate.
-    expect(game.battle!.hero.energy).toBeCloseTo(game.battle!.hero.maxEnergy * 0.5, 5);
+    // Stage startEnergy is full; camp HUD remains full after retreat.
+    expect(game.battle!.hero.energy).toBe(game.battle!.hero.maxEnergy);
 
     game.retreat();
     const hud = campHudEnergy(game);
