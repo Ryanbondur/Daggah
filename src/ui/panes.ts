@@ -109,6 +109,23 @@ function roundIconButton(opts: {
   return `<button type="button" class="${cls}" data-action="${opts.action}" aria-label="${escapeHtml(opts.label)}" title="${title}">${opts.icon}${opts.extra ?? ''}</button>`;
 }
 
+function campRiteChips(ctx: UIContext): string {
+  const lit = ctx.game.save.campRite;
+  const rites: { id: string; label: string }[] = [
+    { id: 'whetstone', label: 'Whetstone' },
+    { id: 'banner', label: 'Banner' },
+    { id: 'salve', label: 'Salve' },
+  ];
+  return `<div class="chip-row camp-rites" role="group" aria-label="Camp rite">
+    ${rites
+      .map(
+        (r) =>
+          `<button type="button" class="chip${r.id === lit ? ' on' : ''}" data-action="camp-rite" data-rite="${r.id}">${r.label}</button>`,
+      )
+      .join('')}
+  </div>`;
+}
+
 function renderCampGear(ctx: UIContext): string {
   const g = ctx.game;
   const slots = SLOTS.map((slot) => {
@@ -162,6 +179,7 @@ function renderCampGear(ctx: UIContext): string {
   /* Quests live on the persistent side Quest Hub button (not mixed into Gear).
      Bottom-left: compact CP + key combat stats (fills the hole left by the quest strip). */
   return `<div class="gear-grid">${slots}</div>
+    ${campRiteChips(ctx)}
     <div class="bottom-row">
       <div class="gear-readout-stack">
         ${gearCombatReadoutHtml(g.totals)}

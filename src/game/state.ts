@@ -39,6 +39,8 @@ import type { DailyQuestSave } from '../data/quests';
 import { dailyQuestsForDay, normalizeDailyQuestSave } from '../data/quests';
 import type { DailyShopSave } from './shop';
 import { defaultDailyShop, normalizeDailyShop } from './shop';
+import type { CampRiteId } from './campRite';
+import { normalizeCampRite } from './campRite';
 
 /**
  * Stable localStorage key (not versioned).
@@ -250,6 +252,11 @@ export interface SaveData {
    */
   gearPresets: (GearPreset | null)[];
   /**
+   * Camp prep chip for the next stage push only.
+   * Dungeons and 4v4 ignore it. Does not appear on the CP sheet.
+   */
+  campRite: CampRiteId;
+  /**
    * Account cosmetics that persist across seasons (Clanforged crest, etc.).
    * Season reset keeps this block — see Game.resetSeasonLocal.
    */
@@ -295,6 +302,7 @@ export function defaultSave(now = Date.now()): SaveData {
       landscapePhoneUi: true,
       repeatStage: false,
     },
+    campRite: 'salve',
     createdAt: now,
     clanTokens: 0,
     clanTokensEarnedToday: 0,
@@ -809,6 +817,7 @@ export function normalizeParsedSave(
       primary: sanitizePrimary(parsed.primary, loadout),
       seenSkills: sanitizeSeen(parsed.seenSkills, 'Warrior') ?? fresh.seenSkills,
       ...migrateClanFields(parsed, fresh, now),
+      campRite: normalizeCampRite((parsed as Partial<SaveData>).campRite),
       savedAt: typeof parsed.savedAt === 'number' ? parsed.savedAt : now,
       nightscarPity: normalizeNightscarPity(parsed.nightscarPity),
     };
@@ -839,6 +848,7 @@ export function normalizeParsedSave(
         ...DEFAULT_LOADOUT[parsed.heroClass],
       ],
       ...migrateClanFields(parsed, fresh, now),
+      campRite: normalizeCampRite(parsed.campRite),
       savedAt: typeof parsed.savedAt === 'number' ? parsed.savedAt : now,
       nightscarPity: normalizeNightscarPity(parsed.nightscarPity),
     };

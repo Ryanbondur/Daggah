@@ -1198,6 +1198,10 @@ export function mountUI(
         }
         break;
       }
+      case 'camp-rite':
+        game.setCampRite(String(d.rite ?? ''));
+        ctx.render();
+        break;
       case 'open-daily-shop':
         ctx.openDailyShop();
         break;
