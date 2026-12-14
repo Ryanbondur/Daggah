@@ -320,7 +320,6 @@ export function mountUI(
       <button type="button" class="battle-btn" id="battle-btn" data-action="battle" aria-label="Battle" title="Battle">
         ${safeImg(asset('ui/battle-button.webp'), { className: 'frame-img', fallback: 'crest', width: 278, height: 320 })}
         <span class="skill-face">${safeImg(iconFallbackUri(), { id: 'battle-skill', width: 64, height: 64 })}</span>
-        <span class="auto-face" aria-hidden="true"></span>
         <span class="cost" id="battle-cost">Battle</span>
       </button>
     </nav>
