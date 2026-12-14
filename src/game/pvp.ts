@@ -40,6 +40,11 @@ export const PVP_SWING_S = 2.15;
 export const PVP_CD_MUL = 1.4;
 /** Ultimate skill multiplier (was 2.4). */
 export const PVP_ULT_MUL = 2.0;
+/**
+ * Watched-fight call: each ally's next primary deals this much more to the called foe.
+ * Skip with no call keeps today's sim.
+ */
+export const PVP_CALL_PRIMARY_BONUS = 0.08;
 
 /**
  * 4v4 AoE splash fractions by lane steps from the focused target.
@@ -123,7 +128,7 @@ export interface PvpFighter {
 }
 
 export interface PvpEvent {
-  t: 'hit' | 'skill' | 'kill' | 'end';
+  t: 'hit' | 'skill' | 'kill' | 'call' | 'end';
   text: string;
   time: number;
   /** Structured fields for the post-match replay strip. */
@@ -438,6 +443,11 @@ export function simulatePvp(
     matchBandLabel?: string;
     /** True for cross-device peer matches (AI roster fillers allowed; rivals are real). */
     liveMatch?: boolean;
+    /**
+     * Enemy fighter name called during the watch window.
+     * Each ally's next primary deals {@link PVP_CALL_PRIMARY_BONUS} more to them.
+     */
+    callTargetName?: string | null;
   } = {
     bracket: 'veteran',
     challengeUp: false,
@@ -453,6 +463,19 @@ export function simulatePvp(
   let enemyKills = 0;
   let time = 0;
   const dt = 0.25;
+  const callName = meta.callTargetName?.trim() || null;
+  /** Ally fighter ids that already spent their called-primary bonus. */
+  const callSpent = new Set<string>();
+  if (callName) {
+    log.push({
+      t: 'call',
+      text: `Called ${callName}.`,
+      time: 0,
+      target: callName,
+      targetTeam: 'enemy',
+      team: 'ally',
+    });
+  }
 
   const living = (team: 'ally' | 'enemy') => fighters.filter((f) => f.team === team && !f.dead);
   const opponents = (f: PvpFighter) => living(f.team === 'ally' ? 'enemy' : 'ally');
@@ -493,8 +516,7 @@ export function simulatePvp(
       const foes = opponents(f);
       if (!foes.length) continue;
       foes.sort((a, b) => Math.abs(a.x - f.x) - Math.abs(b.x - f.x));
-      const target = foes[0];
-
+      let target = foes[0]!;
       // Skill AI: primary if ready and energy, else first ready active.
       let cast: SkillId | null = null;
       const prim = f.primary;
@@ -511,16 +533,39 @@ export function simulatePvp(
           break;
         }
       }
+      // Called foe: ally primaries prefer them while they live.
+      if (
+        cast &&
+        cast === prim &&
+        f.team === 'ally' &&
+        callName &&
+        !callSpent.has(f.id)
+      ) {
+        const called = foes.find((o) => o.name === callName);
+        if (called) target = called;
+      }
       if (cast) {
         const cost = skillCost(f, cast);
         f.energy -= cost;
         f.energy = Math.min(f.maxEnergy, f.energy + ENERGY_ON_SKILL);
         f.cd[cast] = skillCd(f, cast);
-        const mul = skillMul(cast);
+        let mul = skillMul(cast);
+        let callAmp = false;
+        if (
+          cast === prim &&
+          f.team === 'ally' &&
+          callName &&
+          target.name === callName &&
+          !callSpent.has(f.id)
+        ) {
+          mul *= 1 + PVP_CALL_PRIMARY_BONUS;
+          callSpent.add(f.id);
+          callAmp = true;
+        }
         const { dmg, crit } = dealDamage(f, target, mul, rng);
         log.push({
           t: 'skill',
-          text: `${f.name} ${SKILL_BY_ID[cast].name} → ${target.name} ${dmg}${crit ? '!' : ''}`,
+          text: `${f.name} ${SKILL_BY_ID[cast].name} → ${target.name} ${dmg}${crit ? '!' : ''}${callAmp ? ' (call)' : ''}`,
           time,
           actor: f.name,
           actorClass: f.heroClass,
