@@ -211,6 +211,14 @@ export interface SaveData {
   clanCapePity: number;
   /** Recent live matchIds that already claimed a Clan chest (dedupe). */
   clanChestClaimIds: string[];
+  /** Gold-bought Clan chests today (Raid duel shop; separate from 4v4 8/day). */
+  shopClanChestsToday: number;
+  shopClanChestDayKey: string;
+  /** Raid duel matches completed today. */
+  raidDuelMatchesToday: number;
+  /** System gold earned from Raid duel wins today. */
+  raidDuelSystemGoldToday: number;
+  raidDuelDayKey: string;
   clan: ClanData | null;
   /**
    * Stable id for this save's human in shared clan halls.
@@ -349,6 +357,11 @@ export function defaultSave(now = Date.now()): SaveData {
     clanChestDayKey: new Date(now).toISOString().slice(0, 10),
     clanCapePity: 0,
     clanChestClaimIds: [],
+    shopClanChestsToday: 0,
+    shopClanChestDayKey: new Date(now).toISOString().slice(0, 10),
+    raidDuelMatchesToday: 0,
+    raidDuelSystemGoldToday: 0,
+    raidDuelDayKey: new Date(now).toISOString().slice(0, 10),
     clan: null,
     clanHumanId: '',
     livingAiWorld: null,
@@ -661,6 +674,11 @@ function migrateClanFields(parsed: Partial<SaveData>, fresh: SaveData, now: numb
   | 'clanChestDayKey'
   | 'clanCapePity'
   | 'clanChestClaimIds'
+  | 'shopClanChestsToday'
+  | 'shopClanChestDayKey'
+  | 'raidDuelMatchesToday'
+  | 'raidDuelSystemGoldToday'
+  | 'raidDuelDayKey'
   | 'clan'
   | 'clanHumanId'
   | 'livingAiWorld'
@@ -758,6 +776,17 @@ function migrateClanFields(parsed: Partial<SaveData>, fresh: SaveData, now: numb
           .map((x) => x.trim().slice(0, 48))
           .slice(-32)
       : [],
+    shopClanChestsToday: normalizeNonNegInt(parsed.shopClanChestsToday, 2),
+    shopClanChestDayKey:
+      typeof parsed.shopClanChestDayKey === 'string' && parsed.shopClanChestDayKey
+        ? parsed.shopClanChestDayKey
+        : day,
+    raidDuelMatchesToday: normalizeNonNegInt(parsed.raidDuelMatchesToday, 5),
+    raidDuelSystemGoldToday: normalizeNonNegInt(parsed.raidDuelSystemGoldToday, 40_000),
+    raidDuelDayKey:
+      typeof parsed.raidDuelDayKey === 'string' && parsed.raidDuelDayKey
+        ? parsed.raidDuelDayKey
+        : day,
     clan,
     clanHumanId:
       typeof parsed.clanHumanId === 'string' && parsed.clanHumanId.trim()
