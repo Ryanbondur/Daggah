@@ -100,10 +100,35 @@ async function boot(page) {
     g.save.tutorial.everCompleted = true;
     g.save.tutorial.skipped = true;
     g.muted = true;
+    // Show Last fight so the footer matches the 5-button row players use.
+    g.lastFight = {
+      kind: 'stage',
+      title: 'Act 1-1 Ember Hollow',
+      success: true,
+      duration: 12,
+      deaths: 0,
+      dpsBoard: [],
+      koOrder: [],
+      loot: [],
+    };
     g.changed();
   });
   await page.waitForTimeout(250);
   await dismiss(page);
+}
+
+async function shotClip(page, file, box, pad = 10) {
+  if (!box) return;
+  const vp = page.viewportSize();
+  await page.screenshot({
+    path: file,
+    clip: {
+      x: Math.max(0, box.x - pad),
+      y: Math.max(0, box.y - pad),
+      width: Math.min((vp?.width ?? 390) - Math.max(0, box.x - pad), box.width + pad * 2),
+      height: Math.min((vp?.height ?? 844) - Math.max(0, box.y - pad), box.height + pad * 2),
+    },
+  });
 }
 
 async function main() {
@@ -123,44 +148,47 @@ async function main() {
     });
     const page = await context.newPage();
     await boot(page);
-    await page.locator('#nav [data-tab="camp"]').click();
+    await page.locator('#nav [data-tab="camp"]').click({ force: true });
     await page.waitForTimeout(200);
+    await dismiss(page);
     await page.locator('[data-action="camp-pane"][data-pane="gear"]').click().catch(() => {});
     await page.waitForSelector('.gear-combat-readout', { timeout: 8000 });
+    await page.waitForSelector('[data-action="hero"]', { timeout: 8000 });
     await page.waitForTimeout(200);
 
     const full = path.join(OUT, `${PHASE}-${vp.name}.png`);
     await page.screenshot({ path: full });
 
-    const plaque = page.locator('.gear-combat-readout');
-    const box = await plaque.boundingBox();
-    if (box) {
-      const pad = 12;
-      await page.screenshot({
-        path: path.join(OUT, `${PHASE}-${vp.name}-plaque.png`),
-        clip: {
-          x: Math.max(0, box.x - pad),
-          y: Math.max(0, box.y - pad),
-          width: Math.min(vp.width - Math.max(0, box.x - pad), box.width + pad * 2),
-          height: Math.min(vp.height - Math.max(0, box.y - pad), box.height + pad * 2),
-        },
-      });
-    }
+    await shotClip(
+      page,
+      path.join(OUT, `${PHASE}-${vp.name}-plaque.png`),
+      await page.locator('.gear-combat-readout').boundingBox(),
+      12,
+    );
 
-    // Pane crop: parchment with tabs + gear + stats
     const pane = page.locator('.pane-inner');
-    const paneBox = await pane.boundingBox();
-    if (paneBox) {
-      await page.screenshot({
-        path: path.join(OUT, `${PHASE}-${vp.name}-pane.png`),
-        clip: {
-          x: paneBox.x,
-          y: paneBox.y,
-          width: paneBox.width,
-          height: paneBox.height,
-        },
-      });
-    }
+    await shotClip(page, path.join(OUT, `${PHASE}-${vp.name}-pane.png`), await pane.boundingBox(), 0);
+
+    const footer = page.locator('.bottom-row');
+    await shotClip(
+      page,
+      path.join(OUT, `${PHASE}-${vp.name}-buttons.png`),
+      await footer.boundingBox(),
+      8,
+    );
+
+    await page.locator('[data-action="hero"]').click();
+    await page.waitForSelector('.hero-sheet, .sheet.hero-sheet, .hero-stat-list', { timeout: 8000 });
+    await page.waitForTimeout(150);
+    await page.screenshot({ path: path.join(OUT, `${PHASE}-${vp.name}-hero-sheet.png`) });
+    const sheet = page.locator('.hero-sheet, .modal .sheet').first();
+    await shotClip(
+      page,
+      path.join(OUT, `${PHASE}-${vp.name}-hero-sheet-crop.png`),
+      await sheet.boundingBox(),
+      6,
+    );
+    await dismiss(page);
 
     console.log(`wrote ${PHASE} ${vp.name}`);
     await context.close();

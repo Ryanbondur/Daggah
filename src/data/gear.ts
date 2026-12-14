@@ -16,7 +16,7 @@ import type {
   WeaponType,
   ArmorType,
 } from './types';
-import { STAT_KEYS } from './types';
+import { STAT_KEYS, STAT_SUFFIX } from './types';
 import { PLAYSTYLES, playstyleCommitted } from './skills';
 import { heroBaseStats } from './xp';
 import { CLASS_WEAPON_TYPE, STARTER_WEAPON_NAME, weaponBaseNames } from './weapons';
@@ -1142,7 +1142,7 @@ export function estimateStageRecCp(level: number): number {
 }
 
 export function formatStat(key: StatKey, value: number): string {
-  const suffix = key === 'critRate' || key === 'critDmg' || key === 'skillPower' || key === 'haste' ? '%' : '';
+  const suffix = STAT_SUFFIX[key] ?? '';
   const v = Number.isInteger(value) ? String(value) : value.toFixed(1);
   return `${v}${suffix}`;
 }

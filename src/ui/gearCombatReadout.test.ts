@@ -1,34 +1,39 @@
 import { describe, expect, it } from 'vitest';
-import { computeHero, rollCape, rollItem, starterGear, type Gear } from '../data/gear';
+import { computeHero, formatStat, rollCape, rollItem, starterGear, type Gear } from '../data/gear';
+import { STAT_HINT, STAT_LABEL } from '../data/types';
 import { mulberry32 } from '../game/rng';
 import { bestSetPieceCount, gearCombatReadoutHtml } from './gearCombatReadout';
 
 describe('gearCombatReadoutHtml', () => {
-  it('shows CP plus primary and secondary stats from computeHero totals', () => {
+  it('shows Combat Power plus readable primary and secondary labels', () => {
     const gear = starterGear('Warrior');
     const totals = computeHero(5, gear, 'Warrior');
     const html = gearCombatReadoutHtml(totals, { gear });
     expect(html).toContain('gear-combat-readout');
     expect(html).toContain('aria-label="Combat power and key stats"');
-    expect(html).toContain('>CP</span>');
+    expect(html).toContain('>Combat Power</span>');
     expect(html).toContain(totals.cp.toLocaleString('en-US'));
-    expect(html).toContain('>ATK</span>');
-    expect(html).toContain('>DEF</span>');
-    expect(html).toContain('>HP</span>');
-    expect(html).toContain('>EN</span>');
-    expect(html).toContain('title="Energy Regen"');
+    expect(html).toContain('>Attack</span>');
+    expect(html).toContain('>Defense</span>');
+    expect(html).toContain('>Health</span>');
+    expect(html).toContain('>Energy</span>');
+    expect(html).toContain(formatStat('energyRegen', Math.round(totals.stats.energyRegen * 10) / 10));
     expect(html).toContain('gcr-secondary');
-    expect(html).toContain('>CRT</span>');
-    expect(html).toContain('>CDMG</span>');
-    expect(html).toContain('>HST</span>');
-    expect(html).toContain('>SKL</span>');
-    expect(html).toContain('>SET</span>');
+    expect(html).toContain('>Crit</span>');
+    expect(html).toContain('>Crit Dmg</span>');
+    expect(html).toContain('>Atk Speed</span>');
     expect(html).toContain('>CDR</span>');
+    expect(html).toContain('>AP</span>');
+    expect(html).toContain('>Set</span>');
+    expect(html).toContain(STAT_HINT.critRate);
+    expect(html).toContain(STAT_HINT.skillPower);
     expect(html).toContain(`${bestSetPieceCount(gear)}/6`);
+    expect(html).toContain('data-action="stat-tip"');
+    expect(html).toContain(`data-tip="${STAT_HINT.atk}"`);
     expect(html).toContain(formatExpect(totals.stats.critRate, true));
   });
 
-  it('updates when gear raises CP', () => {
+  it('updates when gear raises Combat Power', () => {
     const base = computeHero(8, starterGear('Ranger'), 'Ranger');
     const upgraded = { ...starterGear('Ranger') };
     const weapon = upgraded.weapon!;
@@ -43,7 +48,7 @@ describe('gearCombatReadoutHtml', () => {
     expect(html).not.toContain(`>${base.cp.toLocaleString('en-US')}</b>`);
   });
 
-  it('reflects set piece count and CDR from set bonuses', () => {
+  it('reflects set piece count and Cooldown from set bonuses', () => {
     const rng = mulberry32(42);
     const gear: Gear = {};
     for (const slot of ['weapon', 'chest', 'helmet', 'shoulders', 'gloves', 'boots'] as const) {
@@ -63,7 +68,7 @@ describe('gearCombatReadoutHtml', () => {
     expect(html).toContain('>5%</b>');
   });
 
-  it('shows cape haste and CDR in the secondary grid', () => {
+  it('shows cape Attack Speed and Cooldown in the secondary grid', () => {
     const gear = starterGear('Ranger');
     const cape = rollCape(mulberry32(7), {
       gearLevel: 12,
@@ -87,6 +92,21 @@ describe('gearCombatReadoutHtml', () => {
 describe('bestSetPieceCount', () => {
   it('returns 0 for starter non-set gear', () => {
     expect(bestSetPieceCount(starterGear('Mage'))).toBe(0);
+  });
+});
+
+describe('shared STAT_LABEL', () => {
+  it('uses MMO / LoL familiar names for hero and compare sheets', () => {
+    expect(STAT_LABEL.atk).toBe('Attack');
+    expect(STAT_LABEL.def).toBe('Defense');
+    expect(STAT_LABEL.hp).toBe('Health');
+    expect(STAT_LABEL.critRate).toBe('Crit Chance');
+    expect(STAT_LABEL.critDmg).toBe('Crit Damage');
+    expect(STAT_LABEL.haste).toBe('Attack Speed');
+    expect(STAT_LABEL.skillPower).toBe('Ability Power');
+    expect(STAT_LABEL.energyRegen).toBe('Energy Regen');
+    expect(formatStat('energyRegen', 0.9)).toBe('0.9/s');
+    expect(formatStat('critRate', 6.5)).toBe('6.5%');
   });
 });
 

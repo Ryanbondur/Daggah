@@ -1,25 +1,57 @@
 import { formatStat, setCounts, type Gear, type HeroTotals } from '../data/gear';
-import type { StatKey } from '../data/types';
+import { STAT_HINT, type StatKey } from '../data/types';
+import { escapeHtml } from './escape';
 import { fmt } from './context';
 
-const PRIMARY: { key: StatKey; label: string; title: string }[] = [
-  { key: 'atk', label: 'ATK', title: 'Attack' },
-  { key: 'def', label: 'DEF', title: 'Defense' },
-  { key: 'hp', label: 'HP', title: 'Hit Points' },
-  { key: 'energyRegen', label: 'EN', title: 'Energy Regen' },
+const PRIMARY: StatKey[] = ['atk', 'def', 'hp', 'energyRegen'];
+
+/**
+ * Compact plaque labels: clear for MMO / LoL players, short enough for 667-wide
+ * landscape. Full names live on the Hero sheet via STAT_LABEL.
+ */
+/** Compact plaque: short but LoL/MMO-familiar. Full names on Hero sheet + tips. */
+const PANEL_LABEL: Record<StatKey, string> = {
+  atk: 'Attack',
+  def: 'Defense',
+  hp: 'Health',
+  critRate: 'Crit',
+  critDmg: 'Crit Dmg',
+  skillPower: 'AP',
+  haste: 'Atk Speed',
+  energyRegen: 'Energy',
+};
+
+const POWER_HINT = 'Combat Power summary from your Attack, Defense, Health, and secondary stats.';
+const SET_HINT = 'Highest set pieces equipped. Bonuses unlock at 2, 4, and 6.';
+const CDR_HINT = 'Cooldown Reduction shortens skill cooldowns.';
+
+type SecRow =
+  | { kind: 'stat'; key: StatKey }
+  | { kind: 'cdr' }
+  | { kind: 'set' };
+
+/** Ranked for MMO / LoL players. No invented armor pen; lifesteal is cape-only, not listed. */
+const SECONDARY: SecRow[] = [
+  { kind: 'stat', key: 'critRate' },
+  { kind: 'stat', key: 'critDmg' },
+  { kind: 'stat', key: 'haste' },
+  { kind: 'cdr' },
+  { kind: 'stat', key: 'skillPower' },
+  { kind: 'set' },
 ];
 
-/** Ranked by combat usefulness: crit → haste → skill → set progress → CDR. */
-const SECONDARY_STAT: {
-  key: StatKey;
+function tipAttr(text: string): string {
+  return `data-action="stat-tip" data-tip="${escapeHtml(text)}" role="button" tabindex="0"`;
+}
+
+function cell(opts: {
+  className: string;
   label: string;
-  title: string;
-}[] = [
-  { key: 'critRate', label: 'CRT', title: 'Crit Rate' },
-  { key: 'critDmg', label: 'CDMG', title: 'Crit Damage' },
-  { key: 'haste', label: 'HST', title: 'Haste' },
-  { key: 'skillPower', label: 'SKL', title: 'Skill Power' },
-];
+  value: string;
+  tip: string;
+}): string {
+  return `<button type="button" class="${opts.className}" ${tipAttr(opts.tip)} aria-label="${escapeHtml(opts.label)}: ${escapeHtml(opts.value)}. ${escapeHtml(opts.tip)}"><span class="gcr-k">${escapeHtml(opts.label)}</span><b class="gcr-v">${escapeHtml(opts.value)}</b></button>`;
+}
 
 function compactStat(key: StatKey, value: number): string {
   return formatStat(key, Math.round(value * 10) / 10);
@@ -46,31 +78,54 @@ export interface GearCombatReadoutOpts {
 }
 
 /**
- * Compact Gear-tab combat readout: CP + primary combat stats + secondary grid
- * from {@link computeHero}. Display-only — fills the parchment hole left of the
- * round utility buttons.
+ * Compact Gear-tab combat readout: Combat Power + primary combat stats + secondary grid
+ * from {@link computeHero}. Tap any stat for a one-line tip. Full list stays on Hero.
  */
 export function gearCombatReadoutHtml(totals: HeroTotals, opts: GearCombatReadoutOpts = {}): string {
-  const primary = PRIMARY.map(
-    ({ key, label, title }) =>
-      `<span class="gcr-stat" title="${title}"><span class="gcr-k">${label}</span><b class="gcr-v">${compactStat(key, totals.stats[key])}</b></span>`,
-  ).join('');
-
-  const secondaryStats = SECONDARY_STAT.map(
-    ({ key, label, title }) =>
-      `<span class="gcr-sec" title="${title}"><span class="gcr-k">${label}</span><b class="gcr-v">${compactStat(key, totals.stats[key])}</b></span>`,
+  const primary = PRIMARY.map((key) =>
+    cell({
+      className: 'gcr-stat',
+      label: PANEL_LABEL[key],
+      value: compactStat(key, totals.stats[key]),
+      tip: STAT_HINT[key],
+    }),
   ).join('');
 
   const setPieces = bestSetPieceCount(opts.gear ?? {});
   const cdr = totals.effects.globalCdPct;
-  const derived = [
-    `<span class="gcr-sec" title="Best set pieces"><span class="gcr-k">SET</span><b class="gcr-v">${setPieces}/6</b></span>`,
-    `<span class="gcr-sec" title="Cooldown reduction"><span class="gcr-k">CDR</span><b class="gcr-v">${pctLabel(cdr)}</b></span>`,
-  ].join('');
+  const secondary = SECONDARY.map((row) => {
+    if (row.kind === 'stat') {
+      return cell({
+        className: 'gcr-sec',
+        label: PANEL_LABEL[row.key],
+        value: compactStat(row.key, totals.stats[row.key]),
+        tip: STAT_HINT[row.key],
+      });
+    }
+    if (row.kind === 'cdr') {
+      return cell({
+        className: 'gcr-sec',
+        label: 'CDR',
+        value: pctLabel(cdr),
+        tip: CDR_HINT,
+      });
+    }
+    return cell({
+      className: 'gcr-sec',
+      label: 'Set',
+      value: `${setPieces}/6`,
+      tip: SET_HINT,
+    });
+  }).join('');
 
   return `<div class="gear-combat-readout" role="group" aria-label="Combat power and key stats">
-    <div class="gcr-power" title="Combat Power"><span class="gcr-k">CP</span><b class="gcr-v">${fmt(totals.cp)}</b></div>
+    ${cell({
+      className: 'gcr-power',
+      label: 'Combat Power',
+      value: fmt(totals.cp),
+      tip: POWER_HINT,
+    })}
     <div class="gcr-stats">${primary}</div>
-    <div class="gcr-secondary">${secondaryStats}${derived}</div>
+    <div class="gcr-secondary">${secondary}</div>
   </div>`;
 }

@@ -13,7 +13,8 @@ import {
   setCounts,
 } from '../data/gear';
 import type { CapeId, HeroClass, Item, RarityId, SetId, StatKey } from '../data/types';
-import { HERO_CLASSES, STAT_LABEL } from '../data/types';
+import { HERO_CLASSES, STAT_HINT, STAT_LABEL } from '../data/types';
+import { bestSetPieceCount } from './gearCombatReadout';
 import {
   missingSlotsForSet,
   type CraftCategory,
@@ -115,16 +116,25 @@ import {
 import { friendlyApiError, isRateLimitFailure } from '../util/apiErrors';
 import { gearHubTabRow, isGearHubTab, type GearHubTab } from './gearHub';
 
+/** Full character sheet order: core then secondary (MMO / LoL familiar). */
 const STAT_ORDER: StatKey[] = [
   'atk',
   'def',
   'hp',
+  'energyRegen',
   'critRate',
   'critDmg',
-  'skillPower',
   'haste',
-  'energyRegen',
+  'skillPower',
 ];
+
+const HERO_POWER_HINT = 'Combat Power summary from your Attack, Defense, Health, and secondary stats.';
+const HERO_SET_HINT = 'Highest set pieces equipped. Bonuses unlock at 2, 4, and 6.';
+const HERO_CDR_HINT = 'Cooldown Reduction shortens skill cooldowns.';
+
+function heroStatRow(label: string, value: string, tip: string): string {
+  return `<button type="button" class="row hero-stat-row" data-action="stat-tip" data-tip="${escapeHtml(tip)}" aria-label="${escapeHtml(label)}: ${escapeHtml(value)}. ${escapeHtml(tip)}"><span>${escapeHtml(label)}</span><b>${escapeHtml(value)}</b></button>`;
+}
 
 function friendlyAuthError(code: string): string {
   switch (code) {
@@ -615,9 +625,17 @@ export function showBag(ctx: UIContext): void {
 export function showHero(ctx: UIContext): void {
   const g = ctx.game;
   const t = computeHero(g.save.level, g.save.gear, g.save.heroClass, g.save.loadout);
-  const rows = STAT_ORDER.map(
-    (k) => `<div class="row"><span>${STAT_LABEL[k]}</span><b>${formatStat(k, Math.round(t.stats[k] * 10) / 10)}</b></div>`,
-  ).join('');
+  const setPieces = bestSetPieceCount(g.save.gear);
+  const cdr = Math.round(t.effects.globalCdPct * 10) / 10;
+  const cdrValue = Number.isInteger(cdr) ? `${cdr}%` : `${cdr.toFixed(1)}%`;
+  const rows = [
+    heroStatRow('Combat Power', fmt(t.cp), HERO_POWER_HINT),
+    ...STAT_ORDER.map((k) =>
+      heroStatRow(STAT_LABEL[k], formatStat(k, Math.round(t.stats[k] * 10) / 10), STAT_HINT[k]),
+    ),
+    heroStatRow('Cooldown', cdrValue, HERO_CDR_HINT),
+    heroStatRow('Set Bonus', `${setPieces}/6`, HERO_SET_HINT),
+  ].join('');
   const counts = setCounts(g.save.gear);
   const sets = (Object.keys(SETS) as SetId[])
     .filter((id) => (counts[id] ?? 0) > 0)
@@ -635,11 +653,11 @@ export function showHero(ctx: UIContext): void {
     })
     .join('');
   const el = ctx.openModal(
-    `<div class="sheet">
+    `<div class="sheet hero-sheet">
       <h2>${g.save.heroClass} - Lv.${g.save.level}</h2>
       <div class="body">
-        <div class="row"><span>Combat Power</span><b>${fmt(t.cp)}</b></div>
-        ${rows}
+        <h3>Stats</h3>
+        <div class="hero-stat-list" role="group" aria-label="Full character stats">${rows}</div>
         ${sets}
         <button type="button" class="chip" data-action="set-tracker" style="margin-top:2cqw">${
           g.simplifiedMenus ? 'Arsenal · sets &amp; fortune' : 'Set progress &amp; fortune'
@@ -654,9 +672,36 @@ export function showHero(ctx: UIContext): void {
     </div>`,
     { onDismiss: () => ctx.closeModal() },
   );
+  let heroTipTimer = 0;
+  const clearHeroTip = (): void => {
+    if (heroTipTimer) {
+      window.clearTimeout(heroTipTimer);
+      heroTipTimer = 0;
+    }
+    el.querySelectorAll('.hero-stat-tip').forEach((n) => n.remove());
+  };
+  const showHeroTip = (text: string): void => {
+    const tipText = text.trim();
+    if (!tipText) return;
+    clearHeroTip();
+    const tip = document.createElement('div');
+    tip.className = 'hero-stat-tip';
+    tip.setAttribute('role', 'status');
+    tip.textContent = tipText;
+    const list = el.querySelector('.hero-stat-list') ?? el.querySelector('.body') ?? el;
+    list.prepend(tip);
+    heroTipTimer = window.setTimeout(() => {
+      tip.remove();
+      heroTipTimer = 0;
+    }, 2200);
+  };
   el.addEventListener('click', (ev) => {
     const t = (ev.target as HTMLElement).closest('[data-action]') as HTMLElement | null;
     if (!t) return;
+    if (t.dataset.action === 'stat-tip') {
+      showHeroTip(t.dataset.tip ?? '');
+      return;
+    }
     if (t.dataset.action === 'close') ctx.closeModal();
     else if (t.dataset.action === 'set-tracker') {
       ctx.closeModal();
