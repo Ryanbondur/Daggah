@@ -309,15 +309,15 @@ export function mountUI(
         </span>
         <span class="quest-fab-bang" id="quest-fab-bang" hidden>!</span>
       </button>
+      <button type="button" class="quest-fab camp-chest-fab" id="camp-chest-fab" data-action="camp-chest" aria-label="Camp chest" title="Camp chest">
+        <span class="quest-fab-face" aria-hidden="true">
+          <span class="quest-fab-glyph">${ICON.chest}</span>
+          <span class="quest-fab-shine"></span>
+        </span>
+        <span class="quest-fab-bang" id="camp-chest-bang" hidden>!</span>
+      </button>
       <span class="hud-dps" id="hud-dps" aria-hidden="true">0.0</span>
     </div>
-    <button type="button" class="quest-fab camp-chest-fab" id="camp-chest-fab" data-action="camp-chest" aria-label="Camp chest" title="Camp chest">
-      <span class="quest-fab-face" aria-hidden="true">
-        <span class="quest-fab-glyph">${ICON.chest}</span>
-        <span class="quest-fab-shine"></span>
-      </span>
-      <span class="quest-fab-bang" id="camp-chest-bang" hidden>!</span>
-    </button>
     <section id="pane"></section>
     <nav id="nav">
       <button class="nav-btn" data-tab="camp">${safeImg(navIcon('camp'), { width: 160, height: 118 })}Camp</button>
@@ -579,7 +579,9 @@ export function mountUI(
   }
 
   function paintTutorialCoach(): void {
-    const step = game.save.classPicked && !modalEl ? game.tutorialStep : null;
+    /* Keep the plaque off the fight plane — combat chrome already owns the mid strip. */
+    const fighting = game.inBattle || game.mode === 'pvp';
+    const step = game.save.classPicked && !modalEl && !fighting ? game.tutorialStep : null;
     clearTutorialCoach();
     if (!step) {
       if (!game.tutorialIsActive) coachStepId = null;
@@ -598,12 +600,15 @@ export function mountUI(
   /** Avoid clearing the plaque (and measuring the ring) when the step did not change. */
   let coachPaintKey: string | null = null;
   function paintTutorialCoachIfNeeded(): void {
-    const step = game.save.classPicked && !modalEl ? game.tutorialStep : null;
+    const fighting = game.inBattle || game.mode === 'pvp';
+    const step = game.save.classPicked && !modalEl && !fighting ? game.tutorialStep : null;
     const key = step
       ? `${step.id}|${game.save.tutorial.step}|${ctx.tab}|${frame.classList.contains('landscape-phone') ? 1 : 0}`
-      : '';
+      : fighting
+        ? 'hidden-fight'
+        : '';
     const alive = !!frame.querySelector('#tut-coach');
-    if (coachPaintKey === key && (key === '' ? !alive : alive)) return;
+    if (coachPaintKey === key && (key === '' || key === 'hidden-fight' ? !alive : alive)) return;
     coachPaintKey = key;
     paintTutorialCoach();
   }
