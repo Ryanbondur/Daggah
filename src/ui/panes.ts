@@ -516,7 +516,7 @@ function renderRaidDuelCard(ctx: UIContext): string {
     <div class="raid-duel-head"><b>Raid duel</b><small>1v1 live</small></div>
     <div class="raid-duel-status">${status}</div>
     <div class="raid-duel-actions">
-      <button type="button" class="btn primary" data-action="raid-duel-queue" ${gate.ok ? '' : 'disabled'}>Queue</button>
+      <button type="button" class="btn gold" data-action="raid-duel-queue" ${gate.ok ? '' : 'disabled'}>Queue</button>
     </div>
   </div>`;
 }
