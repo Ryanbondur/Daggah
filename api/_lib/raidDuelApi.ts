@@ -143,14 +143,84 @@ function parseKitJson(raw: string): RaidDuelKit | null {
   }
 }
 
+async function phaseCompletion(matchId: string, userId: string): Promise<{
+  race: boolean;
+  raid: boolean;
+}> {
+  const rows = await sqlReports(matchId, userId);
+  return {
+    race: rows.some((r) => r.phase === 'race'),
+    raid: rows.some((r) => r.phase === 'raid'),
+  };
+}
+
+async function sqlReports(matchId: string, userId?: string) {
+  const { sql } = await import('./db');
+  if (userId) {
+    return sql<{ user_id: string; phase: string }>(
+      `select user_id, phase from raid_duel_reports where match_id = $1 and user_id = $2`,
+      [matchId, userId],
+    );
+  }
+  return sql<{ user_id: string; phase: string }>(
+    `select user_id, phase from raid_duel_reports where match_id = $1`,
+    [matchId],
+  );
+}
+
+function refundSidesFor(match: {
+  user_a: string;
+  user_b: string;
+  escrow_a: number;
+  escrow_b: number;
+}) {
+  return [
+    {
+      userId: match.user_a,
+      ownerKey: ownerKeyForUser(match.user_a),
+      escrow: match.escrow_a,
+    },
+    {
+      userId: match.user_b,
+      ownerKey: ownerKeyForUser(match.user_b),
+      escrow: match.escrow_b,
+    },
+  ];
+}
+
 async function settleRaidMatch(
   matchId: string,
-  opts: { forfeitUserId?: string | null; bothDisconnect?: boolean } = {},
+  opts: {
+    forfeitUserId?: string | null;
+    bothDisconnect?: boolean;
+    allowPending?: boolean;
+  } = {},
 ): Promise<Response> {
   const match = await getRaidMatch(matchId);
   if (!match) return json({ error: 'not_found' }, 404);
   if (match.status === 'settled' || match.status === 'void') {
     return json({ ok: true, status: match.status, match: publicRaidMatch(match, match.user_a) });
+  }
+
+  const forfeitUserId = opts.forfeitUserId ?? match.forfeit_user_id;
+  const bothAccepted = match.accepted_a && match.accepted_b;
+  const phasesDone = await bothPhasesDone(matchId);
+
+  // Block premature settle that would mint system gold / transfer stake
+  // unless forfeit, timeout void, or both phases reported after accept.
+  if (
+    !opts.bothDisconnect &&
+    !forfeitUserId &&
+    !opts.allowPending &&
+    (!bothAccepted || !phasesDone)
+  ) {
+    return json(
+      {
+        error: 'not_ready',
+        hint: 'Both players must accept and finish race + raid before settle.',
+      },
+      400,
+    );
   }
 
   const claimed = await claimSettle(matchId);
@@ -178,15 +248,16 @@ async function settleRaidMatch(
     });
     await settleMatchGold({
       matchId,
-      winnerUserId: match.user_a,
-      loserUserId: match.user_b,
-      winnerOwnerKey: ownerKeyForUser(match.user_a),
-      loserOwnerKey: ownerKeyForUser(match.user_b),
+      winnerUserId: null,
+      loserUserId: null,
+      winnerOwnerKey: null,
+      loserOwnerKey: null,
       escrowWinner: match.escrow_a,
       escrowLoser: match.escrow_b,
       payoutMul: 0,
       systemGoldWanted: 0,
       voidRefund: true,
+      refundSides: refundSidesFor(match),
     });
     return json({ ok: true, status: 'void', hint: 'Invalid kits; escrow refunded.' });
   }
@@ -200,18 +271,26 @@ async function settleRaidMatch(
   let systemWanted = 0;
   let voidRefund = false;
   let result: unknown = null;
-  let forfeitUserId = opts.forfeitUserId ?? match.forfeit_user_id;
 
   if (opts.bothDisconnect) {
     voidRefund = true;
     result = { reason: 'both_disconnect' };
   } else if (forfeitUserId) {
-    winnerUserId = forfeitUserId === match.user_a ? match.user_b : match.user_a;
-    const floor = systemGoldForMargin(0, true);
-    systemWanted = floor.systemGold;
-    aScore = winnerUserId === match.user_a ? 1 : 0;
-    bScore = winnerUserId === match.user_b ? 1 : 0;
-    result = { reason: 'forfeit', forfeitUserId, band: floor.band };
+    // Only pay out if the winner had accepted (escrowed). Otherwise void.
+    const winnerId = forfeitUserId === match.user_a ? match.user_b : match.user_a;
+    const winnerAccepted =
+      winnerId === match.user_a ? match.accepted_a : match.accepted_b;
+    if (!winnerAccepted && !bothAccepted) {
+      voidRefund = true;
+      result = { reason: 'forfeit_before_accept', forfeitUserId };
+    } else {
+      winnerUserId = winnerId;
+      const floor = systemGoldForMargin(0, true);
+      systemWanted = floor.systemGold;
+      aScore = winnerUserId === match.user_a ? 1 : 0;
+      bScore = winnerUserId === match.user_b ? 1 : 0;
+      result = { reason: 'forfeit', forfeitUserId, band: floor.band };
+    }
   } else {
     const sim = simulateRaidDuelMatch(kitA, kitB, Number(match.seed) || 1);
     aScore = sim.aScore;
@@ -250,13 +329,14 @@ async function settleRaidMatch(
     matchId,
     winnerUserId,
     loserUserId,
-    winnerOwnerKey: winnerUserId ? ownerKeyForUser(winnerUserId) : ownerKeyForUser(match.user_a),
-    loserOwnerKey: loserUserId ? ownerKeyForUser(loserUserId) : ownerKeyForUser(match.user_b),
+    winnerOwnerKey: winnerUserId ? ownerKeyForUser(winnerUserId) : null,
+    loserOwnerKey: loserUserId ? ownerKeyForUser(loserUserId) : null,
     escrowWinner,
     escrowLoser,
     payoutMul: voidRefund ? 0 : payoutMul,
     systemGoldWanted: systemWanted,
     voidRefund,
+    refundSides: refundSidesFor(match),
   });
 
   await recordPairFight(match.user_a, match.user_b, matchId);
@@ -366,13 +446,33 @@ export async function POST(request: Request): Promise<Response> {
     if (action === 'status') {
       const active = await findActiveRaidMatch(user.id);
       if (active) {
-        if (matchTimedOut(active)) {
-          // Silent forfeit for the side that has not finished — both timed out → void.
-          const reports = await bothPhasesDone(active.id);
-          if (!reports && active.status === 'active') {
-            // Treat as both stalled → void if neither finished; else forfeit incomplete side.
-            return settleRaidMatch(active.id, { bothDisconnect: true });
+        if (matchTimedOut(active) && (active.status === 'active' || active.status === 'pending_accept')) {
+          if (!active.accepted_a && !active.accepted_b) {
+            return settleRaidMatch(active.id, { bothDisconnect: true, allowPending: true });
           }
+          if (active.status === 'pending_accept') {
+            // Accept timeout: whoever didn't accept forfeits if the other did.
+            if (active.accepted_a !== active.accepted_b) {
+              const slow = active.accepted_a ? active.user_b : active.user_a;
+              await markForfeit(active.id, slow);
+              return settleRaidMatch(active.id, { forfeitUserId: slow, allowPending: true });
+            }
+            return settleRaidMatch(active.id, { bothDisconnect: true, allowPending: true });
+          }
+          const aDone = await phaseCompletion(active.id, active.user_a);
+          const bDone = await phaseCompletion(active.id, active.user_b);
+          const aComplete = aDone.race && aDone.raid;
+          const bComplete = bDone.race && bDone.raid;
+          if (aComplete && !bComplete) {
+            await markForfeit(active.id, active.user_b);
+            return settleRaidMatch(active.id, { forfeitUserId: active.user_b });
+          }
+          if (bComplete && !aComplete) {
+            await markForfeit(active.id, active.user_a);
+            return settleRaidMatch(active.id, { forfeitUserId: active.user_a });
+          }
+          // Neither finished (or both somehow incomplete after grace) → void + refund.
+          return settleRaidMatch(active.id, { bothDisconnect: true, allowPending: true });
         }
         return json({ ok: true, status: active.status, match: publicRaidMatch(active, user.id) });
       }
@@ -515,7 +615,7 @@ export async function POST(request: Request): Promise<Response> {
       }
       if (phase === 'forfeit') {
         await markForfeit(matchId, user.id);
-        return settleRaidMatch(matchId, { forfeitUserId: user.id });
+        return settleRaidMatch(matchId, { forfeitUserId: user.id, allowPending: true });
       }
       if (match.status !== 'active') {
         return json({ error: 'not_active', hint: 'Accept the match first.' }, 400);
@@ -542,7 +642,7 @@ export async function POST(request: Request): Promise<Response> {
         return json({ error: 'forbidden' }, 403);
       }
       await markForfeit(matchId, user.id);
-      return settleRaidMatch(matchId, { forfeitUserId: user.id });
+      return settleRaidMatch(matchId, { forfeitUserId: user.id, allowPending: true });
     }
 
     if (action === 'settle') {
@@ -553,6 +653,8 @@ export async function POST(request: Request): Promise<Response> {
       if (match.user_a !== user.id && match.user_b !== user.id) {
         return json({ error: 'forbidden' }, 403);
       }
+      // Client settle is only a nudge — server still requires accept + phases
+      // (or forfeit / timeout paths).
       return settleRaidMatch(matchId);
     }
 

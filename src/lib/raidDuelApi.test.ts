@@ -284,6 +284,19 @@ describe('raid duel API (PGlite)', () => {
     expect(save.gold).toBe(50_000 - RAID_DUEL_SHOP_CHEST_PRICE * 2);
   });
 
+  it('rejects premature settle before accept/phases', async () => {
+    const a = await register('raid_early_a');
+    const b = await register('raid_early_b');
+    await seedSave(a.userId, { gold: 20_000, clanCode: 'EARL01' });
+    await seedSave(b.userId, { gold: 20_000, clanCode: 'EARL02' });
+    await postRaid(a.token, { action: 'enqueue' });
+    const qb = await postRaid(b.token, { action: 'enqueue' });
+    const matchId = ((await qb.json()) as { match: { matchId: string } }).match.matchId;
+    const early = await postRaid(a.token, { action: 'settle', matchId });
+    expect(early.status).toBe(400);
+    expect((await early.json()).error).toBe('not_ready');
+  });
+
   it('rejects double-queue while in active match', async () => {
     const a = await register('raid_busy_a');
     const b = await register('raid_busy_b');

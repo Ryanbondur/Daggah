@@ -218,19 +218,43 @@ export async function tryFormRaidMatch(userId: string, nowMs = Date.now()): Prom
     !!partner.clan_code &&
     ticket.clan_code === partner.clan_code;
 
+  // Atomically claim both queue rows (delete must remove exactly 2) then insert.
+  // If another poll already paired one player, deleted < 2 and we abort.
+  const claimed = await sql<{ user_id: string }>(
+    `delete from raid_duel_queue
+     where user_id = any($1::text[])
+     returning user_id`,
+    [[ticket.user_id, partner.user_id]],
+  );
+  if (claimed.length !== 2) {
+    // Put ourselves back if we were removed alone.
+    if (claimed.some((r) => r.user_id === ticket.user_id)) {
+      await upsertRaidQueue({
+        userId: ticket.user_id,
+        displayName: ticket.display_name,
+        clanCode: ticket.clan_code,
+        cp: ticket.cp,
+        kitJson: ticket.kit_json,
+      });
+    }
+    if (claimed.some((r) => r.user_id === partner.user_id)) {
+      await upsertRaidQueue({
+        userId: partner.user_id,
+        displayName: partner.display_name,
+        clanCode: partner.clan_code,
+        cp: partner.cp,
+        kitJson: partner.kit_json,
+      });
+    }
+    return { match: null, ticket: await getRaidQueue(userId), cancelledEmpty: false };
+  }
+
   const rows = await sql<RaidMatchRow>(
-    `with inserted as (
-       insert into raid_duel_matches
-         (id, seed, status, band_label, user_a, user_b, name_a, name_b,
-          clan_a, clan_b, cp_a, cp_b, kit_a, kit_b, same_clan, created_at)
-       values ($1,$2,'pending_accept',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14, now())
-       returning ${MATCH_COLS}
-     ),
-     removed as (
-       delete from raid_duel_queue where user_id = any($15::text[])
-       returning user_id
-     )
-     select * from inserted`,
+    `insert into raid_duel_matches
+       (id, seed, status, band_label, user_a, user_b, name_a, name_b,
+        clan_a, clan_b, cp_a, cp_b, kit_a, kit_b, same_clan, created_at)
+     values ($1,$2,'pending_accept',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14, now())
+     returning ${MATCH_COLS}`,
     [
       id,
       seed,
@@ -246,7 +270,6 @@ export async function tryFormRaidMatch(userId: string, nowMs = Date.now()): Prom
       ticket.kit_json,
       partner.kit_json,
       sameClan,
-      [ticket.user_id, partner.user_id],
     ],
   );
   return { match: rows[0] ?? null, ticket: null, cancelledEmpty: false };
@@ -331,11 +354,19 @@ export async function bothPhasesDone(matchId: string): Promise<boolean> {
 }
 
 export async function claimSettle(matchId: string): Promise<boolean> {
+  // Also reclaim stuck `settling` rows older than report grace so a crashed
+  // worker cannot permanently lock escrow.
   const rows = await sql<{ id: string }>(
     `update raid_duel_matches set status = 'settling'
-     where id = $1 and status = any($2::text[])
+     where id = $1 and (
+       status = any($2::text[])
+       or (
+         status = 'settling'
+         and coalesce(accepted_at, created_at) < now() - ($3::text || ' seconds')::interval
+       )
+     )
      returning id`,
-    [matchId, ['active', 'pending_accept']],
+    [matchId, ['active', 'pending_accept'], String(RAID_DUEL_REPORT_GRACE_S)],
   );
   return !!rows[0];
 }

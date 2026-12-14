@@ -87,29 +87,6 @@ async function insertLedger(
   },
 ): Promise<boolean> {
   const id = `rdl_${randomUUID().replace(/-/g, '').slice(0, 18)}`;
-  try {
-    const rows = await q<{ id: string }>(
-      `insert into raid_duel_ledger
-         (id, match_id, user_id, kind, amount, gold_before, gold_after, meta, created_at)
-       values ($1,$2,$3,$4,$5,$6,$7,$8, now())
-       on conflict do nothing
-       returning id`,
-      [
-        id,
-        opts.matchId,
-        opts.userId,
-        opts.kind,
-        opts.amount,
-        opts.goldBefore,
-        opts.goldAfter,
-        opts.meta ? JSON.stringify(opts.meta) : null,
-      ],
-    );
-    // Partial unique index may not fire ON CONFLICT without constraint name on all engines.
-    if (rows[0]) return true;
-  } catch {
-    /* fall through to existence check */
-  }
   if (opts.matchId) {
     const existing = await q<{ id: string }>(
       `select id from raid_duel_ledger
@@ -117,6 +94,8 @@ async function insertLedger(
       [opts.matchId, opts.userId, opts.kind],
     );
     if (existing[0]) return false;
+  }
+  try {
     await q(
       `insert into raid_duel_ledger
          (id, match_id, user_id, kind, amount, gold_before, gold_after, meta, created_at)
@@ -133,23 +112,17 @@ async function insertLedger(
       ],
     );
     return true;
+  } catch {
+    if (opts.matchId) {
+      const existing = await q<{ id: string }>(
+        `select id from raid_duel_ledger
+         where match_id = $1 and user_id = $2 and kind = $3 limit 1`,
+        [opts.matchId, opts.userId, opts.kind],
+      );
+      if (existing[0]) return false;
+    }
+    throw new Error('ledger_insert_failed');
   }
-  await q(
-    `insert into raid_duel_ledger
-       (id, match_id, user_id, kind, amount, gold_before, gold_after, meta, created_at)
-     values ($1,$2,$3,$4,$5,$6,$7,$8, now())`,
-    [
-      id,
-      opts.matchId,
-      opts.userId,
-      opts.kind,
-      opts.amount,
-      opts.goldBefore,
-      opts.goldAfter,
-      opts.meta ? JSON.stringify(opts.meta) : null,
-    ],
-  );
-  return true;
 }
 
 export type EscrowResult =
@@ -165,6 +138,9 @@ export async function escrowGoldForMatch(opts: {
   escrow?: number;
 }): Promise<EscrowResult> {
   return withTransaction(async (q) => {
+    // Lock save first so concurrent accepts cannot double-debit.
+    const row = await lockSave(q, opts.ownerKey);
+    if (!row) return { ok: false, error: 'missing_save', hint: 'Sync your save first.' };
     const existing = await q<{ amount: number; gold_after: number }>(
       `select amount, gold_after from raid_duel_ledger
        where match_id = $1 and user_id = $2 and kind = 'escrow' limit 1`,
@@ -177,8 +153,6 @@ export async function escrowGoldForMatch(opts: {
         goldAfter: existing[0].gold_after,
       };
     }
-    const row = await lockSave(q, opts.ownerKey);
-    if (!row) return { ok: false, error: 'missing_save', hint: 'Sync your save first.' };
     const save = parseSave(row.payload);
     if (!save) return { ok: false, error: 'bad_save' };
     const gold = asInt(save.gold);
@@ -199,7 +173,7 @@ export async function escrowGoldForMatch(opts: {
     const goldAfter = gold - escrow;
     save.gold = goldAfter;
     await writeSave(q, opts.ownerKey, save, row.schema_version);
-    await insertLedger(q, {
+    const inserted = await insertLedger(q, {
       matchId: opts.matchId,
       userId: opts.userId,
       kind: 'escrow',
@@ -208,6 +182,24 @@ export async function escrowGoldForMatch(opts: {
       goldAfter,
       meta: { reserve: RAID_DUEL_RESERVE },
     });
+    if (!inserted) {
+      // Lost the ledger race — restore gold and return the winner's escrow row.
+      save.gold = gold;
+      await writeSave(q, opts.ownerKey, save, row.schema_version);
+      const again = await q<{ amount: number; gold_after: number }>(
+        `select amount, gold_after from raid_duel_ledger
+         where match_id = $1 and user_id = $2 and kind = 'escrow' limit 1`,
+        [opts.matchId, opts.userId],
+      );
+      if (again[0]) {
+        return {
+          ok: true,
+          escrow: Math.abs(again[0].amount),
+          goldAfter: again[0].gold_after,
+        };
+      }
+      return { ok: false, error: 'escrow_race' };
+    }
     return { ok: true, escrow, goldAfter };
   });
 }
@@ -224,6 +216,11 @@ export type PayoutPlan = {
   payoutMul: number;
   systemGoldWanted: number;
   voidRefund: boolean;
+  /**
+   * Explicit refund targets for void/tie (both players). Required when
+   * winner/loser ids are null so escrow is never stranded.
+   */
+  refundSides?: Array<{ userId: string; ownerKey: string; escrow: number }>;
 };
 
 export type PayoutResult = {
@@ -272,12 +269,25 @@ export async function settleMatchGold(plan: PayoutPlan): Promise<PayoutResult> {
     }
 
     if (plan.voidRefund || !plan.winnerUserId || !plan.loserUserId) {
-      // Refund both escrows.
+      // Refund both escrows. Prefer explicit refundSides (tie / both-disconnect
+      // leave winner/loser null — still must return gold).
+      const sides =
+        plan.refundSides && plan.refundSides.length
+          ? plan.refundSides
+          : [
+              {
+                userId: plan.winnerUserId,
+                ownerKey: plan.winnerOwnerKey,
+                escrow: plan.escrowWinner,
+              },
+              {
+                userId: plan.loserUserId,
+                ownerKey: plan.loserOwnerKey,
+                escrow: plan.escrowLoser,
+              },
+            ];
       let winnerGoldAfter: number | null = null;
-      for (const side of [
-        { userId: plan.winnerUserId, ownerKey: plan.winnerOwnerKey, escrow: plan.escrowWinner },
-        { userId: plan.loserUserId, ownerKey: plan.loserOwnerKey, escrow: plan.escrowLoser },
-      ]) {
+      for (const side of sides) {
         if (!side.userId || !side.ownerKey || side.escrow <= 0) continue;
         const row = await lockSave(q, side.ownerKey);
         if (!row) continue;
@@ -299,7 +309,7 @@ export async function settleMatchGold(plan: PayoutPlan): Promise<PayoutResult> {
       }
       await insertLedger(q, {
         matchId: plan.matchId,
-        userId: plan.winnerUserId || plan.loserUserId || 'system',
+        userId: plan.winnerUserId || plan.loserUserId || sides[0]?.userId || 'system',
         kind: 'settle_marker',
         amount: 0,
         goldBefore: 0,

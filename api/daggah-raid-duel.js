@@ -3224,27 +3224,6 @@ async function writeSave(q, ownerKey, save, schemaVersion) {
 }
 async function insertLedger(q, opts) {
   const id = `rdl_${randomUUID().replace(/-/g, "").slice(0, 18)}`;
-  try {
-    const rows = await q(
-      `insert into raid_duel_ledger
-         (id, match_id, user_id, kind, amount, gold_before, gold_after, meta, created_at)
-       values ($1,$2,$3,$4,$5,$6,$7,$8, now())
-       on conflict do nothing
-       returning id`,
-      [
-        id,
-        opts.matchId,
-        opts.userId,
-        opts.kind,
-        opts.amount,
-        opts.goldBefore,
-        opts.goldAfter,
-        opts.meta ? JSON.stringify(opts.meta) : null
-      ]
-    );
-    if (rows[0]) return true;
-  } catch {
-  }
   if (opts.matchId) {
     const existing = await q(
       `select id from raid_duel_ledger
@@ -3252,6 +3231,8 @@ async function insertLedger(q, opts) {
       [opts.matchId, opts.userId, opts.kind]
     );
     if (existing[0]) return false;
+  }
+  try {
     await q(
       `insert into raid_duel_ledger
          (id, match_id, user_id, kind, amount, gold_before, gold_after, meta, created_at)
@@ -3268,26 +3249,22 @@ async function insertLedger(q, opts) {
       ]
     );
     return true;
+  } catch {
+    if (opts.matchId) {
+      const existing = await q(
+        `select id from raid_duel_ledger
+         where match_id = $1 and user_id = $2 and kind = $3 limit 1`,
+        [opts.matchId, opts.userId, opts.kind]
+      );
+      if (existing[0]) return false;
+    }
+    throw new Error("ledger_insert_failed");
   }
-  await q(
-    `insert into raid_duel_ledger
-       (id, match_id, user_id, kind, amount, gold_before, gold_after, meta, created_at)
-     values ($1,$2,$3,$4,$5,$6,$7,$8, now())`,
-    [
-      id,
-      opts.matchId,
-      opts.userId,
-      opts.kind,
-      opts.amount,
-      opts.goldBefore,
-      opts.goldAfter,
-      opts.meta ? JSON.stringify(opts.meta) : null
-    ]
-  );
-  return true;
 }
 async function escrowGoldForMatch(opts) {
   return withTransaction(async (q) => {
+    const row = await lockSave(q, opts.ownerKey);
+    if (!row) return { ok: false, error: "missing_save", hint: "Sync your save first." };
     const existing = await q(
       `select amount, gold_after from raid_duel_ledger
        where match_id = $1 and user_id = $2 and kind = 'escrow' limit 1`,
@@ -3300,8 +3277,6 @@ async function escrowGoldForMatch(opts) {
         goldAfter: existing[0].gold_after
       };
     }
-    const row = await lockSave(q, opts.ownerKey);
-    if (!row) return { ok: false, error: "missing_save", hint: "Sync your save first." };
     const save = parseSave(row.payload);
     if (!save) return { ok: false, error: "bad_save" };
     const gold = asInt(save.gold);
@@ -3319,7 +3294,7 @@ async function escrowGoldForMatch(opts) {
     const goldAfter = gold - escrow;
     save.gold = goldAfter;
     await writeSave(q, opts.ownerKey, save, row.schema_version);
-    await insertLedger(q, {
+    const inserted = await insertLedger(q, {
       matchId: opts.matchId,
       userId: opts.userId,
       kind: "escrow",
@@ -3328,6 +3303,23 @@ async function escrowGoldForMatch(opts) {
       goldAfter,
       meta: { reserve: RAID_DUEL_RESERVE }
     });
+    if (!inserted) {
+      save.gold = gold;
+      await writeSave(q, opts.ownerKey, save, row.schema_version);
+      const again = await q(
+        `select amount, gold_after from raid_duel_ledger
+         where match_id = $1 and user_id = $2 and kind = 'escrow' limit 1`,
+        [opts.matchId, opts.userId]
+      );
+      if (again[0]) {
+        return {
+          ok: true,
+          escrow: Math.abs(again[0].amount),
+          goldAfter: again[0].gold_after
+        };
+      }
+      return { ok: false, error: "escrow_race" };
+    }
     return { ok: true, escrow, goldAfter };
   });
 }
@@ -3362,11 +3354,20 @@ async function settleMatchGold(plan) {
       };
     }
     if (plan.voidRefund || !plan.winnerUserId || !plan.loserUserId) {
+      const sides = plan.refundSides && plan.refundSides.length ? plan.refundSides : [
+        {
+          userId: plan.winnerUserId,
+          ownerKey: plan.winnerOwnerKey,
+          escrow: plan.escrowWinner
+        },
+        {
+          userId: plan.loserUserId,
+          ownerKey: plan.loserOwnerKey,
+          escrow: plan.escrowLoser
+        }
+      ];
       let winnerGoldAfter2 = null;
-      for (const side of [
-        { userId: plan.winnerUserId, ownerKey: plan.winnerOwnerKey, escrow: plan.escrowWinner },
-        { userId: plan.loserUserId, ownerKey: plan.loserOwnerKey, escrow: plan.escrowLoser }
-      ]) {
+      for (const side of sides) {
         if (!side.userId || !side.ownerKey || side.escrow <= 0) continue;
         const row = await lockSave(q, side.ownerKey);
         if (!row) continue;
@@ -3388,7 +3389,7 @@ async function settleMatchGold(plan) {
       }
       await insertLedger(q, {
         matchId: plan.matchId,
-        userId: plan.winnerUserId || plan.loserUserId || "system",
+        userId: plan.winnerUserId || plan.loserUserId || sides[0]?.userId || "system",
         kind: "settle_marker",
         amount: 0,
         goldBefore: 0,
@@ -3870,19 +3871,39 @@ async function tryFormRaidMatch(userId, nowMs = Date.now()) {
   const id = `rdm_${randomUUID().replace(/-/g, "").slice(0, 18)}`;
   const seed = seedFromBytes();
   const sameClan = !!ticket.clan_code && !!partner.clan_code && ticket.clan_code === partner.clan_code;
+  const claimed = await sql(
+    `delete from raid_duel_queue
+     where user_id = any($1::text[])
+     returning user_id`,
+    [[ticket.user_id, partner.user_id]]
+  );
+  if (claimed.length !== 2) {
+    if (claimed.some((r) => r.user_id === ticket.user_id)) {
+      await upsertRaidQueue({
+        userId: ticket.user_id,
+        displayName: ticket.display_name,
+        clanCode: ticket.clan_code,
+        cp: ticket.cp,
+        kitJson: ticket.kit_json
+      });
+    }
+    if (claimed.some((r) => r.user_id === partner.user_id)) {
+      await upsertRaidQueue({
+        userId: partner.user_id,
+        displayName: partner.display_name,
+        clanCode: partner.clan_code,
+        cp: partner.cp,
+        kitJson: partner.kit_json
+      });
+    }
+    return { match: null, ticket: await getRaidQueue(userId), cancelledEmpty: false };
+  }
   const rows = await sql(
-    `with inserted as (
-       insert into raid_duel_matches
-         (id, seed, status, band_label, user_a, user_b, name_a, name_b,
-          clan_a, clan_b, cp_a, cp_b, kit_a, kit_b, same_clan, created_at)
-       values ($1,$2,'pending_accept',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14, now())
-       returning ${MATCH_COLS}
-     ),
-     removed as (
-       delete from raid_duel_queue where user_id = any($15::text[])
-       returning user_id
-     )
-     select * from inserted`,
+    `insert into raid_duel_matches
+       (id, seed, status, band_label, user_a, user_b, name_a, name_b,
+        clan_a, clan_b, cp_a, cp_b, kit_a, kit_b, same_clan, created_at)
+     values ($1,$2,'pending_accept',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14, now())
+     returning ${MATCH_COLS}`,
     [
       id,
       seed,
@@ -3897,8 +3918,7 @@ async function tryFormRaidMatch(userId, nowMs = Date.now()) {
       partner.cp,
       ticket.kit_json,
       partner.kit_json,
-      sameClan,
-      [ticket.user_id, partner.user_id]
+      sameClan
     ]
   );
   return { match: rows[0] ?? null, ticket: null, cancelledEmpty: false };
@@ -3971,9 +3991,15 @@ async function bothPhasesDone(matchId) {
 async function claimSettle(matchId) {
   const rows = await sql(
     `update raid_duel_matches set status = 'settling'
-     where id = $1 and status = any($2::text[])
+     where id = $1 and (
+       status = any($2::text[])
+       or (
+         status = 'settling'
+         and coalesce(accepted_at, created_at) < now() - ($3::text || ' seconds')::interval
+       )
+     )
      returning id`,
-    [matchId, ["active", "pending_accept"]]
+    [matchId, ["active", "pending_accept"], String(RAID_DUEL_REPORT_GRACE_S)]
   );
   return !!rows[0];
 }
@@ -4177,11 +4203,57 @@ function parseKitJson(raw) {
     return null;
   }
 }
+async function phaseCompletion(matchId, userId) {
+  const rows = await sqlReports(matchId, userId);
+  return {
+    race: rows.some((r) => r.phase === "race"),
+    raid: rows.some((r) => r.phase === "raid")
+  };
+}
+async function sqlReports(matchId, userId) {
+  const { sql: sql2 } = await Promise.resolve().then(() => (init_db(), db_exports));
+  if (userId) {
+    return sql2(
+      `select user_id, phase from raid_duel_reports where match_id = $1 and user_id = $2`,
+      [matchId, userId]
+    );
+  }
+  return sql2(
+    `select user_id, phase from raid_duel_reports where match_id = $1`,
+    [matchId]
+  );
+}
+function refundSidesFor(match) {
+  return [
+    {
+      userId: match.user_a,
+      ownerKey: ownerKeyForUser(match.user_a),
+      escrow: match.escrow_a
+    },
+    {
+      userId: match.user_b,
+      ownerKey: ownerKeyForUser(match.user_b),
+      escrow: match.escrow_b
+    }
+  ];
+}
 async function settleRaidMatch(matchId, opts = {}) {
   const match = await getRaidMatch(matchId);
   if (!match) return json({ error: "not_found" }, 404);
   if (match.status === "settled" || match.status === "void") {
     return json({ ok: true, status: match.status, match: publicRaidMatch(match, match.user_a) });
+  }
+  const forfeitUserId = opts.forfeitUserId ?? match.forfeit_user_id;
+  const bothAccepted = match.accepted_a && match.accepted_b;
+  const phasesDone = await bothPhasesDone(matchId);
+  if (!opts.bothDisconnect && !forfeitUserId && !opts.allowPending && (!bothAccepted || !phasesDone)) {
+    return json(
+      {
+        error: "not_ready",
+        hint: "Both players must accept and finish race + raid before settle."
+      },
+      400
+    );
   }
   const claimed = await claimSettle(matchId);
   if (!claimed) {
@@ -4206,15 +4278,16 @@ async function settleRaidMatch(matchId, opts = {}) {
     });
     await settleMatchGold({
       matchId,
-      winnerUserId: match.user_a,
-      loserUserId: match.user_b,
-      winnerOwnerKey: ownerKeyForUser(match.user_a),
-      loserOwnerKey: ownerKeyForUser(match.user_b),
+      winnerUserId: null,
+      loserUserId: null,
+      winnerOwnerKey: null,
+      loserOwnerKey: null,
       escrowWinner: match.escrow_a,
       escrowLoser: match.escrow_b,
       payoutMul: 0,
       systemGoldWanted: 0,
-      voidRefund: true
+      voidRefund: true,
+      refundSides: refundSidesFor(match)
     });
     return json({ ok: true, status: "void", hint: "Invalid kits; escrow refunded." });
   }
@@ -4226,17 +4299,23 @@ async function settleRaidMatch(matchId, opts = {}) {
   let systemWanted = 0;
   let voidRefund = false;
   let result = null;
-  let forfeitUserId = opts.forfeitUserId ?? match.forfeit_user_id;
   if (opts.bothDisconnect) {
     voidRefund = true;
     result = { reason: "both_disconnect" };
   } else if (forfeitUserId) {
-    winnerUserId = forfeitUserId === match.user_a ? match.user_b : match.user_a;
-    const floor = systemGoldForMargin(0, true);
-    systemWanted = floor.systemGold;
-    aScore = winnerUserId === match.user_a ? 1 : 0;
-    bScore = winnerUserId === match.user_b ? 1 : 0;
-    result = { reason: "forfeit", forfeitUserId, band: floor.band };
+    const winnerId = forfeitUserId === match.user_a ? match.user_b : match.user_a;
+    const winnerAccepted = winnerId === match.user_a ? match.accepted_a : match.accepted_b;
+    if (!winnerAccepted && !bothAccepted) {
+      voidRefund = true;
+      result = { reason: "forfeit_before_accept", forfeitUserId };
+    } else {
+      winnerUserId = winnerId;
+      const floor = systemGoldForMargin(0, true);
+      systemWanted = floor.systemGold;
+      aScore = winnerUserId === match.user_a ? 1 : 0;
+      bScore = winnerUserId === match.user_b ? 1 : 0;
+      result = { reason: "forfeit", forfeitUserId, band: floor.band };
+    }
   } else {
     const sim = simulateRaidDuelMatch(kitA, kitB, Number(match.seed) || 1);
     aScore = sim.aScore;
@@ -4257,13 +4336,14 @@ async function settleRaidMatch(matchId, opts = {}) {
     matchId,
     winnerUserId,
     loserUserId,
-    winnerOwnerKey: winnerUserId ? ownerKeyForUser(winnerUserId) : ownerKeyForUser(match.user_a),
-    loserOwnerKey: loserUserId ? ownerKeyForUser(loserUserId) : ownerKeyForUser(match.user_b),
+    winnerOwnerKey: winnerUserId ? ownerKeyForUser(winnerUserId) : null,
+    loserOwnerKey: loserUserId ? ownerKeyForUser(loserUserId) : null,
     escrowWinner,
     escrowLoser,
     payoutMul: voidRefund ? 0 : payoutMul,
     systemGoldWanted: systemWanted,
-    voidRefund
+    voidRefund,
+    refundSides: refundSidesFor(match)
   });
   await recordPairFight(match.user_a, match.user_b, matchId);
   await finalizeMatch(matchId, {
@@ -4361,11 +4441,31 @@ async function POST(request) {
     if (action === "status") {
       const active = await findActiveRaidMatch(user.id);
       if (active) {
-        if (matchTimedOut(active)) {
-          const reports = await bothPhasesDone(active.id);
-          if (!reports && active.status === "active") {
-            return settleRaidMatch(active.id, { bothDisconnect: true });
+        if (matchTimedOut(active) && (active.status === "active" || active.status === "pending_accept")) {
+          if (!active.accepted_a && !active.accepted_b) {
+            return settleRaidMatch(active.id, { bothDisconnect: true, allowPending: true });
           }
+          if (active.status === "pending_accept") {
+            if (active.accepted_a !== active.accepted_b) {
+              const slow = active.accepted_a ? active.user_b : active.user_a;
+              await markForfeit(active.id, slow);
+              return settleRaidMatch(active.id, { forfeitUserId: slow, allowPending: true });
+            }
+            return settleRaidMatch(active.id, { bothDisconnect: true, allowPending: true });
+          }
+          const aDone = await phaseCompletion(active.id, active.user_a);
+          const bDone = await phaseCompletion(active.id, active.user_b);
+          const aComplete = aDone.race && aDone.raid;
+          const bComplete = bDone.race && bDone.raid;
+          if (aComplete && !bComplete) {
+            await markForfeit(active.id, active.user_b);
+            return settleRaidMatch(active.id, { forfeitUserId: active.user_b });
+          }
+          if (bComplete && !aComplete) {
+            await markForfeit(active.id, active.user_a);
+            return settleRaidMatch(active.id, { forfeitUserId: active.user_a });
+          }
+          return settleRaidMatch(active.id, { bothDisconnect: true, allowPending: true });
         }
         return json({ ok: true, status: active.status, match: publicRaidMatch(active, user.id) });
       }
@@ -4500,7 +4600,7 @@ async function POST(request) {
       }
       if (phase === "forfeit") {
         await markForfeit(matchId, user.id);
-        return settleRaidMatch(matchId, { forfeitUserId: user.id });
+        return settleRaidMatch(matchId, { forfeitUserId: user.id, allowPending: true });
       }
       if (match.status !== "active") {
         return json({ error: "not_active", hint: "Accept the match first." }, 400);
@@ -4526,7 +4626,7 @@ async function POST(request) {
         return json({ error: "forbidden" }, 403);
       }
       await markForfeit(matchId, user.id);
-      return settleRaidMatch(matchId, { forfeitUserId: user.id });
+      return settleRaidMatch(matchId, { forfeitUserId: user.id, allowPending: true });
     }
     if (action === "settle") {
       const matchId = typeof obj.matchId === "string" ? obj.matchId.slice(0, 48) : "";
