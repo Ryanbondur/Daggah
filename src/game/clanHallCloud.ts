@@ -3,6 +3,7 @@
  * Requires username session. Falls back to localStorage when DB is missing.
  */
 import { authHeaders, readAuthSession, type Storage as AuthStorage } from './authSession';
+import { csrfHeaders } from './csrf';
 import type { ClanData, ClanPlayerSnapshot } from './clan';
 import type { Storage } from './state';
 
@@ -31,6 +32,7 @@ function headers(storage?: Storage): HeadersInit {
   return {
     accept: 'application/json',
     'content-type': 'application/json',
+    ...csrfHeaders(),
     ...authHeaders(asAuthStorage(storage)),
   };
 }

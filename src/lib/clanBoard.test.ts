@@ -16,6 +16,7 @@ import { sql } from './db';
 import { resetPgliteForTests } from './dbPglite';
 import { mergeLiveWithLivingAi, mergePlayerOntoBoard } from '../game/clanBoardClient';
 import { clanSeasonScore as clientScore } from '../game/clan';
+import { csrfTestHeaders } from './csrfTest';
 
 function sampleSave(overrides: Record<string, unknown> = {}) {
   return {
@@ -188,7 +189,7 @@ describe('clan season leaderboard (DG-120)', () => {
     const issued = await savePost(
       new Request('http://localhost/api/daggah-save', {
         method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-forwarded-for': '9.1.1.1' },
+        headers: { 'content-type': 'application/json', ...csrfTestHeaders(), 'x-forwarded-for': '9.1.1.1' },
         body: '{}',
       }),
     );
@@ -199,6 +200,7 @@ describe('clan season leaderboard (DG-120)', () => {
         method: 'PUT',
         headers: {
           'content-type': 'application/json',
+          ...csrfTestHeaders(),
           [ACCOUNT_CODE_HEADER]: creds.accountCode,
           [GUEST_SECRET_HEADER]: creds.guestSecret,
           'x-forwarded-for': '9.1.1.1',

@@ -18,6 +18,7 @@ import {
   writeStoredGuestSecret,
   type Storage as AccountStorage,
 } from './accountCode';
+import { csrfHeaders } from './csrf';
 import { alignSaveToGlobalSeason } from './seasonReset';
 import type { SaveData, Storage } from './state';
 import { loadSaveFromRaw, toPersistedSave, writeSave } from './state';
@@ -160,7 +161,11 @@ export async function ensureGuestLink(storage?: Storage): Promise<GuestLinkResul
     const res = await fetch(CLOUD_SAVE_PATH, {
       method: 'POST',
       credentials: 'same-origin',
-      headers: { accept: 'application/json', 'content-type': 'application/json' },
+      headers: {
+        accept: 'application/json',
+        'content-type': 'application/json',
+        ...csrfHeaders(),
+      },
       body: '{}',
     });
     let data: Record<string, unknown> = {};
@@ -257,6 +262,7 @@ export async function pushCloudSave(
       credentials: 'same-origin',
       headers: {
         ...authHeaders(storage, { bindLegacy }),
+        ...csrfHeaders(),
         'content-type': 'application/json',
       },
       body: JSON.stringify(toPersistedSave(save)),

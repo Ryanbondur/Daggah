@@ -11,12 +11,13 @@ import { captureSqlForTests, capturedSqlTexts, dbMode, sql } from './db';
 import { resetPgliteForTests } from './dbPglite';
 import { upsertSave } from './saves';
 import { HERO_CLASSES } from '../data/types';
+import { csrfTestHeaders } from './csrfTest';
 
 async function register(username: string, password = 'good-pass-99') {
   const res = await authPost(
     new Request('http://local/api/daggah-auth', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...csrfTestHeaders() },
       body: JSON.stringify({ action: 'register', username, password }),
     }),
   );
@@ -96,6 +97,7 @@ async function postMatch(token: string, body: Record<string, unknown>) {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
+        ...csrfTestHeaders(),
         [SESSION_HEADER]: token,
       },
       body: JSON.stringify(body),
@@ -156,7 +158,7 @@ describe('4v4 matchmaking API (PGlite)', () => {
     const res = await matchPost(
       new Request('http://local/api/daggah-match', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', ...csrfTestHeaders() },
         body: JSON.stringify(enqueueBody()),
       }),
     );
@@ -355,6 +357,7 @@ describe('4v4 matchmaking API (PGlite)', () => {
           method: 'POST',
           headers: {
             'content-type': 'application/json',
+            ...csrfTestHeaders(),
             [SESSION_HEADER]: token,
           },
           body: JSON.stringify({
@@ -392,6 +395,7 @@ describe('4v4 matchmaking API (PGlite)', () => {
           method: 'POST',
           headers: {
             'content-type': 'application/json',
+            ...csrfTestHeaders(),
             [SESSION_HEADER]: token,
           },
           body: JSON.stringify({

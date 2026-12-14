@@ -12,6 +12,7 @@ import { getHallByCode } from './clanHallStore';
 import { bracketTokenReward, type ClanBracketId } from '../../src/game/clanBrackets';
 import { applyVerifiedMatchOutcome } from './clanBoard';
 import { extractSessionToken, resolveSessionToken, clientIp, ownerKeyForUser } from './auth';
+import { assertCsrf } from './csrf';
 import { isDatabaseUnavailable, isUndefinedTable, sql } from './db';
 import { hitRateLimit } from './rateLimit';
 import { readJsonBody } from './readBody';
@@ -372,6 +373,8 @@ export async function OPTIONS(): Promise<Response> {
 
 export async function POST(request: Request): Promise<Response> {
   try {
+    const csrf = assertCsrf(request);
+    if (csrf) return csrf;
     const pre = await guardIpAndGlobal(
       request,
       'match:post',

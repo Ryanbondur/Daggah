@@ -8,6 +8,7 @@
  * A code that already has a save and no credential row still works (legacy).
  */
 import { maxAccountCodeSaves, reclaimIdleGuestSaves } from './capacity';
+import { assertCsrf } from './csrf';
 import { isDatabaseUnavailable, isUndefinedTable, sql } from './db';
 import {
   authorizeGuest,
@@ -173,6 +174,8 @@ export async function GET(request: Request): Promise<Response> {
 
 export async function PUT(request: Request): Promise<Response> {
   try {
+    const csrf = assertCsrf(request);
+    if (csrf) return csrf;
     const guarded = await guardSave(request, 'put');
     if (guarded) return guarded;
 
@@ -258,6 +261,8 @@ export async function PUT(request: Request): Promise<Response> {
  */
 export async function POST(request: Request): Promise<Response> {
   try {
+    const csrf = assertCsrf(request);
+    if (csrf) return csrf;
     const ipLimit = envLimit('DAGGAH_GUEST_ISSUE_IP_LIMIT', 3);
     const globalLimit = envLimit('DAGGAH_GUEST_ISSUE_GLOBAL_LIMIT', 600);
     const guard = await guardIpAndGlobal(

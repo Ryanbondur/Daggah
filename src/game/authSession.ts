@@ -2,6 +2,7 @@
  * Client-side username session for cloud saves.
  * Token stored in localStorage (same-origin); sent as x-daggah-session / Bearer.
  */
+import { csrfHeaders } from './csrf';
 import { sanitizePlainText } from '../util/text';
 
 export const AUTH_API_PATH = '/api/daggah-auth';
@@ -109,6 +110,7 @@ async function postAuth(
       headers: {
         accept: 'application/json',
         'content-type': 'application/json',
+        ...csrfHeaders(),
         ...authHeaders(storage),
       },
       body: JSON.stringify(body),
@@ -169,6 +171,7 @@ export async function logoutAccount(storage?: Storage): Promise<void> {
         headers: {
           accept: 'application/json',
           'content-type': 'application/json',
+          ...csrfHeaders(),
           ...authHeaders(storage),
         },
         body: JSON.stringify({ action: 'logout' }),

@@ -8,7 +8,6 @@ import {
   sql,
 } from './db';
 import { resetPgliteForTests } from './dbPglite';
-
 function rawBoardScore(
   wins: number,
   losses: number,
