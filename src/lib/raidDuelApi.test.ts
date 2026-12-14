@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { POST as authPost } from '../../api/_lib/authApi';
 import { POST as raidPost } from '../../api/_lib/raidDuelApi';
+import { PUT as savePut } from '../../api/_lib/saveApi';
 import { SESSION_HEADER, ownerKeyForUser, resetRateLimitsForTests } from './auth';
 import { dbMode, sql } from './db';
 import { resetPgliteForTests } from './dbPglite';
@@ -13,6 +14,7 @@ import {
   RAID_DUEL_SHOP_CHEST_DAY_CAP,
   RAID_DUEL_SHOP_CHEST_PRICE,
   raidDuelBurnAmount,
+  raidDuelEscrowAmount,
   raidDuelWinnerStakeShare,
 } from '../game/raidDuel';
 
@@ -117,6 +119,7 @@ describe('raid duel API (PGlite)', () => {
       'raid_duel_pair_history',
       'raid_duel_queue',
       'raid_duel_reports',
+      'raid_duel_wallet',
     ]);
   });
 
@@ -313,5 +316,74 @@ describe('raid duel API (PGlite)', () => {
     for (let e = 0; e <= 12_000; e += 137) {
       expect(raidDuelWinnerStakeShare(e) + raidDuelBurnAmount(e)).toBe(e);
     }
+  });
+
+  it('cloud save PUT cannot restore gold after escrow (force=1 race)', async () => {
+    const a = await register('raid_race_a');
+    const b = await register('raid_race_b');
+    const gold0 = 40_000;
+    await seedSave(a.userId, { gold: gold0, clanCode: 'RACE01' });
+    await seedSave(b.userId, { gold: gold0, clanCode: 'RACE02' });
+    await postRaid(a.token, { action: 'enqueue' });
+    const qb = await postRaid(b.token, { action: 'enqueue' });
+    const matchId = ((await qb.json()) as { match: { matchId: string } }).match.matchId;
+
+    const acc = await postRaid(a.token, { action: 'accept', matchId });
+    expect(acc.status).toBe(200);
+    const escrowed = (await acc.json()) as { gold: number; escrow: number };
+    expect(escrowed.gold).toBe(gold0 - escrowed.escrow);
+    expect(escrowed.escrow).toBe(raidDuelEscrowAmount(gold0));
+
+    // Stale client flush after escrow — even force=1 must not restore pre-escrow gold.
+    const stale = {
+      version: 3,
+      heroClass: 'Warrior',
+      level: 18,
+      gold: gold0,
+      raidGoldSeq: 0,
+      stagesCleared: 45,
+      loadout: DEFAULT_LOADOUT.Warrior,
+      primary: DEFAULT_LOADOUT.Warrior[0],
+      gear: starterGear('Warrior'),
+      savedAt: Date.now() + 60_000,
+      shopClanChestsToday: 0,
+      shopClanChestDayKey: new Date().toISOString().slice(0, 10),
+      raidDuelMatchesToday: 0,
+      raidDuelSystemGoldToday: 0,
+      raidDuelDayKey: new Date().toISOString().slice(0, 10),
+    };
+    const put = await savePut(
+      new Request('http://local/api/daggah-save?force=1', {
+        method: 'PUT',
+        headers: {
+          'content-type': 'application/json',
+          ...csrfTestHeaders(),
+          [SESSION_HEADER]: a.token,
+        },
+        body: JSON.stringify(stale),
+      }),
+    );
+    expect([200, 204]).toContain(put.status);
+    if (put.status === 200) {
+      const body = (await put.json()) as { mergedGold?: boolean; gold?: number };
+      expect(body.mergedGold).toBe(true);
+      expect(body.gold).toBe(escrowed.gold);
+    }
+    expect(await readGold(a.userId)).toBe(escrowed.gold);
+
+    // Wallet seq stays authoritative.
+    const wallet = await sql<{ gold_seq: number }>(
+      `select gold_seq from raid_duel_wallet where owner_key = $1`,
+      [ownerKeyForUser(a.userId)],
+    );
+    expect(wallet[0]!.gold_seq).toBeGreaterThan(0);
+  });
+
+  it('shop clan chest rejects pre-Act-9 saves', async () => {
+    const a = await register('raid_shop_lock');
+    await seedSave(a.userId, { gold: 50_000, stagesCleared: 40 });
+    const buy = await postRaid(a.token, { action: 'buy-shop-clan-chest' });
+    expect(buy.status).toBe(400);
+    expect((await buy.json()).error).toBe('locked');
   });
 });

@@ -1,19 +1,23 @@
 /**
  * Atomic gold movements for Raid Duel (escrow / payout / refund / shop).
  * All mutations run under withTransaction + SELECT … FOR UPDATE on saves.
+ * raid_duel_wallet.gold_seq is the merge authority for cloud save PUTs.
  */
 import {
   RAID_DUEL_RESERVE,
   RAID_DUEL_SHOP_CHEST_DAY_CAP,
   RAID_DUEL_SHOP_CHEST_PRICE,
+  RAID_DUEL_UNLOCK_STAGES,
   clampSystemGoldToDayCap,
   dayKey,
   raidDuelBurnAmount,
   raidDuelEscrowAmount,
+  raidDuelUnlocked,
   raidDuelWinnerStakeShare,
   refreshRaidDuelDay,
 } from '../../src/game/raidDuel';
 import { refreshClanChestDay, rollClanChest } from '../../src/game/clanChest';
+import type { RaidDuelWalletSnap } from '../../src/game/raidDuelSaveMerge';
 import { mulberry32 } from '../../src/game/rng';
 import { HERO_CLASSES, type HeroClass, type Item } from '../../src/data/types';
 import { STAGES_PER_ACT } from '../../src/game/state';
@@ -59,12 +63,84 @@ function parseSave(payload: string): Record<string, unknown> | null {
   return parsed as Record<string, unknown>;
 }
 
+export type WalletRow = RaidDuelWalletSnap;
+
+/** Lock (or create) the wallet row for merge-safe gold authority. */
+export async function lockRaidWallet(q: SqlFn, ownerKey: string): Promise<WalletRow> {
+  await q(
+    `insert into raid_duel_wallet (owner_key, gold_seq, matches_today, system_gold_today, shop_chests_today, day_key, updated_at)
+     values ($1, 0, 0, 0, 0, '', now())
+     on conflict (owner_key) do nothing`,
+    [ownerKey],
+  );
+  const rows = await q<{
+    gold_seq: number;
+    matches_today: number;
+    system_gold_today: number;
+    shop_chests_today: number;
+    day_key: string;
+  }>(
+    `select gold_seq, matches_today, system_gold_today, shop_chests_today, day_key
+     from raid_duel_wallet where owner_key = $1 for update`,
+    [ownerKey],
+  );
+  const row = rows[0]!;
+  return {
+    goldSeq: asInt(row.gold_seq),
+    matchesToday: asInt(row.matches_today),
+    systemGoldToday: asInt(row.system_gold_today),
+    shopChestsToday: asInt(row.shop_chests_today),
+    dayKey: typeof row.day_key === 'string' ? row.day_key : '',
+  };
+}
+
+/** Bump gold_seq and optionally sync day counters. Returns new seq. */
+export async function bumpRaidWallet(
+  q: SqlFn,
+  ownerKey: string,
+  patch: {
+    matchesToday?: number;
+    systemGoldToday?: number;
+    shopChestsToday?: number;
+    dayKey?: string;
+  } = {},
+): Promise<number> {
+  await lockRaidWallet(q, ownerKey);
+  const rows = await q<{ gold_seq: number }>(
+    `update raid_duel_wallet set
+       gold_seq = gold_seq + 1,
+       matches_today = coalesce($2, matches_today),
+       system_gold_today = coalesce($3, system_gold_today),
+       shop_chests_today = coalesce($4, shop_chests_today),
+       day_key = coalesce($5, day_key),
+       updated_at = now()
+     where owner_key = $1
+     returning gold_seq`,
+    [
+      ownerKey,
+      patch.matchesToday ?? null,
+      patch.systemGoldToday ?? null,
+      patch.shopChestsToday ?? null,
+      patch.dayKey ?? null,
+    ],
+  );
+  return asInt(rows[0]?.gold_seq);
+}
+
 async function writeSave(
   q: SqlFn,
   ownerKey: string,
   save: Record<string, unknown>,
   schemaVersion: number,
-): Promise<void> {
+  walletPatch: {
+    matchesToday?: number;
+    systemGoldToday?: number;
+    shopChestsToday?: number;
+    dayKey?: string;
+  } = {},
+): Promise<number> {
+  const seq = await bumpRaidWallet(q, ownerKey, walletPatch);
+  save.raidGoldSeq = seq;
   save.savedAt = Date.now();
   const payload = JSON.stringify(save);
   await q(
@@ -72,6 +148,24 @@ async function writeSave(
      where owner_key = $1`,
     [ownerKey, payload, schemaVersion],
   );
+  return seq;
+}
+
+function walletPatchFromSave(save: Record<string, unknown>): {
+  matchesToday: number;
+  systemGoldToday: number;
+  shopChestsToday: number;
+  dayKey: string;
+} {
+  return {
+    matchesToday: asInt(save.raidDuelMatchesToday),
+    systemGoldToday: asInt(save.raidDuelSystemGoldToday),
+    shopChestsToday: asInt(save.shopClanChestsToday),
+    dayKey:
+      typeof save.raidDuelDayKey === 'string' && save.raidDuelDayKey
+        ? save.raidDuelDayKey
+        : dayKey(),
+  };
 }
 
 async function insertLedger(
@@ -136,9 +230,59 @@ export async function escrowGoldForMatch(opts: {
   matchId: string;
   /** When set, use this escrow; else compute from current gold. */
   escrow?: number;
+  /**
+   * Lock the match row, refuse closed matches, and mark accepted in the same
+   * transaction so escrow cannot strand if the match voids mid-accept.
+   */
+  markAccepted?: boolean;
 }): Promise<EscrowResult> {
   return withTransaction(async (q) => {
-    // Lock save first so concurrent accepts cannot double-debit.
+    let isA = false;
+    if (opts.markAccepted !== false) {
+      const matches = await q<{
+        status: string;
+        user_a: string;
+        user_b: string;
+        accepted_a: boolean;
+        accepted_b: boolean;
+        escrow_a: number;
+        escrow_b: number;
+      }>(
+        `select status, user_a, user_b, accepted_a, accepted_b, escrow_a, escrow_b
+         from raid_duel_matches where id = $1 for update`,
+        [opts.matchId],
+      );
+      const match = matches[0];
+      if (!match) return { ok: false, error: 'not_found', hint: 'Match gone.' };
+      if (match.user_a !== opts.userId && match.user_b !== opts.userId) {
+        return { ok: false, error: 'forbidden' };
+      }
+      if (match.status !== 'pending_accept' && match.status !== 'active') {
+        return { ok: false, error: 'match_closed', hint: 'Match already closed.' };
+      }
+      isA = match.user_a === opts.userId;
+      if ((isA && match.accepted_a) || (!isA && match.accepted_b)) {
+        const existingEscrow = isA ? match.escrow_a : match.escrow_b;
+        const ledger = await q<{ amount: number; gold_after: number }>(
+          `select amount, gold_after from raid_duel_ledger
+           where match_id = $1 and user_id = $2 and kind = 'escrow' limit 1`,
+          [opts.matchId, opts.userId],
+        );
+        if (ledger[0]) {
+          return {
+            ok: true,
+            escrow: Math.abs(ledger[0].amount),
+            goldAfter: ledger[0].gold_after,
+          };
+        }
+        // Already accepted but goldAfter unknown — peek save.
+        const peek = await lockSave(q, opts.ownerKey);
+        const goldAfter = peek ? asInt(parseSave(peek.payload)?.gold) : -1;
+        return { ok: true, escrow: existingEscrow, goldAfter };
+      }
+    }
+
+    // Lock save so concurrent accepts cannot double-debit.
     const row = await lockSave(q, opts.ownerKey);
     if (!row) return { ok: false, error: 'missing_save', hint: 'Sync your save first.' };
     const existing = await q<{ amount: number; gold_after: number }>(
@@ -199,6 +343,30 @@ export async function escrowGoldForMatch(opts: {
         };
       }
       return { ok: false, error: 'escrow_race' };
+    }
+
+    if (opts.markAccepted !== false) {
+      if (isA) {
+        await q(
+          `update raid_duel_matches set
+             accepted_a = true,
+             escrow_a = $2,
+             status = case when accepted_b then 'active' else status end,
+             accepted_at = case when accepted_b then coalesce(accepted_at, now()) else accepted_at end
+           where id = $1`,
+          [opts.matchId, escrow],
+        );
+      } else {
+        await q(
+          `update raid_duel_matches set
+             accepted_b = true,
+             escrow_b = $2,
+             status = case when accepted_a then 'active' else status end,
+             accepted_at = case when accepted_a then coalesce(accepted_at, now()) else accepted_at end
+           where id = $1`,
+          [opts.matchId, escrow],
+        );
+      }
     }
     return { ok: true, escrow, goldAfter };
   });
@@ -296,7 +464,7 @@ export async function settleMatchGold(plan: PayoutPlan): Promise<PayoutResult> {
         const gold = asInt(save.gold);
         const goldAfter = gold + side.escrow;
         save.gold = goldAfter;
-        await writeSave(q, side.ownerKey, save, row.schema_version);
+        await writeSave(q, side.ownerKey, save, row.schema_version, walletPatchFromSave(save));
         await insertLedger(q, {
           matchId: plan.matchId,
           userId: side.userId,
@@ -376,7 +544,7 @@ export async function settleMatchGold(plan: PayoutPlan): Promise<PayoutResult> {
         save.raidDuelMatchesToday = refreshed.raidDuelMatchesToday + 1;
         save.raidDuelSystemGoldToday = refreshed.raidDuelSystemGoldToday;
         save.raidDuelDayKey = today;
-        await writeSave(q, side.ownerKey, save, row.schema_version);
+        await writeSave(q, side.ownerKey, save, row.schema_version, walletPatchFromSave(save));
         await insertLedger(q, {
           matchId: plan.matchId,
           userId: side.userId,
@@ -443,7 +611,7 @@ export async function settleMatchGold(plan: PayoutPlan): Promise<PayoutResult> {
         save.raidDuelMatchesToday = refreshed.raidDuelMatchesToday + 1;
         save.raidDuelSystemGoldToday = refreshed.raidDuelSystemGoldToday + systemPaid;
         save.raidDuelDayKey = today;
-        await writeSave(q, plan.winnerOwnerKey!, save, winRow.schema_version);
+        await writeSave(q, plan.winnerOwnerKey!, save, winRow.schema_version, walletPatchFromSave(save));
         winnerGoldAfter = goldAfter;
         if (winnerEscrow > 0) {
           await insertLedger(q, {
@@ -500,7 +668,7 @@ export async function settleMatchGold(plan: PayoutPlan): Promise<PayoutResult> {
         save.raidDuelMatchesToday = refreshed.raidDuelMatchesToday + 1;
         save.raidDuelSystemGoldToday = refreshed.raidDuelSystemGoldToday;
         save.raidDuelDayKey = today;
-        await writeSave(q, plan.loserOwnerKey!, save, loseRow.schema_version);
+        await writeSave(q, plan.loserOwnerKey!, save, loseRow.schema_version, walletPatchFromSave(save));
         loserGoldAfter = goldAfter;
         await insertLedger(q, {
           matchId: plan.matchId,
@@ -583,6 +751,15 @@ export async function buyShopClanChest(opts: {
     if (!save || !isHeroClass(save.heroClass)) {
       return { ok: false as const, error: 'bad_save', status: 400 };
     }
+    const stagesClearedEarly = asInt(save.stagesCleared);
+    if (!raidDuelUnlocked(stagesClearedEarly)) {
+      return {
+        ok: false as const,
+        error: 'locked',
+        hint: `Clear Act 9 (${RAID_DUEL_UNLOCK_STAGES} stages) to buy shop Clan chests.`,
+        status: 400,
+      };
+    }
     const gold = asInt(save.gold);
     if (gold < RAID_DUEL_SHOP_CHEST_PRICE) {
       return {
@@ -626,7 +803,7 @@ export async function buyShopClanChest(opts: {
       today,
     );
 
-    const stagesCleared = asInt(save.stagesCleared);
+    const stagesCleared = stagesClearedEarly;
     const actUnlocked = Math.max(1, Math.min(10, Math.floor(stagesCleared / STAGES_PER_ACT) + 1));
     const nightscarUnlocked =
       save.clanNightscarUnlocked === true ||
@@ -663,7 +840,12 @@ export async function buyShopClanChest(opts: {
     pending.push(rolled.item);
     save.pending = pending;
 
-    await writeSave(q, opts.ownerKey, save, row.schema_version);
+    await writeSave(q, opts.ownerKey, save, row.schema_version, {
+      shopChestsToday: shopCount + 1,
+      matchesToday: refreshed.raidDuelMatchesToday,
+      systemGoldToday: refreshed.raidDuelSystemGoldToday,
+      dayKey: today,
+    });
     await insertLedger(q, {
       matchId: null,
       userId: opts.userId,

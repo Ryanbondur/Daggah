@@ -528,7 +528,18 @@ var init_db = __esm({
     last_match_id text,
     updated_at timestamptz not null default now(),
     primary key (user_lo, user_hi)
-  )`
+  )`,
+      `create table if not exists raid_duel_wallet (
+    owner_key text primary key,
+    gold_seq integer not null default 0,
+    matches_today integer not null default 0,
+    system_gold_today integer not null default 0,
+    shop_chests_today integer not null default 0,
+    day_key text not null default '',
+    updated_at timestamptz not null default now()
+  )`,
+      `alter table raid_duel_matches
+    add column if not exists settling_at timestamptz`
     ];
   }
 });
@@ -1457,6 +1468,10 @@ var CLASS_WEAPON_TYPE = {
   Ranger: "bow",
   Rogue: "dagger"
 };
+var WEAPON_TYPES = ["melee", "staff", "bow", "dagger"];
+function isWeaponType(v) {
+  return typeof v === "string" && WEAPON_TYPES.includes(v);
+}
 var MELEE_ART = {
   a: { kind: "axe", names: ["Hatchet", "Axe"] },
   b: { kind: "mace", names: ["Mace", "Morningstar"] },
@@ -1486,6 +1501,43 @@ function weaponBaseNames(type, pack) {
   if (type === "melee") return MELEE_ART[weaponPackFor(type, pack)].names;
   return CLASS_WEAPON_NAMES[type];
 }
+var NAME_KEYWORDS = [
+  ["dagger", /\b(daggers?|dirks?|stilettos?)\b/i],
+  ["staff", /\b(staff|quarterstaff|war staff|wands?)\b/i],
+  ["bow", /\b(bows?|longbow|recurve)\b/i]
+];
+function weaponTypeFromName(name) {
+  for (const [type, re] of NAME_KEYWORDS) if (re.test(name)) return type;
+  return null;
+}
+var LEGACY_GENERIC_BASE = /\b(Axe|Cleaver|Hatchet)$/;
+var LEGACY_PACK_TYPE = {
+  d: "staff",
+  e: "bow",
+  g: "dagger"
+};
+function migrateLegacyWeapon(item) {
+  if (item.slot !== "weapon" || isWeaponType(item.weaponType)) return item;
+  const named = weaponTypeFromName(item.name);
+  if (named) return { ...item, weaponType: named };
+  const byPack = LEGACY_PACK_TYPE[item.icon];
+  if (byPack && LEGACY_GENERIC_BASE.test(item.name)) {
+    return {
+      ...item,
+      weaponType: byPack,
+      name: item.name.replace(LEGACY_GENERIC_BASE, weaponBaseNames(byPack, item.icon)[0])
+    };
+  }
+  const art = MELEE_ART[item.icon];
+  if (!byPack && art && art.kind !== "axe" && LEGACY_GENERIC_BASE.test(item.name)) {
+    return {
+      ...item,
+      weaponType: "melee",
+      name: item.name.replace(LEGACY_GENERIC_BASE, art.names[0])
+    };
+  }
+  return { ...item, weaponType: byPack ?? "melee" };
+}
 
 // src/data/armor.ts
 var ARMOR_SLOTS = ["chest", "helmet", "shoulders", "belt", "gloves", "bracers", "boots"];
@@ -1498,6 +1550,10 @@ var CLASS_ARMOR_TYPE = {
   Ranger: "ranger-leather",
   Rogue: "rogue-leather"
 };
+var ARMOR_TYPES = ["plate", "cloth", "ranger-leather", "rogue-leather"];
+function isArmorType(v) {
+  return typeof v === "string" && ARMOR_TYPES.includes(v);
+}
 var ARMOR_BASE_NAMES = {
   plate: {
     chest: ["Breastplate", "Cuirass", "Hauberk"],
@@ -1538,6 +1594,81 @@ var ARMOR_BASE_NAMES = {
 };
 function armorBaseNames(type, slot) {
   return ARMOR_BASE_NAMES[type][slot];
+}
+var STARTER_ARMOR_NAME = {
+  Warrior: {
+    chest: "Worn Jerkin",
+    belt: "Frayed Belt",
+    helmet: "Dented Helm",
+    gloves: "Torn Gloves",
+    bracers: "Cracked Bracers",
+    shoulders: "Patched Pauldrons",
+    boots: "Muddy Boots"
+  },
+  Mage: {
+    chest: "Threadbare Robe",
+    belt: "Frayed Sash",
+    helmet: "Patched Hood",
+    gloves: "Torn Mitts",
+    bracers: "Ragged Cuffs",
+    shoulders: "Frayed Epaulets",
+    boots: "Worn Slippers"
+  },
+  Ranger: {
+    chest: "Worn Hide Coat",
+    belt: "Frayed Quiver Belt",
+    helmet: "Weathered Leather Hood",
+    gloves: "Torn Leather Gloves",
+    bracers: "Cracked Leather Bracers",
+    shoulders: "Patched Shoulderguards",
+    boots: "Muddy Leather Boots"
+  },
+  Rogue: {
+    chest: "Scuffed Harness",
+    belt: "Frayed Bandolier",
+    helmet: "Tattered Mask",
+    gloves: "Torn Handguards",
+    bracers: "Cracked Wrist Straps",
+    shoulders: "Patched Shoulder Straps",
+    boots: "Muddy Soft Boots"
+  }
+};
+function armorTypeFromName(name, slot) {
+  let best = null;
+  for (const type of ARMOR_TYPES) {
+    const starter = STARTER_ARMOR_NAME[HERO_FOR_TYPE[type]][slot];
+    const candidates = [...ARMOR_BASE_NAMES[type][slot], starter];
+    for (const base of candidates) {
+      if (name.endsWith(base) && (!best || base.length > best.len)) best = { type, len: base.length };
+    }
+  }
+  return best?.type ?? null;
+}
+var HERO_FOR_TYPE = {
+  plate: "Warrior",
+  cloth: "Mage",
+  "ranger-leather": "Ranger",
+  "rogue-leather": "Rogue"
+};
+function migrateLegacyArmor(item, heroClass) {
+  if (!isArmorSlot(item.slot) || isArmorType(item.armorType)) return item;
+  const target = heroClass ? CLASS_ARMOR_TYPE[heroClass] : armorTypeFromName(item.name, item.slot) ?? "plate";
+  const named = armorTypeFromName(item.name, item.slot);
+  if (target === "plate") return { ...item, armorType: "plate" };
+  if (named === target) return { ...item, armorType: target };
+  const plateBases = ARMOR_BASE_NAMES.plate[item.slot];
+  const starter = STARTER_ARMOR_NAME.Warrior[item.slot];
+  const targetBases = ARMOR_BASE_NAMES[target][item.slot];
+  const base = [...plateBases, starter].sort((a, b) => b.length - a.length).find((b) => item.name.endsWith(b));
+  if (!base) return { ...item, armorType: target };
+  const idx = base === starter ? 0 : plateBases.indexOf(base);
+  const replacement = base === starter ? STARTER_ARMOR_NAME[heroClass][item.slot] : targetBases[Math.min(idx, targetBases.length - 1)];
+  const prefix = item.name.slice(0, item.name.length - base.length);
+  return {
+    ...item,
+    armorType: target,
+    name: base === starter ? replacement : `${prefix}${replacement}`
+  };
 }
 
 // src/data/gear.ts
@@ -2289,6 +2420,10 @@ function stripTags(value) {
 function sanitizePlainText(value, maxLen) {
   return stripTags(value).replace(/[\u0000-\u001F\u007F]/g, "").trim().slice(0, Math.max(0, maxLen));
 }
+function sanitizeDomId(value, maxLen = 64) {
+  const cleaned = String(value).replace(/[^a-zA-Z0-9_-]/g, "").slice(0, Math.max(1, maxLen));
+  return cleaned || "id";
+}
 
 // src/game/clanAdmit.ts
 function sanitizeMemberName(name) {
@@ -2655,6 +2790,100 @@ function simulateRaidDuelMatch(kitA, kitB, matchSeed) {
     band: winner === "tie" ? "floor" : perf.band,
     systemGold: winner === "tie" ? 0 : perf.systemGold
   };
+}
+
+// src/data/acts.ts
+var ASCENDED_NIGHTSCAR_DEF = {
+  id: "nightscar-ascended",
+  name: "Ascended Nightscar",
+  actId: 10,
+  glBand: [18, 20],
+  sets: ["nightscar-regalia"],
+  floors: 10,
+  endgame: true,
+  ascended: true
+};
+var CLAN_RAID_DEF = {
+  id: "clan-raid",
+  name: "Clan Raid",
+  actId: 10,
+  glBand: [18, 20],
+  sets: [],
+  floors: 1
+};
+
+// src/game/ascended.ts
+var ASCENDED_DUNGEON_ID = ASCENDED_NIGHTSCAR_DEF.id;
+
+// src/game/clanRaid.ts
+var CLAN_RAID_DUNGEON_ID = CLAN_RAID_DEF.id;
+
+// src/game/state.ts
+var LEGACY_LEGS_SLOT = "legs";
+var KEY_REGEN_MS = 30 * 60 * 1e3;
+var STAGES_PER_ACT = 5;
+var RARITY_IDS = ["common", "rare", "epic", "legendary"];
+function isRarityId(v) {
+  return typeof v === "string" && RARITY_IDS.includes(v);
+}
+function isSlotId(v) {
+  return typeof v === "string" && SLOTS.includes(v);
+}
+function coerceSlotId(v) {
+  if (v === LEGACY_LEGS_SLOT) return "boots";
+  if (isSlotId(v)) return v;
+  return "weapon";
+}
+function isCapeId(v) {
+  return typeof v === "string" && v in CAPES;
+}
+var ICON_PACKS = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"];
+function sanitizeIconPack(v) {
+  return ICON_PACKS.includes(v) ? v : "a";
+}
+function sanitizeItemStats(raw) {
+  const out = {};
+  if (!raw || typeof raw !== "object") return out;
+  const src = raw;
+  for (const k of STAT_KEYS) {
+    const v = src[k];
+    if (typeof v === "number" && Number.isFinite(v)) out[k] = Math.max(-1e6, Math.min(1e6, v));
+  }
+  return out;
+}
+function sanitizeItem(item, heroClass = null) {
+  const slot = coerceSlotId(item.slot);
+  const gl = typeof item.gearLevel === "number" && Number.isFinite(item.gearLevel) ? item.gearLevel : 1;
+  const next = {
+    id: sanitizeDomId(typeof item.id === "string" ? item.id : "id", 80),
+    name: sanitizePlainText(typeof item.name === "string" ? item.name : "", 64) || "Unknown Item",
+    slot,
+    rarity: isRarityId(item.rarity) ? item.rarity : "common",
+    gearLevel: Math.max(1, Math.min(99, Math.floor(gl))),
+    icon: sanitizeIconPack(item.icon),
+    stats: sanitizeItemStats(item.stats)
+  };
+  if (typeof item.setId === "string" && Object.prototype.hasOwnProperty.call(SETS, item.setId)) {
+    next.setId = item.setId;
+  }
+  if (next.setId === "trailmark" && next.name.startsWith("Trailmark ")) {
+    next.name = `Springjaw ${next.name.slice("Trailmark ".length)}`;
+  }
+  if (slot === "cape") {
+    if (isCapeId(item.capeId)) next.capeId = item.capeId;
+    else delete next.capeId;
+    delete next.setId;
+  } else if (item.capeId) {
+    delete next.capeId;
+  }
+  if (item.warforged === true && slot !== "cape") next.warforged = true;
+  if (slot === "weapon") {
+    return migrateLegacyWeapon(isWeaponType(item.weaponType) ? { ...next, weaponType: item.weaponType } : next);
+  }
+  if (isArmorSlot(slot)) {
+    return migrateLegacyArmor(isArmorType(item.armorType) ? { ...next, armorType: item.armorType } : next, heroClass);
+  }
+  return next;
 }
 
 // api/_lib/commonPasswords.ts
@@ -3138,36 +3367,6 @@ function refreshClanChestDay(counters, today) {
   return { ...counters, clanChestDayKey: today, clanChestsToday: 0 };
 }
 
-// src/data/acts.ts
-var ASCENDED_NIGHTSCAR_DEF = {
-  id: "nightscar-ascended",
-  name: "Ascended Nightscar",
-  actId: 10,
-  glBand: [18, 20],
-  sets: ["nightscar-regalia"],
-  floors: 10,
-  endgame: true,
-  ascended: true
-};
-var CLAN_RAID_DEF = {
-  id: "clan-raid",
-  name: "Clan Raid",
-  actId: 10,
-  glBand: [18, 20],
-  sets: [],
-  floors: 1
-};
-
-// src/game/ascended.ts
-var ASCENDED_DUNGEON_ID = ASCENDED_NIGHTSCAR_DEF.id;
-
-// src/game/clanRaid.ts
-var CLAN_RAID_DUNGEON_ID = CLAN_RAID_DEF.id;
-
-// src/game/state.ts
-var KEY_REGEN_MS = 30 * 60 * 1e3;
-var STAGES_PER_ACT = 5;
-
 // api/_lib/raidDuelGold.ts
 init_db();
 init_webCrypto();
@@ -3213,7 +3412,52 @@ function parseSave(payload) {
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
   return parsed;
 }
-async function writeSave(q, ownerKey, save, schemaVersion) {
+async function lockRaidWallet(q, ownerKey) {
+  await q(
+    `insert into raid_duel_wallet (owner_key, gold_seq, matches_today, system_gold_today, shop_chests_today, day_key, updated_at)
+     values ($1, 0, 0, 0, 0, '', now())
+     on conflict (owner_key) do nothing`,
+    [ownerKey]
+  );
+  const rows = await q(
+    `select gold_seq, matches_today, system_gold_today, shop_chests_today, day_key
+     from raid_duel_wallet where owner_key = $1 for update`,
+    [ownerKey]
+  );
+  const row = rows[0];
+  return {
+    goldSeq: asInt(row.gold_seq),
+    matchesToday: asInt(row.matches_today),
+    systemGoldToday: asInt(row.system_gold_today),
+    shopChestsToday: asInt(row.shop_chests_today),
+    dayKey: typeof row.day_key === "string" ? row.day_key : ""
+  };
+}
+async function bumpRaidWallet(q, ownerKey, patch = {}) {
+  await lockRaidWallet(q, ownerKey);
+  const rows = await q(
+    `update raid_duel_wallet set
+       gold_seq = gold_seq + 1,
+       matches_today = coalesce($2, matches_today),
+       system_gold_today = coalesce($3, system_gold_today),
+       shop_chests_today = coalesce($4, shop_chests_today),
+       day_key = coalesce($5, day_key),
+       updated_at = now()
+     where owner_key = $1
+     returning gold_seq`,
+    [
+      ownerKey,
+      patch.matchesToday ?? null,
+      patch.systemGoldToday ?? null,
+      patch.shopChestsToday ?? null,
+      patch.dayKey ?? null
+    ]
+  );
+  return asInt(rows[0]?.gold_seq);
+}
+async function writeSave(q, ownerKey, save, schemaVersion, walletPatch = {}) {
+  const seq = await bumpRaidWallet(q, ownerKey, walletPatch);
+  save.raidGoldSeq = seq;
   save.savedAt = Date.now();
   const payload = JSON.stringify(save);
   await q(
@@ -3221,6 +3465,15 @@ async function writeSave(q, ownerKey, save, schemaVersion) {
      where owner_key = $1`,
     [ownerKey, payload, schemaVersion]
   );
+  return seq;
+}
+function walletPatchFromSave(save) {
+  return {
+    matchesToday: asInt(save.raidDuelMatchesToday),
+    systemGoldToday: asInt(save.raidDuelSystemGoldToday),
+    shopChestsToday: asInt(save.shopClanChestsToday),
+    dayKey: typeof save.raidDuelDayKey === "string" && save.raidDuelDayKey ? save.raidDuelDayKey : dayKey()
+  };
 }
 async function insertLedger(q, opts) {
   const id = `rdl_${randomUUID().replace(/-/g, "").slice(0, 18)}`;
@@ -3263,6 +3516,41 @@ async function insertLedger(q, opts) {
 }
 async function escrowGoldForMatch(opts) {
   return withTransaction(async (q) => {
+    let isA = false;
+    if (opts.markAccepted !== false) {
+      const matches = await q(
+        `select status, user_a, user_b, accepted_a, accepted_b, escrow_a, escrow_b
+         from raid_duel_matches where id = $1 for update`,
+        [opts.matchId]
+      );
+      const match = matches[0];
+      if (!match) return { ok: false, error: "not_found", hint: "Match gone." };
+      if (match.user_a !== opts.userId && match.user_b !== opts.userId) {
+        return { ok: false, error: "forbidden" };
+      }
+      if (match.status !== "pending_accept" && match.status !== "active") {
+        return { ok: false, error: "match_closed", hint: "Match already closed." };
+      }
+      isA = match.user_a === opts.userId;
+      if (isA && match.accepted_a || !isA && match.accepted_b) {
+        const existingEscrow = isA ? match.escrow_a : match.escrow_b;
+        const ledger = await q(
+          `select amount, gold_after from raid_duel_ledger
+           where match_id = $1 and user_id = $2 and kind = 'escrow' limit 1`,
+          [opts.matchId, opts.userId]
+        );
+        if (ledger[0]) {
+          return {
+            ok: true,
+            escrow: Math.abs(ledger[0].amount),
+            goldAfter: ledger[0].gold_after
+          };
+        }
+        const peek = await lockSave(q, opts.ownerKey);
+        const goldAfter2 = peek ? asInt(parseSave(peek.payload)?.gold) : -1;
+        return { ok: true, escrow: existingEscrow, goldAfter: goldAfter2 };
+      }
+    }
     const row = await lockSave(q, opts.ownerKey);
     if (!row) return { ok: false, error: "missing_save", hint: "Sync your save first." };
     const existing = await q(
@@ -3320,6 +3608,29 @@ async function escrowGoldForMatch(opts) {
       }
       return { ok: false, error: "escrow_race" };
     }
+    if (opts.markAccepted !== false) {
+      if (isA) {
+        await q(
+          `update raid_duel_matches set
+             accepted_a = true,
+             escrow_a = $2,
+             status = case when accepted_b then 'active' else status end,
+             accepted_at = case when accepted_b then coalesce(accepted_at, now()) else accepted_at end
+           where id = $1`,
+          [opts.matchId, escrow]
+        );
+      } else {
+        await q(
+          `update raid_duel_matches set
+             accepted_b = true,
+             escrow_b = $2,
+             status = case when accepted_a then 'active' else status end,
+             accepted_at = case when accepted_a then coalesce(accepted_at, now()) else accepted_at end
+           where id = $1`,
+          [opts.matchId, escrow]
+        );
+      }
+    }
     return { ok: true, escrow, goldAfter };
   });
 }
@@ -3376,7 +3687,7 @@ async function settleMatchGold(plan) {
         const gold = asInt(save.gold);
         const goldAfter = gold + side.escrow;
         save.gold = goldAfter;
-        await writeSave(q, side.ownerKey, save, row.schema_version);
+        await writeSave(q, side.ownerKey, save, row.schema_version, walletPatchFromSave(save));
         await insertLedger(q, {
           matchId: plan.matchId,
           userId: side.userId,
@@ -3447,7 +3758,7 @@ async function settleMatchGold(plan) {
         save.raidDuelMatchesToday = refreshed.raidDuelMatchesToday + 1;
         save.raidDuelSystemGoldToday = refreshed.raidDuelSystemGoldToday;
         save.raidDuelDayKey = today;
-        await writeSave(q, side.ownerKey, save, row.schema_version);
+        await writeSave(q, side.ownerKey, save, row.schema_version, walletPatchFromSave(save));
         await insertLedger(q, {
           matchId: plan.matchId,
           userId: side.userId,
@@ -3508,7 +3819,7 @@ async function settleMatchGold(plan) {
         save.raidDuelMatchesToday = refreshed.raidDuelMatchesToday + 1;
         save.raidDuelSystemGoldToday = refreshed.raidDuelSystemGoldToday + systemPaid;
         save.raidDuelDayKey = today;
-        await writeSave(q, plan.winnerOwnerKey, save, winRow.schema_version);
+        await writeSave(q, plan.winnerOwnerKey, save, winRow.schema_version, walletPatchFromSave(save));
         winnerGoldAfter = goldAfter;
         if (winnerEscrow > 0) {
           await insertLedger(q, {
@@ -3562,7 +3873,7 @@ async function settleMatchGold(plan) {
         save.raidDuelMatchesToday = refreshed.raidDuelMatchesToday + 1;
         save.raidDuelSystemGoldToday = refreshed.raidDuelSystemGoldToday;
         save.raidDuelDayKey = today;
-        await writeSave(q, plan.loserOwnerKey, save, loseRow.schema_version);
+        await writeSave(q, plan.loserOwnerKey, save, loseRow.schema_version, walletPatchFromSave(save));
         loserGoldAfter = goldAfter;
         await insertLedger(q, {
           matchId: plan.matchId,
@@ -3626,6 +3937,15 @@ async function buyShopClanChest(opts) {
     if (!save || !isHeroClass(save.heroClass)) {
       return { ok: false, error: "bad_save", status: 400 };
     }
+    const stagesClearedEarly = asInt(save.stagesCleared);
+    if (!raidDuelUnlocked(stagesClearedEarly)) {
+      return {
+        ok: false,
+        error: "locked",
+        hint: `Clear Act 9 (${RAID_DUEL_UNLOCK_STAGES} stages) to buy shop Clan chests.`,
+        status: 400
+      };
+    }
     const gold = asInt(save.gold);
     if (gold < RAID_DUEL_SHOP_CHEST_PRICE) {
       return {
@@ -3663,7 +3983,7 @@ async function buyShopClanChest(opts) {
       },
       today
     );
-    const stagesCleared = asInt(save.stagesCleared);
+    const stagesCleared = stagesClearedEarly;
     const actUnlocked = Math.max(1, Math.min(10, Math.floor(stagesCleared / STAGES_PER_ACT) + 1));
     const nightscarUnlocked = save.clanNightscarUnlocked === true || !!(save.dungeons && typeof save.dungeons === "object" && save.dungeons["nightscar-apex"]);
     const pity = clanDay.clanCapePity;
@@ -3690,7 +4010,12 @@ async function buyShopClanChest(opts) {
     const pending = Array.isArray(save.pending) ? [...save.pending] : [];
     pending.push(rolled.item);
     save.pending = pending;
-    await writeSave(q, opts.ownerKey, save, row.schema_version);
+    await writeSave(q, opts.ownerKey, save, row.schema_version, {
+      shopChestsToday: shopCount + 1,
+      matchesToday: refreshed.raidDuelMatchesToday,
+      systemGoldToday: refreshed.raidDuelSystemGoldToday,
+      dayKey: today
+    });
     await insertLedger(q, {
       matchId: null,
       userId: opts.userId,
@@ -3923,36 +4248,6 @@ async function tryFormRaidMatch(userId, nowMs = Date.now()) {
   );
   return { match: rows[0] ?? null, ticket: null, cancelledEmpty: false };
 }
-async function markAccepted(matchId, userId, escrow) {
-  const match = await getRaidMatch(matchId);
-  if (!match) return null;
-  const isA = match.user_a === userId;
-  const isB = match.user_b === userId;
-  if (!isA && !isB) return null;
-  if (match.status !== "pending_accept" && match.status !== "active") return match;
-  if (isA) {
-    await sql(
-      `update raid_duel_matches set
-         accepted_a = true,
-         escrow_a = $2,
-         status = case when accepted_b then 'active' else status end,
-         accepted_at = case when accepted_b then coalesce(accepted_at, now()) else accepted_at end
-       where id = $1`,
-      [matchId, escrow]
-    );
-  } else {
-    await sql(
-      `update raid_duel_matches set
-         accepted_b = true,
-         escrow_b = $2,
-         status = case when accepted_a then 'active' else status end,
-         accepted_at = case when accepted_a then coalesce(accepted_at, now()) else accepted_at end
-       where id = $1`,
-      [matchId, escrow]
-    );
-  }
-  return getRaidMatch(matchId);
-}
 async function recordPhaseReport(matchId, userId, phase) {
   const rows = await sql(
     `insert into raid_duel_reports (match_id, user_id, phase, created_at)
@@ -3990,12 +4285,13 @@ async function bothPhasesDone(matchId) {
 }
 async function claimSettle(matchId) {
   const rows = await sql(
-    `update raid_duel_matches set status = 'settling'
+    `update raid_duel_matches set status = 'settling', settling_at = now()
      where id = $1 and (
        status = any($2::text[])
        or (
          status = 'settling'
-         and coalesce(accepted_at, created_at) < now() - ($3::text || ' seconds')::interval
+         and coalesce(settling_at, accepted_at, created_at)
+           < now() - ($3::text || ' seconds')::interval
        )
      )
      returning id`,
@@ -4178,7 +4474,7 @@ function parseKitFromSave(save, userId, displayName) {
   const gear = {};
   for (const slot of SLOTS) {
     const item = gearIn[slot];
-    if (item && typeof item === "object") gear[slot] = item;
+    if (item && typeof item === "object") gear[slot] = sanitizeItem(item, save.heroClass);
   }
   const totals = computeHero(level, gear, save.heroClass, loadout);
   const clan = save.clan && typeof save.clan === "object" && !Array.isArray(save.clan) ? save.clan : null;
@@ -4198,7 +4494,29 @@ function parseKitJson(raw) {
   try {
     const k = JSON.parse(raw);
     if (!k || !isHeroClass2(k.heroClass)) return null;
-    return k;
+    const gear = {};
+    const src = k.gear && typeof k.gear === "object" ? k.gear : {};
+    for (const slot of SLOTS) {
+      const item = src[slot];
+      if (item && typeof item === "object") {
+        gear[slot] = sanitizeItem(item, k.heroClass);
+      }
+    }
+    const loadout = (Array.isArray(k.loadout) ? k.loadout : []).filter((x) => typeof x === "string").map((x) => x.slice(0, 48)).slice(0, 4);
+    const primary = typeof k.primary === "string" && loadout.includes(k.primary) ? k.primary : null;
+    const level = Math.max(1, Math.min(99, Math.floor(Number(k.level) || 1)));
+    const totals = computeHero(level, gear, k.heroClass, loadout);
+    return {
+      userId: typeof k.userId === "string" ? k.userId.slice(0, 64) : "",
+      name: sanitizeMemberName(typeof k.name === "string" ? k.name : "Fighter"),
+      heroClass: k.heroClass,
+      level,
+      cp: totals.cp,
+      loadout,
+      primary,
+      gear,
+      clanCode: sanitizeClanCode(typeof k.clanCode === "string" ? k.clanCode : "")
+    };
   } catch {
     return null;
   }
@@ -4372,7 +4690,9 @@ async function settleRaidMatch(matchId, opts = {}) {
       stakeToWinner: paid.stakeToWinner,
       systemPaid: paid.systemPaid,
       burn: paid.burn,
-      refunded: paid.refunded
+      refunded: paid.refunded,
+      winnerGoldAfter: paid.winnerGoldAfter,
+      loserGoldAfter: paid.loserGoldAfter
     }
   });
 }
@@ -4457,6 +4777,9 @@ async function POST(request) {
           const bDone = await phaseCompletion(active.id, active.user_b);
           const aComplete = aDone.race && aDone.raid;
           const bComplete = bDone.race && bDone.raid;
+          if (aComplete && bComplete) {
+            return settleRaidMatch(active.id);
+          }
           if (aComplete && !bComplete) {
             await markForfeit(active.id, active.user_b);
             return settleRaidMatch(active.id, { forfeitUserId: active.user_b });
@@ -4572,17 +4895,19 @@ async function POST(request) {
         ownerKey: ownerKeyForUser(user.id),
         userId: user.id,
         matchId,
-        escrow: escrowWant
+        escrow: escrowWant,
+        markAccepted: true
       });
       if (!escrowed.ok) {
         return json({ error: escrowed.error, hint: escrowed.hint }, 400);
       }
-      const updated = await markAccepted(matchId, user.id, escrowed.escrow);
+      const updated = await getRaidMatch(matchId);
       return json({
         ok: true,
         status: updated?.status ?? "pending_accept",
         escrow: escrowed.escrow,
-        gold: escrowed.goldAfter,
+        gold: escrowed.goldAfter >= 0 ? escrowed.goldAfter : peek.gold,
+        raidGoldSeq: (await peekSaveGold(ownerKeyForUser(user.id)))?.save?.raidGoldSeq ?? null,
         match: updated ? publicRaidMatch(updated, user.id) : null
       });
     }

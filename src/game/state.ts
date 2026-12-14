@@ -219,6 +219,11 @@ export interface SaveData {
   /** System gold earned from Raid duel wins today. */
   raidDuelSystemGoldToday: number;
   raidDuelDayKey: string;
+  /**
+   * Server wallet gold sequence mirrored into the save blob.
+   * Cloud PUT merges gold/day caps when this lags raid_duel_wallet.gold_seq.
+   */
+  raidGoldSeq: number;
   clan: ClanData | null;
   /**
    * Stable id for this save's human in shared clan halls.
@@ -362,6 +367,7 @@ export function defaultSave(now = Date.now()): SaveData {
     raidDuelMatchesToday: 0,
     raidDuelSystemGoldToday: 0,
     raidDuelDayKey: new Date(now).toISOString().slice(0, 10),
+    raidGoldSeq: 0,
     clan: null,
     clanHumanId: '',
     livingAiWorld: null,
@@ -679,6 +685,7 @@ function migrateClanFields(parsed: Partial<SaveData>, fresh: SaveData, now: numb
   | 'raidDuelMatchesToday'
   | 'raidDuelSystemGoldToday'
   | 'raidDuelDayKey'
+  | 'raidGoldSeq'
   | 'clan'
   | 'clanHumanId'
   | 'livingAiWorld'
@@ -787,6 +794,7 @@ function migrateClanFields(parsed: Partial<SaveData>, fresh: SaveData, now: numb
       typeof parsed.raidDuelDayKey === 'string' && parsed.raidDuelDayKey
         ? parsed.raidDuelDayKey
         : day,
+    raidGoldSeq: normalizeNonNegInt(parsed.raidGoldSeq, 1_000_000_000),
     clan,
     clanHumanId:
       typeof parsed.clanHumanId === 'string' && parsed.clanHumanId.trim()

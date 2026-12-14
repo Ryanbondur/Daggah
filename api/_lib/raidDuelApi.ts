@@ -3,7 +3,7 @@
  * POST /api/daggah-raid-duel
  * { action: enqueue|poll|cancel|accept|report-phase|forfeit|settle|status|buy-shop-clan-chest }
  */
-import { HERO_CLASSES, type HeroClass, type SkillId } from '../../src/data/types';
+import { HERO_CLASSES, type HeroClass, type Item, type SkillId } from '../../src/data/types';
 import { computeHero, type Gear } from '../../src/data/gear';
 import { SLOTS } from '../../src/data/gear';
 import {
@@ -14,6 +14,7 @@ import {
 } from '../../src/game/raidDuel';
 import { simulateRaidDuelMatch, type RaidDuelKit } from '../../src/game/raidDuelSim';
 import { sanitizeMemberName, sanitizeClanCode } from '../../src/game/clanAdmit';
+import { sanitizeItem } from '../../src/game/state';
 import { extractSessionToken, resolveSessionToken, ownerKeyForUser } from './auth';
 import { assertCsrf } from './csrf';
 import { isDatabaseUnavailable, isUndefinedTable } from './db';
@@ -33,7 +34,6 @@ import {
   findActiveRaidMatch,
   getRaidMatch,
   getRaidQueue,
-  markAccepted,
   markForfeit,
   matchTimedOut,
   payoutMulForMatch,
@@ -113,7 +113,7 @@ function parseKitFromSave(
   const gear: Gear = {};
   for (const slot of SLOTS) {
     const item = gearIn[slot];
-    if (item && typeof item === 'object') gear[slot] = item;
+    if (item && typeof item === 'object') gear[slot] = sanitizeItem(item as Item, save.heroClass);
   }
   const totals = computeHero(level, gear, save.heroClass, loadout);
   const clan =
@@ -137,7 +137,37 @@ function parseKitJson(raw: string): RaidDuelKit | null {
   try {
     const k = JSON.parse(raw) as RaidDuelKit;
     if (!k || !isHeroClass(k.heroClass)) return null;
-    return k;
+    // Rebuild through kitFromSave sanitizer path so forged stats/gear cannot
+    // inflate CP beyond computeHero of sanitized items.
+    const gear: Gear = {};
+    const src = k.gear && typeof k.gear === 'object' ? k.gear : {};
+    for (const slot of SLOTS) {
+      const item = (src as Gear)[slot];
+      if (item && typeof item === 'object') {
+        gear[slot] = sanitizeItem(item as Item, k.heroClass);
+      }
+    }
+    const loadout = (Array.isArray(k.loadout) ? k.loadout : [])
+      .filter((x): x is SkillId => typeof x === 'string')
+      .map((x) => x.slice(0, 48) as SkillId)
+      .slice(0, 4);
+    const primary =
+      typeof k.primary === 'string' && loadout.includes(k.primary as SkillId)
+        ? (k.primary as SkillId)
+        : null;
+    const level = Math.max(1, Math.min(99, Math.floor(Number(k.level) || 1)));
+    const totals = computeHero(level, gear, k.heroClass, loadout);
+    return {
+      userId: typeof k.userId === 'string' ? k.userId.slice(0, 64) : '',
+      name: sanitizeMemberName(typeof k.name === 'string' ? k.name : 'Fighter'),
+      heroClass: k.heroClass,
+      level,
+      cp: totals.cp,
+      loadout,
+      primary,
+      gear,
+      clanCode: sanitizeClanCode(typeof k.clanCode === 'string' ? k.clanCode : ''),
+    };
   } catch {
     return null;
   }
@@ -369,6 +399,8 @@ async function settleRaidMatch(
       systemPaid: paid.systemPaid,
       burn: paid.burn,
       refunded: paid.refunded,
+      winnerGoldAfter: paid.winnerGoldAfter,
+      loserGoldAfter: paid.loserGoldAfter,
     },
   });
 }
@@ -463,6 +495,10 @@ export async function POST(request: Request): Promise<Response> {
           const bDone = await phaseCompletion(active.id, active.user_b);
           const aComplete = aDone.race && aDone.raid;
           const bComplete = bDone.race && bDone.raid;
+          // Both finished race+raid — settle normally (do not void a completed duel).
+          if (aComplete && bComplete) {
+            return settleRaidMatch(active.id);
+          }
           if (aComplete && !bComplete) {
             await markForfeit(active.id, active.user_b);
             return settleRaidMatch(active.id, { forfeitUserId: active.user_b });
@@ -471,7 +507,7 @@ export async function POST(request: Request): Promise<Response> {
             await markForfeit(active.id, active.user_a);
             return settleRaidMatch(active.id, { forfeitUserId: active.user_a });
           }
-          // Neither finished (or both somehow incomplete after grace) → void + refund.
+          // Neither finished after grace → void + refund.
           return settleRaidMatch(active.id, { bothDisconnect: true, allowPending: true });
         }
         return json({ ok: true, status: active.status, match: publicRaidMatch(active, user.id) });
@@ -582,21 +618,25 @@ export async function POST(request: Request): Promise<Response> {
       const peek = await peekSaveGold(ownerKeyForUser(user.id));
       if (!peek) return json({ error: 'missing_save' }, 400);
       const escrowWant = raidDuelEscrowAmount(peek.gold);
+      // Escrow + markAccepted share one transaction so a void mid-accept
+      // cannot strand gold without an accepted flag.
       const escrowed = await escrowGoldForMatch({
         ownerKey: ownerKeyForUser(user.id),
         userId: user.id,
         matchId,
         escrow: escrowWant,
+        markAccepted: true,
       });
       if (!escrowed.ok) {
         return json({ error: escrowed.error, hint: escrowed.hint }, 400);
       }
-      const updated = await markAccepted(matchId, user.id, escrowed.escrow);
+      const updated = await getRaidMatch(matchId);
       return json({
         ok: true,
         status: updated?.status ?? 'pending_accept',
         escrow: escrowed.escrow,
-        gold: escrowed.goldAfter,
+        gold: escrowed.goldAfter >= 0 ? escrowed.goldAfter : peek.gold,
+        raidGoldSeq: (await peekSaveGold(ownerKeyForUser(user.id)))?.save?.raidGoldSeq ?? null,
         match: updated ? publicRaidMatch(updated, user.id) : null,
       });
     }

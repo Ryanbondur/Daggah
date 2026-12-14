@@ -355,14 +355,16 @@ export async function bothPhasesDone(matchId: string): Promise<boolean> {
 
 export async function claimSettle(matchId: string): Promise<boolean> {
   // Also reclaim stuck `settling` rows older than report grace so a crashed
-  // worker cannot permanently lock escrow.
+  // worker cannot permanently lock escrow. Uses settling_at (not accepted_at)
+  // so a long-lived active match is not reclaimed mid-settle.
   const rows = await sql<{ id: string }>(
-    `update raid_duel_matches set status = 'settling'
+    `update raid_duel_matches set status = 'settling', settling_at = now()
      where id = $1 and (
        status = any($2::text[])
        or (
          status = 'settling'
-         and coalesce(accepted_at, created_at) < now() - ($3::text || ' seconds')::interval
+         and coalesce(settling_at, accepted_at, created_at)
+           < now() - ($3::text || ' seconds')::interval
        )
      )
      returning id`,

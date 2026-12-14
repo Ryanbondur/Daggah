@@ -475,6 +475,17 @@ const INLINE_SCHEMA_STATEMENTS = [
     updated_at timestamptz not null default now(),
     primary key (user_lo, user_hi)
   )`,
+  `create table if not exists raid_duel_wallet (
+    owner_key text primary key,
+    gold_seq integer not null default 0,
+    matches_today integer not null default 0,
+    system_gold_today integer not null default 0,
+    shop_chests_today integer not null default 0,
+    day_key text not null default '',
+    updated_at timestamptz not null default now()
+  )`,
+  `alter table raid_duel_matches
+    add column if not exists settling_at timestamptz`,
 ];
 
 /**
