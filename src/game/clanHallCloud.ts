@@ -189,6 +189,18 @@ export async function cloudPublishHall(
   });
 }
 
+/** Incremental hall W/L/tokens after an AI or live fight (publish no longer trusts absolutes). */
+export async function cloudRecordFight(
+  storage: Storage | undefined,
+  input: { won: boolean; tokenDelta: number },
+): Promise<ClanHallCloudResult> {
+  return postAction(storage, {
+    action: 'record-fight',
+    won: input.won,
+    tokenDelta: Math.max(0, Math.floor(input.tokenDelta) || 0),
+  });
+}
+
 export async function cloudLeaveHall(storage: Storage | undefined): Promise<ClanHallCloudResult> {
   const result = await postAction(storage, { action: 'leave' });
   if (result.ok) return result;

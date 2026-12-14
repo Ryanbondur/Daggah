@@ -5,9 +5,11 @@ import {
 } from './authSession';
 import {
   ACCOUNT_CODE_HEADER,
+  GUEST_BIND_HEADER,
   GUEST_SECRET_HEADER,
   GUEST_SECRET_STORAGE_KEY,
   clearStoredAccountCode,
+  mintGuestSecret,
   normalizeAccountCode,
   parseAccountLink,
   readStoredAccountCode,
@@ -70,7 +72,22 @@ function asAuthStorage(storage?: Storage): AuthStorage | undefined {
   return storage as AuthStorage | undefined;
 }
 
-function authHeaders(storage?: Storage): HeadersInit {
+/**
+ * When a guest has a code and no session, ensure a secret is stored locally first,
+ * then ask the server to bind it (legacy codes only; already-issued secrets no-op).
+ */
+function prepareLegacyGuestBind(storage?: Storage): boolean {
+  const store = storage as AccountStorage | undefined;
+  if (!readStoredAccountCode(store)) return false;
+  if (readAuthSession(asAuthStorage(storage))) return false;
+  if (!readStoredGuestSecret(store)) {
+    const minted = mintGuestSecret();
+    if (!writeStoredGuestSecret(store, minted)) return false;
+  }
+  return !!readStoredGuestSecret(store);
+}
+
+function authHeaders(storage?: Storage, opts?: { bindLegacy?: boolean }): HeadersInit {
   const headers: Record<string, string> = {
     accept: 'application/json',
     ...sessionAuthHeaders(asAuthStorage(storage)),
@@ -80,6 +97,7 @@ function authHeaders(storage?: Storage): HeadersInit {
   if (code) headers[ACCOUNT_CODE_HEADER] = code;
   const secret = readStoredGuestSecret(store);
   if (secret) headers[GUEST_SECRET_HEADER] = secret;
+  if (opts?.bindLegacy && secret) headers[GUEST_BIND_HEADER] = '1';
   return headers;
 }
 
@@ -112,13 +130,31 @@ export type GuestLinkResult = { ok: true; link: string } | { ok: false; error: s
 /**
  * Stored code + secret, a legacy code that already syncs, or a new server-issued pair.
  * The returned link is what the player copies: `DGAC…` or `DGAC…~secret`.
+ * Legacy codes mint a local secret, store it, then bind it on the next cloud call.
  */
 export async function ensureGuestLink(storage?: Storage): Promise<GuestLinkResult> {
   const store = storage as AccountStorage | undefined;
   const existing = readStoredAccountCode(store);
-  const secret = readStoredGuestSecret(store);
+  let secret = readStoredGuestSecret(store);
   if (existing && secret) return { ok: true, link: `${existing}~${secret}` };
-  if (existing) return { ok: true, link: existing };
+  if (existing) {
+    prepareLegacyGuestBind(storage);
+    secret = readStoredGuestSecret(store);
+    if (secret) {
+      // Best-effort bind so the copy string includes the secret once the server accepts it.
+      try {
+        await fetch(CLOUD_SAVE_PATH, {
+          method: 'GET',
+          credentials: 'same-origin',
+          headers: authHeaders(storage, { bindLegacy: true }),
+        });
+      } catch {
+        /* offline: local secret still stored; bind retries on later sync */
+      }
+      return { ok: true, link: `${existing}~${secret}` };
+    }
+    return { ok: true, link: existing };
+  }
   if (!storage) return { ok: false, error: 'no_storage' };
   try {
     const res = await fetch(CLOUD_SAVE_PATH, {
@@ -177,10 +213,11 @@ export async function pullCloudSave(
 ): Promise<CloudSyncResult> {
   if (cloudDisabled()) return { status: 'skipped', reason: 'cloud sync off' };
   try {
+    const bindLegacy = prepareLegacyGuestBind(storage);
     const res = await fetch(CLOUD_SAVE_PATH, {
       method: 'GET',
       credentials: 'same-origin',
-      headers: authHeaders(storage),
+      headers: authHeaders(storage, { bindLegacy }),
     });
     if (res.status === 404) return { status: 'skipped', reason: 'no cloud save' };
     if (res.status === 401 || res.status === 403) {
@@ -213,12 +250,13 @@ export async function pushCloudSave(
   // a link (session or account code). Guest-secret headers stay in authHeaders.
   if (!linked) return { status: 'skipped', reason: 'not linked' };
   try {
+    const bindLegacy = prepareLegacyGuestBind(storage);
     const url = opts.force ? `${CLOUD_SAVE_PATH}?force=1` : CLOUD_SAVE_PATH;
     const res = await fetch(url, {
       method: 'PUT',
       credentials: 'same-origin',
       headers: {
-        ...authHeaders(storage),
+        ...authHeaders(storage, { bindLegacy }),
         'content-type': 'application/json',
       },
       body: JSON.stringify(toPersistedSave(save)),

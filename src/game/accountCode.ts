@@ -5,6 +5,8 @@ export const ACCOUNT_CODE_HEADER = 'x-daggah-account-code';
 /** Server-issued secret that proves this browser owns the guest code. */
 export const GUEST_SECRET_STORAGE_KEY = 'daggah.guestSecret';
 export const GUEST_SECRET_HEADER = 'x-daggah-guest-secret';
+/** Set after this browser stored a secret for a legacy (code-only) guest. */
+export const GUEST_BIND_HEADER = 'x-daggah-bind-guest-secret';
 
 const B64URL = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 
@@ -98,6 +100,23 @@ export function writeStoredGuestSecret(storage: Storage | undefined, secret: str
   } catch {
     return null;
   }
+}
+
+/** 32 random bytes as base64url (~43 chars). Used when upgrading a legacy guest code. */
+export function mintGuestSecret(): string {
+  const bytes = new Uint8Array(32);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]!);
+  const b64 =
+    typeof btoa === 'function'
+      ? btoa(bin)
+      : Buffer.from(bytes).toString('base64');
+  return b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
 }
 
 /**

@@ -1,17 +1,17 @@
 /**
  * Cross-device clan hall API.
- * POST /api/daggah-clan  { action: 'create'|'join'|'sync'|'publish'|'leave', ... }
+ * POST /api/daggah-clan  { action: 'create'|'join'|'sync'|'publish'|'record-fight'|'leave', ... }
  * GET  /api/daggah-clan?code=ABC123  → public hall snapshot (roster + code)
  *
- * Auth required for create/join/publish/leave/sync. Local/dev falls back to
- * client localStorage when this API returns database_unavailable.
+ * Auth required for create/join/publish/record-fight/leave/sync. Local/dev falls
+ * back to client localStorage when this API returns database_unavailable.
  */
 import {
   admitRealMember,
   canPublishHall,
   hallSnapshot,
   humanIdForUser,
-  mergeClanSeasonRecords,
+  readClanSeasonRecord,
   sanitizeClanCode,
   sanitizeClanName,
   sanitizeMemberName,
@@ -19,6 +19,7 @@ import {
   type ClanPlayerSnapshot,
   type ClanRole,
 } from '../../src/game/clanAdmit';
+import { BRACKET_TOKEN_WIN } from '../../src/game/clanBrackets';
 import { HERO_CLASSES, type HeroClass, type SkillId } from '../../src/data/types';
 import { extractSessionToken, resolveSessionToken, clientIp } from './auth';
 import { isDatabaseUnavailable, isUndefinedTable } from './db';
@@ -35,6 +36,7 @@ import {
   syncSeatsFromClan,
   upsertHall,
 } from './clanHallStore';
+import { randomBytes } from './webCrypto';
 
 const CLAN_BODY_MAX_BYTES = 120_000;
 const NO_STORE = { 'cache-control': 'private, no-store' } as const;
@@ -51,9 +53,23 @@ const CLAN_MUTATE_WINDOW_MS = 10 * 60 * 1000;
 /** Sync / publish — high budget; clan hall UI may refresh often while browsing. */
 const CLAN_SYNC_LIMIT = 240;
 const CLAN_SYNC_WINDOW_MS = 10 * 60 * 1000;
+/** Incremental AI/live hall fights (not the public season board). */
+const CLAN_FIGHT_LIMIT = 80;
+const CLAN_FIGHT_WINDOW_MS = 10 * 60 * 1000;
 /** Public GET by invite code. */
 const CLAN_GET_LIMIT = 120;
 const CLAN_GET_WINDOW_MS = 10 * 60 * 1000;
+/** Cap tokens credited per record-fight (Nightscar win). */
+const RECORD_FIGHT_TOKEN_CAP = BRACKET_TOKEN_WIN.nightscar;
+
+const INVITE_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function mintInviteCode(): string {
+  const bytes = randomBytes(6);
+  let s = '';
+  for (let i = 0; i < 6; i++) s += INVITE_CODE_ALPHABET[bytes[i]! % INVITE_CODE_ALPHABET.length]!;
+  return s;
+}
 
 function json(data: unknown, status = 200, extraHeaders: Record<string, string> = {}): Response {
   return Response.json(data, { status, headers: { ...NO_STORE, ...extraHeaders } });
@@ -240,7 +256,9 @@ export function mergePublishRoles(
     if (restore) restore.role = 'leader';
   }
 
-  const record = mergeClanSeasonRecords(stored, published);
+  // Hall W/L/tokens move only through record-fight (and verified live board writes).
+  // Publish must not accept client absolutes.
+  const record = readClanSeasonRecord(stored);
   return hallSnapshot({
     ...published,
     id: stored.id || published.id,
@@ -320,8 +338,8 @@ export async function POST(request: Request): Promise<Response> {
     const { user } = auth as { user: { id: string; username: string } };
     const humanId = humanIdForUser(user.id);
 
-    // Three POST budgets: create alone, join/leave, and sync/publish. Sync chatter
-    // and join/leave retries must never burn the create allowance.
+    // Four POST budgets: create alone, join/leave, sync/publish, and record-fight.
+    // Sync chatter and join/leave retries must never burn the create allowance.
     if (action === 'create') {
       const hit = await hitRateLimit(
         `clan:create:${user.id}`,
@@ -343,6 +361,13 @@ export async function POST(request: Request): Promise<Response> {
         CLAN_SYNC_WINDOW_MS,
       );
       if (!hit.ok) return limited(hit.retryAfterSec);
+    } else if (action === 'record-fight') {
+      const hit = await hitRateLimit(
+        `clan:fight:${user.id}`,
+        CLAN_FIGHT_LIMIT,
+        CLAN_FIGHT_WINDOW_MS,
+      );
+      if (!hit.ok) return limited(hit.retryAfterSec);
     } else {
       return json({ error: 'unknown_action' }, 400);
     }
@@ -361,15 +386,16 @@ export async function POST(request: Request): Promise<Response> {
         typeof obj.clanId === 'string' && obj.clanId.trim()
           ? obj.clanId.slice(0, 48)
           : `clan_${user.id.slice(0, 8)}`;
+      // Client-supplied codes stay allowed for living-AI dens claims (board codes).
+      // Human create usually sends a local code too; collisions are rejected.
+      // Empty/missing codes are minted with crypto (not Math.random).
       let code =
         typeof obj.code === 'string' && sanitizeClanCode(obj.code)
           ? sanitizeClanCode(obj.code)
           : '';
       if (!code) {
-        const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
         for (let attempt = 0; attempt < 8 && !code; attempt++) {
-          let s = '';
-          for (let i = 0; i < 6; i++) s += alphabet[Math.floor(Math.random() * alphabet.length)];
+          const s = mintInviteCode();
           const clash = await getHallByCode(s);
           if (!clash) code = s;
         }
@@ -475,11 +501,10 @@ export async function POST(request: Request): Promise<Response> {
         return json({ error: 'forbidden', hint: 'Publisher is not a real member of this hall.' }, 403);
       }
 
-      // Regular members cannot rewrite the shared roster. Their season record
-      // still merges (AI and live fights share that path) and their own snapshot
-      // refreshes. Name, roles, and everyone else stay on the stored hall.
+      // Regular members cannot rewrite the shared roster. Their own snapshot
+      // refreshes. Hall W/L/tokens stay on the stored hall (use record-fight).
       if (!canPublishHall(publisher.role)) {
-        const record = mergeClanSeasonRecords(current.clan, parsed);
+        const record = readClanSeasonRecord(current.clan);
         const self = parsed.members.find((m) => m.id === humanId);
         const members = current.clan.members.map((m) => {
           if (!self || m.id !== humanId) return m;
@@ -533,7 +558,35 @@ export async function POST(request: Request): Promise<Response> {
       return hallResponse(saved, { published: true });
     }
 
-    // action === 'leave' (create/join/sync/publish handled above; unknown rejected earlier)
+    if (action === 'record-fight') {
+      const seat = await getSeat(user.id);
+      if (!seat) return json({ error: 'not_in_clan' }, 404);
+      const hall = await getHallByCode(seat.clanCode);
+      if (!hall) return json({ error: 'not_found' }, 404);
+      const member = hall.clan.members.find((m) => m.id === humanId && m.isAi === false);
+      if (!member) {
+        return json({ error: 'forbidden', hint: 'Not a real member of this hall.' }, 403);
+      }
+      const won = obj.won === true;
+      const tokenDelta = Math.max(
+        0,
+        Math.min(RECORD_FIGHT_TOKEN_CAP, Math.floor(Number(obj.tokenDelta) || 0)),
+      );
+      const prev = readClanSeasonRecord(hall.clan);
+      const saved = await upsertHall({
+        ...hall.clan,
+        wins: prev.wins + (won ? 1 : 0),
+        losses: prev.losses + (won ? 0 : 1),
+        tokens: prev.tokens + tokenDelta,
+      });
+      return hallResponse(saved, {
+        recorded: true,
+        won,
+        tokenDelta,
+      });
+    }
+
+    // action === 'leave' (create/join/sync/publish/record-fight handled above; unknown rejected earlier)
     const left = await leaveHallForUser(user.id);
     // Drop this owner's season_stats clan binding only — never wipe clan_results.
     await clearOwnerSeasonClanBinding(user.id).catch(() => {

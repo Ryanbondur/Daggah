@@ -7,6 +7,8 @@ import { formatAccountCode, hashAccountCode } from './owner';
 import { bytesToBase64Url, randomBytes, sha256Hex, timingSafeEqual } from './webCrypto';
 
 export const GUEST_SECRET_HEADER = 'x-daggah-guest-secret';
+/** Client sets this to 1 after it has stored a secret for a legacy (code-only) guest. */
+export const GUEST_BIND_HEADER = 'x-daggah-bind-guest-secret';
 
 const CODE_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 /** 32 alphabet chars × 6 bits. 256 is divisible by 64, so modulo is unbiased. */
@@ -99,4 +101,46 @@ export async function authorizeGuest(ownerKey: string, secret: string): Promise<
     [ownerKey],
   );
   return saves[0] ? 'legacy' : 'deny';
+}
+
+export function wantsGuestBind(request: Request): boolean {
+  const raw = request.headers.get(GUEST_BIND_HEADER)?.trim().toLowerCase() ?? '';
+  return raw === '1' || raw === 'true' || raw === 'yes';
+}
+
+/**
+ * Attach a secret to a legacy guest that already has a save and no credential.
+ * The client must have stored the secret first (bind header + secret). First
+ * successful bind wins; later devices need the `code~secret` link.
+ */
+export async function bindLegacyGuestSecret(
+  ownerKey: string,
+  secret: string,
+): Promise<'bound' | 'exists' | 'no_save' | 'bad_secret'> {
+  if (!secret || secret.length < MIN_SECRET_LEN || secret.length > MAX_SECRET_LEN) {
+    return 'bad_secret';
+  }
+  if (!/^[A-Za-z0-9_-]+$/.test(secret)) return 'bad_secret';
+  const existing = await sql<{ owner_key: string }>(
+    `select owner_key from guest_credentials where owner_key = $1 limit 1`,
+    [ownerKey],
+  );
+  if (existing[0]) return 'exists';
+  const saves = await sql<{ owner_key: string }>(
+    `select owner_key from saves where owner_key = $1 limit 1`,
+    [ownerKey],
+  );
+  if (!saves[0]) return 'no_save';
+  const secretHash = await sha256Hex(secret);
+  try {
+    await sql(
+      `insert into guest_credentials (owner_key, secret_hash, created_at)
+       values ($1, $2, now())`,
+      [ownerKey, secretHash],
+    );
+    return 'bound';
+  } catch (error) {
+    if (isUniqueViolation(error)) return 'exists';
+    throw error;
+  }
 }

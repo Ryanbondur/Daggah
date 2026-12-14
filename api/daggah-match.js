@@ -1383,7 +1383,54 @@ function parseRoster(raw) {
   members.sort(
     (a, b) => PVP_LANE_ORDER.indexOf(a.heroClass) - PVP_LANE_ORDER.indexOf(b.heroClass)
   );
-  return JSON.stringify(members);
+  return members;
+}
+function collectKnownFighters(save, hallMembers) {
+  const known = /* @__PURE__ */ new Map();
+  const take = (id, cp, level, gear) => {
+    if (typeof id !== "string" || !id) return;
+    const key = id.slice(0, 48);
+    known.set(key, {
+      cp: Math.max(0, Math.min(1e6, Math.floor(Number(cp) || 0))),
+      level: Math.max(1, Math.min(99, Math.floor(Number(level) || 1))),
+      gear: gear && typeof gear === "object" ? gear : void 0
+    });
+  };
+  for (const m of hallMembers ?? []) take(m.id, m.cp, m.level, m.gear);
+  if (save && typeof save === "object" && !Array.isArray(save)) {
+    const clan = save.clan;
+    if (clan && typeof clan === "object" && !Array.isArray(clan)) {
+      const members = Array.isArray(clan.members) ? clan.members : [];
+      for (const row of members) {
+        if (!row || typeof row !== "object" || Array.isArray(row)) continue;
+        const m = row;
+        take(m.id, m.cp, m.level, m.gear);
+      }
+    }
+  }
+  return known;
+}
+function authorizeEnqueueRoster(members, save, hallMembers) {
+  const known = collectKnownFighters(save, hallMembers);
+  const out = members.map((m) => {
+    const hit = known.get(m.id);
+    if (!hit) return m;
+    return {
+      ...m,
+      cp: hit.cp,
+      level: hit.level,
+      gear: hit.gear !== void 0 ? hit.gear : m.gear
+    };
+  });
+  const teamCp = Math.max(
+    0,
+    Math.min(
+      4e6,
+      out.reduce((sum, m) => sum + m.cp, 0)
+    )
+  );
+  const avgCp = Math.max(1, Math.min(1e6, Math.round(teamCp / Math.max(1, out.length))));
+  return { members: out, teamCp, avgCp };
 }
 function publicMatch(m) {
   let allyRoster = [];
@@ -1550,7 +1597,8 @@ async function POST(request) {
       }
       if (action === "enqueue") {
         const row = await getSave(ownerKeyForUser(user.id));
-        const stored = row ? clanIdentityFromSave(parseStoredPayload(row.payload)) : null;
+        const savePayload = row ? parseStoredPayload(row.payload) : null;
+        const stored = savePayload ? clanIdentityFromSave(savePayload) : null;
         if (!stored) {
           return json(
             { error: "missing_clan", hint: "Sync your clan save, then queue again." },
@@ -1571,24 +1619,28 @@ async function POST(request) {
         }
         const clanCode = stored.clanCode;
         const clanName = stored.clanName;
-        const teamCp = Math.max(0, Math.min(4e6, Math.floor(Number(obj.teamCp) || 0)));
-        const avgCp = Math.max(1, Math.min(1e6, Math.floor(Number(obj.avgCp) || teamCp / 4)));
         if (!isValidBracket(obj.bracket)) return json({ error: "invalid_bracket" }, 400);
         const rosterParsed = parseRoster(obj.roster);
-        if (typeof rosterParsed !== "string") {
+        if (!Array.isArray(rosterParsed)) {
           return json({ error: "invalid_roster", hint: rosterParsed.error }, 400);
         }
+        const hall = await getHallByCode(clanCode);
+        const authorized = authorizeEnqueueRoster(
+          rosterParsed,
+          savePayload,
+          hall?.clan.members
+        );
         const seasonId = Math.max(1, Math.floor(Number(obj.seasonId) || 1));
         await upsertQueueTicket({
           userId: user.id,
           clanCode,
           clanName,
-          teamCp,
-          avgCp,
+          teamCp: authorized.teamCp,
+          avgCp: authorized.avgCp,
           bracket: obj.bracket,
           challengeUp: obj.challengeUp === true,
           atTop: obj.atTop === true || obj.bracket === "nightscar",
-          rosterJson: rosterParsed,
+          rosterJson: JSON.stringify(authorized.members),
           seasonId
         });
       }

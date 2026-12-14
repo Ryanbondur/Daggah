@@ -225,6 +225,7 @@ import {
   cloudLeaveHall,
   cloudLookupHall,
   cloudPublishHall,
+  cloudRecordFight,
   cloudSyncHall,
 } from './clanHallCloud';
 import {
@@ -4080,6 +4081,7 @@ export class Game {
       this.noteClanWeeklyWin();
     } else this.save.clanLosses += 1;
     // Hall-bound season record — what leave/join and the board bind to.
+    // Cloud halls take increments via record-fight; publish no longer merges max W/L.
     if (this.save.clan) {
       const prev = readClanSeasonRecord(this.save.clan);
       this.save.clan = {
@@ -4089,6 +4091,18 @@ export class Game {
         tokens: prev.tokens + awarded,
       };
       this.publishHall();
+      if (canUseClanHallCloud(this.storage)) {
+        void cloudRecordFight(this.storage, { won: result.won, tokenDelta: awarded }).then(
+          (recorded) => {
+            if (!recorded.ok) this.toastClanApiFailure(recorded, 'clan-fight');
+            else if (this.save.clan) {
+              const next = readClanSeasonRecord(recorded.clan);
+              this.save.clan = { ...this.save.clan, ...next };
+              publishClanHall(this.storage, this.save.clan);
+            }
+          },
+        );
+      }
     }
     if (livingClanId && this.save.livingAiWorld) {
       this.save.livingAiWorld = applyPlayerResultToLivingClan(

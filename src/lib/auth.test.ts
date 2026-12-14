@@ -49,10 +49,19 @@ describe('auth helpers', () => {
   it('hashes passwords with PBKDF2 and verifies', async () => {
     const hash = await hashPassword('correct-horse');
     expect(hash.startsWith(`pbkdf2$${PBKDF2_ITERS}$`)).toBe(true);
-    expect(PBKDF2_ITERS).toBeGreaterThanOrEqual(210_000);
+    expect(PBKDF2_ITERS).toBeGreaterThanOrEqual(600_000);
     expect(hash.includes('correct-horse')).toBe(false);
     expect(await verifyPassword('correct-horse', hash)).toBe(true);
     expect(await verifyPassword('wrong-pass!!', hash)).toBe(false);
+  });
+
+  it('still verifies passwords hashed at the previous iteration count', async () => {
+    const { bytesToBase64Url, pbkdf2Sha256, randomBytes } = await import('../../api/_lib/webCrypto');
+    const salt = randomBytes(16);
+    const derived = await pbkdf2Sha256('legacy-pass-99', salt, 210_000, 32);
+    const legacy = `pbkdf2$210000$${bytesToBase64Url(salt)}$${bytesToBase64Url(derived)}`;
+    expect(await verifyPassword('legacy-pass-99', legacy)).toBe(true);
+    expect(await verifyPassword('wrong-pass!!', legacy)).toBe(false);
   });
 });
 

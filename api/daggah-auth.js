@@ -616,7 +616,7 @@ var INLINE_SCHEMA_STATEMENTS = [
 var SESSION_HEADER = "x-daggah-session";
 var SESSION_DAYS = 30;
 var MAX_SESSIONS_PER_USER = 10;
-var PBKDF2_ITERS = 21e4;
+var PBKDF2_ITERS = 6e5;
 var PBKDF2_KEYLEN = 32;
 async function hashToken(token) {
   return sha256Hex(token);

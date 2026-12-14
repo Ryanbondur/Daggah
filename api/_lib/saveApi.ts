@@ -11,10 +11,12 @@ import { maxAccountCodeSaves, reclaimIdleGuestSaves } from './capacity';
 import { isDatabaseUnavailable, isUndefinedTable, sql } from './db';
 import {
   authorizeGuest,
+  bindLegacyGuestSecret,
   countGuestCredentials,
   issueGuestCredential,
   readGuestSecret,
   reclaimAbandonedGuestCredentials,
+  wantsGuestBind,
 } from './guestAuth';
 import { resolveOwner, type OwnerRef } from './owner';
 import { hitRateLimit } from './rateLimit';
@@ -69,10 +71,26 @@ function guestDenied(): Response {
   );
 }
 
-async function authorizeResolved(request: Request, owner: OwnerRef): Promise<Response | null> {
+async function authorizeResolved(
+  request: Request,
+  owner: OwnerRef,
+): Promise<Response | null | { bound: true }> {
   if (owner.kind !== 'account') return null;
-  const gate = await authorizeGuest(owner.ownerKey, readGuestSecret(request));
+  const secret = readGuestSecret(request);
+  const gate = await authorizeGuest(owner.ownerKey, secret);
   if (gate === 'deny') return guestDenied();
+  if (gate === 'legacy' && wantsGuestBind(request) && secret) {
+    const bound = await bindLegacyGuestSecret(owner.ownerKey, secret);
+    if (bound === 'bad_secret') return guestDenied();
+    if (bound === 'no_save') return guestDenied();
+    // exists: another device already bound — require that secret (deny this one).
+    if (bound === 'exists') {
+      const again = await authorizeGuest(owner.ownerKey, secret);
+      if (again !== 'ok') return guestDenied();
+      return null;
+    }
+    return { bound: true };
+  }
   return null;
 }
 
@@ -129,8 +147,8 @@ export async function GET(request: Request): Promise<Response> {
 
     const owner = await resolveOwner(request);
     if (owner instanceof Response) return owner;
-    const guestBlock = await authorizeResolved(request, owner);
-    if (guestBlock) return guestBlock;
+    const guestGate = await authorizeResolved(request, owner);
+    if (guestGate instanceof Response) return guestGate;
 
     const readHit = await hitRateLimit(`save:get:${owner.ownerKey}`, SAVE_READ_LIMIT, SAVE_WINDOW_MS);
     if (!readHit.ok) return rateLimited(readHit.retryAfterSec);
@@ -146,6 +164,7 @@ export async function GET(request: Request): Promise<Response> {
       updatedAt: toIso(row.updated_at),
       schemaVersion: row.schema_version,
       ownerKind: owner.kind,
+      ...(guestGate && guestGate.bound ? { guestSecretBound: true } : {}),
     });
   } catch (error) {
     return internalError(error, 'GET /api/daggah-save');
@@ -159,8 +178,8 @@ export async function PUT(request: Request): Promise<Response> {
 
     const owner = await resolveOwner(request);
     if (owner instanceof Response) return owner;
-    const guestBlock = await authorizeResolved(request, owner);
-    if (guestBlock) return guestBlock;
+    const guestGate = await authorizeResolved(request, owner);
+    if (guestGate instanceof Response) return guestGate;
 
     const writeHit = await hitRateLimit(`save:put:${owner.ownerKey}`, SAVE_WRITE_LIMIT, SAVE_WINDOW_MS);
     if (!writeHit.ok) return rateLimited(writeHit.retryAfterSec);
@@ -223,6 +242,9 @@ export async function PUT(request: Request): Promise<Response> {
     // Season leaderboard W/L/tokens come only from verified live match reports —
     // never from client save payloads (prevents forged public board scores).
 
+    if (guestGate && guestGate.bound) {
+      return json({ ok: true, guestSecretBound: true }, 200);
+    }
     return new Response(null, { status: 204, headers: NO_STORE });
   } catch (error) {
     return internalError(error, 'PUT /api/daggah-save');

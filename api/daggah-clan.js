@@ -202,6 +202,19 @@ function humanIdForUser(userId) {
   return `human_${userId}`;
 }
 
+// src/game/clanBrackets.ts
+var BRACKET_TOKEN_WIN = {
+  scout: 15,
+  veteran: 20,
+  nightscar: 25
+};
+var BRACKET_TARGET_AVG_CP = {
+  scout: 700,
+  veteran: 1175,
+  nightscar: 1600
+};
+var NIGHTSCAR_SOFT_MMR_BASE = BRACKET_TARGET_AVG_CP.nightscar * 4;
+
 // src/data/types.ts
 var HERO_CLASSES = ["Warrior", "Mage", "Ranger", "Rogue"];
 
@@ -400,6 +413,11 @@ var COMMON = new Set(COMMON_PASSWORDS);
 var textEncoder = new TextEncoder();
 function bytesToHex(bytes) {
   return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+function randomBytes(size) {
+  const out = new Uint8Array(size);
+  crypto.getRandomValues(out);
+  return out;
 }
 async function sha256Hex(text) {
   const digest = await crypto.subtle.digest("SHA-256", textEncoder.encode(text));
@@ -994,8 +1012,18 @@ var CLAN_MUTATE_LIMIT = 40;
 var CLAN_MUTATE_WINDOW_MS = 10 * 60 * 1e3;
 var CLAN_SYNC_LIMIT = 240;
 var CLAN_SYNC_WINDOW_MS = 10 * 60 * 1e3;
+var CLAN_FIGHT_LIMIT = 80;
+var CLAN_FIGHT_WINDOW_MS = 10 * 60 * 1e3;
 var CLAN_GET_LIMIT = 120;
 var CLAN_GET_WINDOW_MS = 10 * 60 * 1e3;
+var RECORD_FIGHT_TOKEN_CAP = BRACKET_TOKEN_WIN.nightscar;
+var INVITE_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+function mintInviteCode() {
+  const bytes = randomBytes(6);
+  let s = "";
+  for (let i = 0; i < 6; i++) s += INVITE_CODE_ALPHABET[bytes[i] % INVITE_CODE_ALPHABET.length];
+  return s;
+}
 function json(data, status = 200, extraHeaders = {}) {
   return Response.json(data, { status, headers: { ...NO_STORE, ...extraHeaders } });
 }
@@ -1134,7 +1162,7 @@ function mergePublishRoles(stored, published, publisherId) {
     const restore = priorLeader && members.find((m) => m.id === priorLeader.id) || members.find((m) => m.isAi === false) || members[0];
     if (restore) restore.role = "leader";
   }
-  const record = mergeClanSeasonRecords(stored, published);
+  const record = readClanSeasonRecord(stored);
   return hallSnapshot({
     ...published,
     id: stored.id || published.id,
@@ -1227,6 +1255,13 @@ async function POST(request) {
         CLAN_SYNC_WINDOW_MS
       );
       if (!hit.ok) return limited(hit.retryAfterSec);
+    } else if (action === "record-fight") {
+      const hit = await hitRateLimit(
+        `clan:fight:${user.id}`,
+        CLAN_FIGHT_LIMIT,
+        CLAN_FIGHT_WINDOW_MS
+      );
+      if (!hit.ok) return limited(hit.retryAfterSec);
     } else {
       return json({ error: "unknown_action" }, 400);
     }
@@ -1243,10 +1278,8 @@ async function POST(request) {
       const clanId = typeof obj.clanId === "string" && obj.clanId.trim() ? obj.clanId.slice(0, 48) : `clan_${user.id.slice(0, 8)}`;
       let code = typeof obj.code === "string" && sanitizeClanCode(obj.code) ? sanitizeClanCode(obj.code) : "";
       if (!code) {
-        const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
         for (let attempt = 0; attempt < 8 && !code; attempt++) {
-          let s = "";
-          for (let i = 0; i < 6; i++) s += alphabet[Math.floor(Math.random() * alphabet.length)];
+          const s = mintInviteCode();
           const clash2 = await getHallByCode(s);
           if (!clash2) code = s;
         }
@@ -1345,7 +1378,7 @@ async function POST(request) {
         return json({ error: "forbidden", hint: "Publisher is not a real member of this hall." }, 403);
       }
       if (!canPublishHall(publisher.role)) {
-        const record = mergeClanSeasonRecords(current.clan, parsed);
+        const record = readClanSeasonRecord(current.clan);
         const self = parsed.members.find((m) => m.id === humanId);
         const members = current.clan.members.map((m) => {
           if (!self || m.id !== humanId) return m;
@@ -1394,6 +1427,33 @@ async function POST(request) {
       await setSeat(user.id, saved.code, humanId);
       await syncSeatsFromClan(saved);
       return hallResponse(saved, { published: true });
+    }
+    if (action === "record-fight") {
+      const seat = await getSeat(user.id);
+      if (!seat) return json({ error: "not_in_clan" }, 404);
+      const hall = await getHallByCode(seat.clanCode);
+      if (!hall) return json({ error: "not_found" }, 404);
+      const member = hall.clan.members.find((m) => m.id === humanId && m.isAi === false);
+      if (!member) {
+        return json({ error: "forbidden", hint: "Not a real member of this hall." }, 403);
+      }
+      const won = obj.won === true;
+      const tokenDelta = Math.max(
+        0,
+        Math.min(RECORD_FIGHT_TOKEN_CAP, Math.floor(Number(obj.tokenDelta) || 0))
+      );
+      const prev = readClanSeasonRecord(hall.clan);
+      const saved = await upsertHall({
+        ...hall.clan,
+        wins: prev.wins + (won ? 1 : 0),
+        losses: prev.losses + (won ? 0 : 1),
+        tokens: prev.tokens + tokenDelta
+      });
+      return hallResponse(saved, {
+        recorded: true,
+        won,
+        tokenDelta
+      });
     }
     const left = await leaveHallForUser(user.id);
     await clearOwnerSeasonClanBinding(user.id).catch(() => {
