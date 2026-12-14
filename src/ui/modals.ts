@@ -61,6 +61,7 @@ import {
   teamCpSum,
 } from '../game/clanBrackets';
 import { canApproveJoins, canKickAi, canPromoteDemote } from '../game/clan';
+import { pickDungeonChestPrize, shouldShowDungeonChest } from '../game/dungeonChest';
 import { CLAN_VENDOR, type RunResult } from '../game/game';
 import type { FightSummary } from '../game/fightSummary';
 import { defaultGearPresetName } from '../game/gearPresets';
@@ -819,6 +820,8 @@ export function showSettings(ctx: UIContext): void {
       <h2>Settings</h2>
       <div class="body">
         <button class="toggle" data-action="set-mute"><span>Mute combat SFX</span><i class="sw ${s.muted ? 'on' : ''}"></i></button>
+        <button class="toggle" data-action="set-skip-loot-reveal"><span>Skip loot reveal</span><i class="sw ${s.skipLootReveal ? 'on' : ''}"></i></button>
+        <button class="toggle" data-action="set-haptics"><span>Haptics</span><i class="sw ${s.haptics ? 'on' : ''}"></i></button>
         <button class="toggle" data-action="set-simplified-menus"><span>Simplified menus</span><i class="sw ${s.simplifiedMenus !== false ? 'on' : ''}"></i></button>
         <button class="toggle" data-action="set-landscape-phone-ui"><span>Landscape phone layout</span><i class="sw ${s.landscapePhoneUi !== false ? 'on' : ''}"></i></button>
         <button class="toggle" data-action="set-auto-replaced"><span>Auto-salvage replaced gear</span><i class="sw ${s.autoSalvageReplaced ? 'on' : ''}"></i></button>
@@ -1119,6 +1122,16 @@ export function showSettings(ctx: UIContext): void {
       }
       case 'set-mute':
         g.setMuted(!g.save.settings.muted);
+        ctx.closeModal();
+        showSettings(ctx);
+        break;
+      case 'set-skip-loot-reveal':
+        g.setSkipLootReveal(!g.skipLootReveal);
+        ctx.closeModal();
+        showSettings(ctx);
+        break;
+      case 'set-haptics':
+        g.setHaptics(!g.haptics);
         ctx.closeModal();
         showSettings(ctx);
         break;
@@ -3112,7 +3125,34 @@ export function showResult(ctx: UIContext, r: RunResult): void {
       .map((it, i) => slotHtml(it, { bisBadge: highlights[i]!.badge }))
       .join('');
     const upgrades = highlights.filter((h) => h.upgrade).length;
-    body = `<p>${r.success ? 'Boss defeated! Spoils of the vault:' : escapeHtml(r.note ?? '')}</p>
+    const showChest = shouldShowDungeonChest({
+      kind: r.kind,
+      success: r.success,
+      loot: r.loot,
+      quiet: !!r.skipChestReveal,
+      skipLootReveal: g.skipLootReveal,
+      sweep: !!r.sweep,
+    });
+    const prize = showChest ? pickDungeonChestPrize(r.loot) : null;
+    const prizeName = prize
+      ? prize.setId
+        ? SETS[prize.setId]?.name ?? prize.name
+        : prize.capeId
+          ? CAPES[prize.capeId]?.name ?? prize.name
+          : prize.name
+      : '';
+    const prizeRarity = prize ? RARITIES[prize.rarity].label : '';
+    const chestBlock =
+      prize && showChest
+        ? `<div class="dungeon-chest" data-prize-id="${escapeHtml(prize.id)}" data-rarity="${escapeHtml(prize.rarity)}">
+        <h3>Dungeon chest</h3>
+        <p class="tagline">Best find of the run</p>
+        <div class="dungeon-chest-prize${prize.rarity === 'legendary' ? ' legendary-land' : ''}">${slotHtml(prize)}</div>
+        <p class="dungeon-chest-meta"><b class="rarity-label r-${prize.rarity}">${escapeHtml(prizeRarity)}</b> · ${escapeHtml(prizeName)}</p>
+      </div>`
+        : '';
+    body = `${chestBlock}
+      <p>${r.success ? (r.loot.length ? 'Spoils:' : 'Boss defeated!') : escapeHtml(r.note ?? '')}</p>
       <div class="row"><span>XP gained</span><b>${fmt(r.xp)}</b></div>
       <div class="row"><span>Gear found</span><b>${r.loot.length}</b></div>
       ${upgrades ? `<div class="row"><span>BiS upgrades</span><b class="bis-count">${upgrades}</b></div>` : ''}

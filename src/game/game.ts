@@ -324,6 +324,13 @@ export interface RunResult {
   ascendedSealFragments?: number;
   /** Compact last-fight stats (damage, KO order, loot snapshot). */
   fight?: FightSummary;
+  /**
+   * When true, skip the Dungeon chest reveal (quiet/AFK stamped at emit).
+   * Settings skipLootReveal is checked at show time.
+   */
+  skipChestReveal?: boolean;
+  /** Sweep path — Skip control is available immediately on the reel. */
+  sweep?: boolean;
 }
 
 /** Live fighter state while the Phaser stage replays a resolved 4v4. */
@@ -1237,6 +1244,8 @@ export class Game {
             xp: ctx.xp,
             note: 'You ran out of lives. Loot gathered so far is yours.',
             fight,
+            // Failed runs never show the Dungeon chest reel.
+            skipChestReveal: true,
           },
         });
       }
@@ -1403,6 +1412,7 @@ export class Game {
         xp: ctx.xp,
         note,
         fight,
+        skipChestReveal: this.quiet || undefined,
       },
     });
     this.changed();
@@ -1836,6 +1846,8 @@ export class Game {
         xp,
         fight,
         note: 'Loot only.',
+        sweep: true,
+        skipChestReveal: this.quiet || undefined,
       },
     });
     this.changed();
@@ -1909,6 +1921,8 @@ export class Game {
         xp,
         fight,
         note: 'Loot only.',
+        sweep: true,
+        skipChestReveal: this.quiet || undefined,
       },
     });
     this.changed();
@@ -4411,6 +4425,26 @@ export class Game {
 
   get muted(): boolean {
     return !!this.save.settings.muted;
+  }
+
+  setSkipLootReveal(v: boolean): void {
+    this.save.settings.skipLootReveal = !!v;
+    this.persist();
+    this.emit({ t: 'change' });
+  }
+
+  get skipLootReveal(): boolean {
+    return !!this.save.settings.skipLootReveal;
+  }
+
+  setHaptics(v: boolean): void {
+    this.save.settings.haptics = !!v;
+    this.persist();
+    this.emit({ t: 'change' });
+  }
+
+  get haptics(): boolean {
+    return !!this.save.settings.haptics;
   }
 
   /** Condensed menus shell (Settings → Simplified menus). */

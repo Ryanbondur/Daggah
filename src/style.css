@@ -2178,6 +2178,42 @@ button {
 .loot-row .slot {
   aspect-ratio: 1;
 }
+/* Dungeon chest — cosmetic prize reveal (instant card in PR1; reel in PR2). */
+.dungeon-chest {
+  text-align: center;
+  margin: 0 0 2.4cqw;
+  padding: 2cqw 1.6cqw 2.4cqw;
+  border-bottom: 0.3cqw dotted rgba(90, 80, 60, 0.35);
+}
+.dungeon-chest h3 {
+  margin: 0 0 0.6cqw;
+  font-size: 4.2cqw;
+  letter-spacing: 0.02em;
+}
+.dungeon-chest .tagline {
+  margin: 0 0 1.6cqw;
+}
+.dungeon-chest-prize {
+  display: flex;
+  justify-content: center;
+  margin: 0 auto 1.2cqw;
+}
+.dungeon-chest-prize .slot {
+  width: 18cqw;
+  height: 18cqw;
+  aspect-ratio: 1;
+}
+.dungeon-chest-prize.legendary-land .slot {
+  animation: legendary-pulse 1.6s ease-in-out infinite;
+}
+.dungeon-chest-meta {
+  margin: 0;
+  font-size: 3.2cqw;
+}
+.dungeon-chest-meta .rarity-label.r-common { color: #6a655c; }
+.dungeon-chest-meta .rarity-label.r-rare { color: #3a6ec8; }
+.dungeon-chest-meta .rarity-label.r-epic { color: #8a3cc0; }
+.dungeon-chest-meta .rarity-label.r-legendary { color: #b8860b; }
 .toggle {
   display: flex;
   justify-content: space-between;
