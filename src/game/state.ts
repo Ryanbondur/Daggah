@@ -250,6 +250,11 @@ export interface SaveData {
    */
   gearPresets: (GearPreset | null)[];
   /**
+   * Optional class-seat overrides for 4v4 queue (member id by hero class).
+   * Empty / missing = strongest of that class (today's pickQueueRoster).
+   */
+  queueSeats: Partial<Record<HeroClass, string>>;
+  /**
    * Account cosmetics that persist across seasons (Clanforged crest, etc.).
    * Season reset keeps this block — see Game.resetSeasonLocal.
    */
@@ -344,6 +349,7 @@ export function defaultSave(now = Date.now()): SaveData {
     clanRaidWeekKey: clanRaidWeekKey(now),
     clanRaidAttemptsUsed: 0,
     gearPresets: [null, null, null],
+    queueSeats: {},
     clanCosmetics: defaultClanCosmetics(),
     seasonLegacy: defaultSeasonLegacy(),
   };
@@ -568,6 +574,17 @@ function normalizeSettings(
   return merged;
 }
 
+/** Keep only known class → member-id seat overrides. */
+export function sanitizeQueueSeats(raw: unknown): Partial<Record<HeroClass, string>> {
+  if (!raw || typeof raw !== 'object') return {};
+  const out: Partial<Record<HeroClass, string>> = {};
+  for (const cls of HERO_CLASSES) {
+    const id = (raw as Record<string, unknown>)[cls];
+    if (typeof id === 'string' && id.trim()) out[cls] = id.trim();
+  }
+  return out;
+}
+
 /** Cloud cap is 256 KB. Persisted saves should stay under this with room to spare. */
 export const PERSISTED_SAVE_HEADROOM_BYTES = 200_000;
 
@@ -616,6 +633,7 @@ function migrateClanFields(parsed: Partial<SaveData>, fresh: SaveData, now: numb
   | 'clanRaidWeekKey'
   | 'clanRaidAttemptsUsed'
   | 'gearPresets'
+  | 'queueSeats'
   | 'clanCosmetics'
   | 'seasonLegacy'
 > {
@@ -708,6 +726,9 @@ function migrateClanFields(parsed: Partial<SaveData>, fresh: SaveData, now: numb
     clanRaidAttemptsUsed: normalizeNonNegInt(parsed.clanRaidAttemptsUsed, 99),
     gearPresets: sanitizeGearPresets(
       (parsed as Partial<SaveData> & { gearPresets?: unknown }).gearPresets,
+    ),
+    queueSeats: sanitizeQueueSeats(
+      (parsed as Partial<SaveData> & { queueSeats?: unknown }).queueSeats,
     ),
     clanCosmetics: sanitizeClanCosmetics(
       (parsed as Partial<SaveData> & { clanCosmetics?: unknown }).clanCosmetics,

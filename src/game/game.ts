@@ -102,7 +102,7 @@ import type {
   SlotId,
   StatKey,
 } from '../data/types';
-import { HERO_CLASSES, STAT_KEYS } from '../data/types';
+import { HERO_CLASSES, PVP_LANE_ORDER, STAT_KEYS } from '../data/types';
 import { addXp, availableSpeeds, maxEnergy } from '../data/xp';
 import type { ClanData, ClanMember, ClanPlayerSnapshot, ClanRole } from './clan';
 import {
@@ -144,6 +144,7 @@ import {
   mergeClanSeasonRecords,
   missingClasses,
   normalizeClanMember,
+  candidatesForClass,
   pickQueueRoster,
   readClanSeasonRecord,
   rosterReady,
@@ -3690,7 +3691,7 @@ export class Game {
     this.syncPlayerClanMember();
     const roster =
       this.save.clan && this.clanRosterReady()
-        ? pickQueueRoster(this.save.clan.members, this.save.heroClass)
+        ? pickQueueRoster(this.save.clan.members, this.save.heroClass, this.save.queueSeats)
         : null;
     const teamCp = roster ? teamCpSum(roster) : this.cp * 4;
     const bracket = assignBracket(teamCp);
@@ -3870,6 +3871,41 @@ export class Game {
    * Snapshot the 4v4 queue roster with gear locked for matchmaking / peer sims.
    * Player uses live save gear; AI / real teammates keep their stored gear.
    */
+  /**
+   * Seat the chosen member for a class when two clanmates share it.
+   * Passing the current pick or an unknown id clears the override.
+   */
+  setQueueSeat(heroClass: HeroClass, memberId: string): string | null {
+    if (!this.save.clan) return 'Join a clan first.';
+    if (heroClass === this.save.heroClass) return 'Your class seat is locked.';
+    const pool = candidatesForClass(this.save.clan.members, heroClass);
+    if (pool.length < 2) return 'No alternate for that seat.';
+    const pick = pool.find((m) => m.id === memberId);
+    if (!pick) return 'Unknown clanmate.';
+    const strongest = pool[0]!;
+    const next = { ...this.save.queueSeats };
+    if (pick.id === strongest.id) delete next[heroClass];
+    else next[heroClass] = pick.id;
+    this.save.queueSeats = next;
+    this.changed();
+    return null;
+  }
+
+  /** Classes with 2+ candidates (for the queue seat UI). */
+  queueSeatChoices(): { heroClass: HeroClass; picked: ClanMember; alts: ClanMember[] }[] {
+    if (!this.save.clan) return [];
+    const out: { heroClass: HeroClass; picked: ClanMember; alts: ClanMember[] }[] = [];
+    for (const cls of PVP_LANE_ORDER) {
+      if (cls === this.save.heroClass) continue;
+      const pool = candidatesForClass(this.save.clan.members, cls);
+      if (pool.length < 2) continue;
+      const overrideId = this.save.queueSeats[cls];
+      const picked = (overrideId && pool.find((m) => m.id === overrideId)) || pool[0]!;
+      out.push({ heroClass: cls, picked, alts: pool.filter((m) => m.id !== picked.id) });
+    }
+    return out;
+  }
+
   buildLiveQueueRoster():
     | {
         roster: ClanMember[];
@@ -3888,7 +3924,7 @@ export class Game {
     this.syncClanFromHall();
     this.save.clan.members = this.save.clan.members.map(normalizeClanMember);
     this.syncPlayerClanMember();
-    const picked = pickQueueRoster(this.save.clan.members, this.save.heroClass);
+    const picked = pickQueueRoster(this.save.clan.members, this.save.heroClass, this.save.queueSeats);
     if (!picked) return { error: 'Need 4 members with one of each class ready.' };
     const roster = picked.map((m) =>
       m.isPlayer
@@ -3994,7 +4030,7 @@ export class Game {
     this.syncClanFromHall();
     this.save.clan.members = this.save.clan.members.map(normalizeClanMember);
     this.syncPlayerClanMember();
-    const roster = pickQueueRoster(this.save.clan.members, this.save.heroClass);
+    const roster = pickQueueRoster(this.save.clan.members, this.save.heroClass, this.save.queueSeats);
     if (!roster) return 'Need 4 members with one of each class ready.';
     const teamCp = teamCpSum(roster);
     const natural = assignBracket(teamCp);
