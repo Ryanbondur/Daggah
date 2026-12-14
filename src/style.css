@@ -5,6 +5,9 @@
   --stone-3: #38343f;
   --parch: #c9c2ad;
   --parch-d: #a29a84;
+  /* Solid fill under parchment textures (sheets/cards). Keeps menus opaque
+     if the image fails or Chromium drops a filtered background. */
+  --parch-fill: #ead9b8;
   --ink: #2b2521;
   --gold: #e9b44c;
   --orange: #f08a24;
@@ -1858,17 +1861,33 @@ button {
 .dim {
   position: absolute;
   inset: 0;
-  background: rgba(3, 3, 8, 0.74);
+  background: rgba(3, 3, 8, 0.82);
   display: flex;
   align-items: center;
   justify-content: center;
   pointer-events: auto;
+  opacity: 1;
   animation: fade 0.15s ease-out;
 }
 @keyframes fade {
   from {
     opacity: 0;
   }
+  to {
+    opacity: 1;
+  }
+}
+/*
+  Modal open: hide Camp parchment, bottom nav, and HUD FABs so torn sheet
+  clip-paths (and any residual transparency) cannot layer Gear/Shop/stats
+  or chest/quest discs over Settings rows. Stage stays under the dim.
+  FABs also hide via JS on the next render; CSS covers the gap until then.
+*/
+#frame:has(#modal-root .dim) #pane,
+#frame:has(#modal-root .dim) #nav,
+#frame:has(#modal-root .dim) .quest-fab,
+#frame:has(#modal-root .dim) .camp-chest-fab {
+  visibility: hidden;
 }
 .dim.top {
   align-items: flex-start;
@@ -1888,7 +1907,8 @@ button {
   min-width: 0;
   padding: 2.8cqw 3cqw 3cqw;
   color: var(--ink);
-  background:
+  background-color: var(--parch-fill);
+  background-image:
     linear-gradient(180deg, rgba(255, 250, 235, 0.22), transparent 30%),
     var(--tex-parch);
   background-size: auto, cover;
@@ -2320,7 +2340,13 @@ button {
   flex-direction: column;
   padding: 3.5cqw 3.5cqw 3cqw;
   color: var(--ink);
-  background: var(--tex-parch);
+  /*
+    Opaque fill + image (not `background: url()` shorthand, which clears
+    background-color). Landscape rules already document Chromium dropping a
+    filtered parchment when overflow is hidden.
+  */
+  background-color: var(--parch-fill);
+  background-image: var(--tex-parch);
   background-size: cover;
   filter: drop-shadow(0 1cqw 1.6cqw rgba(0, 0, 0, 0.7));
   clip-path: polygon(
@@ -6716,8 +6742,8 @@ img.safe-img:not([data-ok]) {
     filter: none;
     border-radius: 12px;
     border: 2px solid #6a5344;
-    background-color: #ead9b8;
-    background-image: url('/art/ui/parchment.jpg');
+    background-color: var(--parch-fill);
+    background-image: var(--tex-parch);
     background-size: cover;
     background-position: center;
     box-shadow: 0 10px 22px rgba(0, 0, 0, 0.45);
@@ -6886,8 +6912,8 @@ img.safe-img:not([data-ok]) {
     filter: none;
     border-radius: 10px;
     border: 2px solid #6a5344;
-    background-color: #ead9b8;
-    background-image: url('/art/ui/parchment.jpg');
+    background-color: var(--parch-fill);
+    background-image: var(--tex-parch);
     background-size: cover;
     background-position: center;
     box-shadow: 0 8px 18px rgba(0, 0, 0, 0.4);
