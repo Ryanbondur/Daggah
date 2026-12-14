@@ -109,23 +109,6 @@ function roundIconButton(opts: {
   return `<button type="button" class="${cls}" data-action="${opts.action}" aria-label="${escapeHtml(opts.label)}" title="${title}">${opts.icon}${opts.extra ?? ''}</button>`;
 }
 
-function campRiteChips(ctx: UIContext): string {
-  const lit = ctx.game.save.campRite;
-  const rites: { id: string; label: string }[] = [
-    { id: 'whetstone', label: 'Whetstone' },
-    { id: 'banner', label: 'Banner' },
-    { id: 'salve', label: 'Salve' },
-  ];
-  return `<div class="chip-row camp-rites" role="group" aria-label="Camp rite">
-    ${rites
-      .map(
-        (r) =>
-          `<button type="button" class="chip${r.id === lit ? ' on' : ''}" data-action="camp-rite" data-rite="${r.id}">${r.label}</button>`,
-      )
-      .join('')}
-  </div>`;
-}
-
 function renderCampGear(ctx: UIContext): string {
   const g = ctx.game;
   const slots = SLOTS.map((slot) => {
@@ -176,21 +159,9 @@ function renderCampGear(ctx: UIContext): string {
   ].filter(Boolean);
   /* 4 buttons pack as 2×2; 5 (with Last fight) pack as 3 + a centered pair. */
   const utilCols = utilButtons.length > 4 ? 3 : 2;
-  /* Quests live on the persistent side Quest Hub button (not mixed into Gear).
+  /* Quests + camp chest live on persistent HUD FABs (not mixed into Gear).
      Bottom-left: CP + primary combat stats + secondary grid (fills the quest-strip hole). */
-  const chestGold = g.campChestGoldPreview;
-  const chestPct = Math.round(g.campChestFill * 100);
-  const chest = `<div class="camp-chest">
-      <button type="button" class="btn gold camp-chest-btn" data-action="camp-chest" ${chestGold <= 0 ? 'disabled' : ''}>
-        Camp chest${chestGold > 0 ? ` · ${fmt(chestGold)} gold` : ''}
-      </button>
-      <div class="camp-chest-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${chestPct}">
-        <i style="width:${chestPct}%"></i>
-      </div>
-    </div>`;
   return `<div class="gear-grid">${slots}</div>
-    ${campRiteChips(ctx)}
-    ${chest}
     <div class="bottom-row">
       <div class="gear-readout-stack">
         ${gearCombatReadoutHtml(g.totals, { gear: g.save.gear })}

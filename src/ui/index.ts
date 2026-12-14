@@ -42,7 +42,6 @@ import {
   showItemInfo,
   showLogin,
   showLastFight,
-  showLifePrompt,
   showPvpResult,
   showResult,
   showSeasonBoard,
@@ -312,6 +311,13 @@ export function mountUI(
       </button>
       <span class="hud-dps" id="hud-dps" aria-hidden="true">0.0</span>
     </div>
+    <button type="button" class="quest-fab camp-chest-fab" id="camp-chest-fab" data-action="camp-chest" aria-label="Camp chest" title="Camp chest">
+      <span class="quest-fab-face" aria-hidden="true">
+        <span class="quest-fab-glyph">${ICON.chest}</span>
+        <span class="quest-fab-shine"></span>
+      </span>
+      <span class="quest-fab-bang" id="camp-chest-bang" hidden>!</span>
+    </button>
     <section id="pane"></section>
     <nav id="nav">
       <button class="nav-btn" data-tab="camp">${safeImg(navIcon('camp'), { width: 160, height: 118 })}Camp</button>
@@ -828,6 +834,26 @@ export function mountUI(
     });
     questFab.classList.toggle('ready', questPing);
 
+    const chestFab = $('#camp-chest-fab');
+    const hideChestFab = inBattle || ctx.modalOpen;
+    assignIfChanged(hudStyle, 'chest-hide', hideChestFab ? '1' : '0', () => {
+      chestFab.hidden = hideChestFab;
+      chestFab.setAttribute('aria-hidden', hideChestFab ? 'true' : 'false');
+    });
+    const chestReady = game.campChestGoldPreview > 0;
+    const chestBang = $('#camp-chest-bang');
+    assignIfChanged(hudStyle, 'chest-bang', chestReady ? '1' : '0', () => {
+      chestBang.hidden = !chestReady;
+    });
+    chestFab.classList.toggle('ready', chestReady);
+    const chestTitle = chestReady
+      ? `Camp chest · ${fmt(game.campChestGoldPreview)} gold`
+      : 'Camp chest';
+    assignIfChanged(hudStyle, 'chest-title', chestTitle, () => {
+      chestFab.title = chestTitle;
+      chestFab.setAttribute('aria-label', chestTitle);
+    });
+
     const dpsEl = $('#hud-dps');
     const liveDmg = liveHeroDamage();
     const dpsActive = !!liveDmg;
@@ -1022,10 +1048,6 @@ export function mountUI(
       }
       case 'result':
         resultQueue.push(e.result);
-        break;
-      case 'lifePrompt':
-        if (modalEl) closeModalInternal(false, { restoreFocus: false });
-        showLifePrompt(ctx, e.livesLeft);
         break;
       case 'pvp':
         if (modalEl) closeModalInternal(false, { restoreFocus: false });
@@ -1350,14 +1372,12 @@ export function mountUI(
         }
         break;
       }
-      case 'camp-rite':
-        game.setCampRite(String(d.rite ?? ''));
+      case 'camp-chest': {
+        const gold = game.openCampChest();
+        if (gold <= 0) game.toast('Camp chest is empty', 'info');
         ctx.render();
         break;
-      case 'camp-chest':
-        game.openCampChest();
-        ctx.render();
-        break;
+      }
       case 'open-daily-shop':
         ctx.openDailyShop();
         break;

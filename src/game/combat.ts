@@ -36,8 +36,6 @@ import {
   stackPipLabel,
   type StackSnap,
 } from './engagement';
-import type { CampRiteId } from './campRite';
-import { RITE_BANNER_HASTE } from './campRite';
 import { goldFromKill } from './shop';
 import type { Rng } from './rng';
 
@@ -94,8 +92,6 @@ export interface BattleOpts {
   raidBossAtkMul?: number;
   /** AI ally auto-swing damage factor. */
   allySwingMul?: number;
-  /** Camp rite for this stage push only. Dungeons omit this. */
-  stageRite?: CampRiteId;
 }
 
 export interface RunNode {
@@ -330,8 +326,6 @@ export class Battle {
   private focusId: number | null = null;
   /** Sim seconds left on the focus ring. */
   private focusLeft = 0;
-  /** Camp rite locked for this stage (dungeons leave this null). */
-  private stageRite: CampRiteId | null = null;
 
   constructor(run: RunDef, hero: HeroInput, rng: Rng, opts: BattleOpts = {}) {
     this.run = run;
@@ -345,12 +339,10 @@ export class Battle {
     this.raidBossHpMul = opts.raidBossHpMul ?? 1;
     this.raidBossAtkMul = opts.raidBossAtkMul ?? 1;
     this.allySwingMul = opts.allySwingMul ?? 0.78;
-    this.stageRite = opts.stageRite ?? null;
     const maxHp = hero.stats.hp;
     const maxEn = maxEnergy(hero.level);
     this.hero = { hp: maxHp, maxHp, energy: maxEn * run.startEnergy, maxEnergy: maxEn };
     this.buffs.shadowCharges = 1 + (hero.effects.shadowstepCharges ?? 0);
-    this.applyStageRiteBuffs();
     if (run.startNode === 0 && run.nodes[0]?.type === 'camp') {
       this.state = 'rest';
       this.nodeIndex = 0;
@@ -358,17 +350,6 @@ export class Battle {
       this.state = 'walk';
       this.nodeIndex = run.startNode;
     }
-  }
-
-  get activeStageRite(): CampRiteId | null {
-    return this.stageRite;
-  }
-
-  private applyStageRiteBuffs(): void {
-    if (this.stageRite !== 'banner') return;
-    this.buffs.hasteBonus = Math.max(this.buffs.hasteBonus, RITE_BANNER_HASTE);
-    // Stage-long: do not expire with hasteT ticks.
-    this.buffs.hasteT = Number.POSITIVE_INFINITY;
   }
 
   get isClanRaid(): boolean {
@@ -1893,12 +1874,10 @@ export class Battle {
 
   /** After a defeat with lives left: restart the current node at full health. */
   revive(): void {
-    // Salve (and today's default): full HP. Banner haste is re-applied below.
     this.hero.hp = this.hero.maxHp;
     this.hero.energy = this.hero.maxEnergy * 0.5;
     this.buffs = freshBuffs();
     this.buffs.shadowCharges = 1 + (this.heroInput.effects.shadowstepCharges ?? 0);
-    this.applyStageRiteBuffs();
     this.cds = {};
     this.enemies = [];
     this.brace = null;
