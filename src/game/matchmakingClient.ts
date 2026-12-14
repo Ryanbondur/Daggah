@@ -202,3 +202,61 @@ export function reportLiveMatch(
 ): Promise<MatchQueueResult> {
   return post(storage, { action: 'report', ...body });
 }
+
+export type ClanChestClaimResult =
+  | {
+      ok: true;
+      item: import('../data/types').Item;
+      capeDropped: boolean;
+      clanChestsToday: number;
+      clanCapePity: number;
+      clanChestDayKey: string;
+    }
+  | { ok: false; error: string; status: number; fallback: boolean };
+
+/** Server-authoritative Clan 4v4 chest claim (scored win). */
+export async function claimClanChest(
+  storage: Storage | undefined,
+  opts?: { matchId?: string },
+): Promise<ClanChestClaimResult> {
+  try {
+    const res = await fetch(MATCH_API_PATH, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: headers(storage),
+      body: JSON.stringify({
+        action: 'claim-clan-chest',
+        ...(opts?.matchId ? { matchId: opts.matchId } : {}),
+      }),
+    });
+    let data: Record<string, unknown> = {};
+    try {
+      data = (await res.json()) as Record<string, unknown>;
+    } catch {
+      data = {};
+    }
+    const error = typeof data.error === 'string' ? data.error : res.statusText || 'error';
+    if (!res.ok) {
+      return {
+        ok: false,
+        error: typeof data.hint === 'string' ? data.hint : error,
+        status: res.status,
+        fallback: isFallbackStatus(res.status, error),
+      };
+    }
+    const item = data.item;
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      return { ok: false, error: 'invalid_chest', status: res.status, fallback: false };
+    }
+    return {
+      ok: true,
+      item: item as import('../data/types').Item,
+      capeDropped: data.capeDropped === true,
+      clanChestsToday: Math.max(0, Math.floor(Number(data.clanChestsToday) || 0)),
+      clanCapePity: Math.max(0, Math.floor(Number(data.clanCapePity) || 0)),
+      clanChestDayKey: typeof data.clanChestDayKey === 'string' ? data.clanChestDayKey : '',
+    };
+  } catch {
+    return { ok: false, error: 'network', status: 0, fallback: true };
+  }
+}

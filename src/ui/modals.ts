@@ -67,7 +67,12 @@ import { LIFE_PROMPT_S } from '../game/engagement';
 import { CLAN_VENDOR, type RunResult } from '../game/game';
 import type { FightSummary } from '../game/fightSummary';
 import { defaultGearPresetName } from '../game/gearPresets';
-import { dungeonChestReelHtml, mountDungeonChestReel } from './dungeonChestReel';
+import {
+  clanChestReelHtml,
+  dungeonChestReelHtml,
+  mountDungeonChestReel,
+  prefersReducedMotion,
+} from './dungeonChestReel';
 import type { LiveMatchPayload } from '../game/matchmakingClient';
 import { buildOpponentRoster, type PvpDpsEntry, type PvpResult } from '../game/pvp';
 import {
@@ -3043,12 +3048,20 @@ export function showLastFight(ctx: UIContext): void {
   });
 }
 
-export function showPvpResult(ctx: UIContext, result: PvpResult, tokens: number): void {
+export function showPvpResult(
+  ctx: UIContext,
+  result: PvpResult,
+  tokens: number,
+  chest: Item | null = null,
+): void {
   const row = (f: { name: string; heroClass: HeroClass; hp: number; maxHp: number; isAi: boolean }) =>
     `<div class="pvp-f"><b>${f.heroClass}</b><span>${f.isAi ? '<span class="ai-pill">AI</span> ' : '<span class="ai-pill you">YOU</span> '}${escapeHtml(f.name)}</span><i>${f.hp}/${f.maxHp}</i></div>`;
   const ally = result.allyTeam.map(row).join('');
   const enemy = result.enemyTeam.map(row).join('');
   const fight = ctx.game.lastFight?.kind === 'pvp' ? ctx.game.lastFight : null;
+  const g = ctx.game;
+  const prize = chest && result.won ? chest : null;
+  const showReel = !!prize && !g.skipLootReveal;
   const stripEvents = result.log.filter((e) => e.t === 'skill' || e.t === 'kill');
   const strip = stripEvents
     .map((e) => {
@@ -3101,10 +3114,16 @@ export function showPvpResult(ctx: UIContext, result: PvpResult, tokens: number)
       </div>
     </div>`;
   };
+  const chestBlock = showReel && prize ? clanChestReelHtml(prize) : '';
+  const lootButtons = prize
+    ? `<button class="btn stone" data-action="pvp-chest-salvage"${showReel ? ' disabled aria-disabled="true"' : ''}>Salvage Non-Upgrades</button>
+       <button class="btn gold" data-action="pvp-chest-review"${showReel ? ' disabled aria-disabled="true"' : ''}>Review Gear</button>`
+    : `<button class="btn gold" data-action="close">OK</button>`;
   const el = ctx.openModal(
     `<div class="sheet pvp-sheet">
       <h2>${result.won ? 'Clan Victory' : 'Clan Defeat'}</h2>
       <div class="body">
+        ${chestBlock}
         <div class="pvp-arena" style="background-image:${cssImageUrl(asset('bg/bg-clan-arena.jpg'))}">
           <div class="pvp-arena-mvps">
             ${arenaMvpCard(allyMvp, 'ally')}
@@ -3122,12 +3141,62 @@ export function showPvpResult(ctx: UIContext, result: PvpResult, tokens: number)
         <div class="replay-strip">${strip || '<span class="tagline">No casts recorded.</span>'}</div>
         <div class="body-scroll">${log}</div>
       </div>
-      <div class="btns"><button class="btn gold" data-action="close">OK</button></div>
+      <div class="btns">${lootButtons}</div>
     </div>`,
     {},
   );
+  let chestReel: ReturnType<typeof mountDungeonChestReel> | null = null;
+  const unlockChestActions = () => {
+    for (const btn of el.querySelectorAll<HTMLButtonElement>(
+      '[data-action="pvp-chest-salvage"], [data-action="pvp-chest-review"]',
+    )) {
+      btn.disabled = false;
+      btn.removeAttribute('aria-disabled');
+    }
+  };
+  if (showReel && prize) {
+    const host = el.querySelector('.dungeon-chest') as HTMLElement | null;
+    if (host) {
+      chestReel = mountDungeonChestReel(host, {
+        loot: [prize],
+        prize,
+        sweep: false,
+        instant: prefersReducedMotion(),
+        heroClass: g.save.heroClass,
+        muted: g.muted,
+        haptics: g.haptics,
+        onLanded: () => unlockChestActions(),
+      });
+    } else {
+      unlockChestActions();
+    }
+  } else if (prize && g.skipLootReveal) {
+    // Still grant via Review path buttons (enabled).
+  }
   el.addEventListener('click', (ev) => {
-    if ((ev.target as HTMLElement).closest('[data-action="close"]')) ctx.closeModal();
+    const t = (ev.target as HTMLElement).closest('[data-action]') as HTMLElement | null;
+    if (!t) return;
+    if (t instanceof HTMLButtonElement && t.disabled) return;
+    if (t.dataset.action === 'chest-skip') {
+      chestReel?.skip();
+      return;
+    }
+    if (t.dataset.action === 'close') {
+      chestReel?.destroy();
+      ctx.closeModal();
+      return;
+    }
+    if (t.dataset.action === 'pvp-chest-review' && prize) {
+      chestReel?.destroy();
+      ctx.closeModal();
+      g.queueLoot([prize], false);
+      return;
+    }
+    if (t.dataset.action === 'pvp-chest-salvage' && prize) {
+      chestReel?.destroy();
+      ctx.closeModal();
+      g.queueLoot([prize], true);
+    }
   });
   });
 }

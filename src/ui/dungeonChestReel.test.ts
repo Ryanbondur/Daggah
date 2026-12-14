@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { rollItem } from '../data/gear';
 import { REEL_DURATION_MS } from '../game/dungeonChestReel';
 import { mulberry32 } from '../game/rng';
-import { dungeonChestReelHtml, mountDungeonChestReel } from './dungeonChestReel';
+import { clanChestReelHtml, dungeonChestReelHtml, mountDungeonChestReel } from './dungeonChestReel';
 import * as safeImage from './safeImage';
 
 describe('dungeonChestReel UI', () => {
@@ -26,6 +26,22 @@ describe('dungeonChestReel UI', () => {
     expect(html).toContain('data-action="chest-skip"');
     expect(html).not.toMatch(/case|unbox/i);
     expect(html).toContain('Best find of the run');
+  });
+
+  it('renders Clan chest / War spoils copy for 4v4', () => {
+    const prize = rollItem(mulberry32(8), {
+      gearLevel: 18,
+      rarity: 'epic',
+      slot: 'helmet',
+      setId: 'nightscar-regalia',
+      heroClass: 'Warrior',
+    });
+    prize.warforged = true;
+    const html = clanChestReelHtml(prize);
+    expect(html).toContain('Clan chest');
+    expect(html).toContain('War spoils');
+    expect(html).toContain('Warforged');
+    expect(html).not.toMatch(/case|unbox/i);
   });
 
   it('instant / reduced-motion lands on the prize id after preload', async () => {

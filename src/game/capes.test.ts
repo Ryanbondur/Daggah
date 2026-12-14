@@ -28,11 +28,13 @@ function memoryStorage(): Storage {
 }
 
 describe('class capes', () => {
-  it('defines 12 unique capes (3 per class)', () => {
-    expect(CAPE_IDS).toHaveLength(12);
+  it('defines 12 dungeon capes + 4 Clan BiS (3+1 per class)', () => {
+    expect(CAPE_IDS).toHaveLength(16);
     const byClass = { Warrior: 0, Mage: 0, Ranger: 0, Rogue: 0 };
     for (const id of CAPE_IDS) byClass[CAPES[id].heroClass] += 1;
-    expect(byClass).toEqual({ Warrior: 3, Mage: 3, Ranger: 3, Rogue: 3 });
+    expect(byClass).toEqual({ Warrior: 4, Mage: 4, Ranger: 4, Rogue: 4 });
+    expect(capePoolFor('Warrior', 10)).toHaveLength(3);
+    expect(capePoolFor('Warrior', 99)).toHaveLength(3);
   });
 
   it('exposes cape as the 12th slot but starter gear leaves it empty', () => {
@@ -170,7 +172,7 @@ describe('class capes', () => {
       const texts = CAPE_IDS.filter((id) => CAPES[id].heroClass === cls).map(
         (id) => CAPES[id as CapeId].effectText,
       );
-      expect(new Set(texts).size).toBe(3);
+      expect(new Set(texts).size).toBe(texts.length);
     }
   });
 });

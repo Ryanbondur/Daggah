@@ -65,15 +65,22 @@ function seedFromPrize(prize: Item): number {
   return h >>> 0;
 }
 
-/** Markup for the Dungeon chest block (reel host). */
-export function dungeonChestReelHtml(prize: Item, sweep: boolean): string {
+/** Markup for the Dungeon / Clan chest block (reel host). */
+export function dungeonChestReelHtml(
+  prize: Item,
+  sweep: boolean,
+  opts?: { title?: string; tagline?: string },
+): string {
   const { rarity, name } = prizeLabel(prize);
+  const title = opts?.title ?? 'Dungeon chest';
+  const tagline = opts?.tagline ?? 'Best find of the run';
+  const war = prize.warforged ? ' · Warforged' : '';
   return `<div class="dungeon-chest" data-prize-id="${escapeHtml(prize.id)}" data-rarity="${escapeHtml(prize.rarity)}">
     <div class="dungeon-chest-head">
-      <h3>Dungeon chest</h3>
+      <h3>${escapeHtml(title)}</h3>
       <button type="button" class="btn stone dungeon-chest-skip" data-action="chest-skip"${sweep ? '' : ' hidden'}>Skip</button>
     </div>
-    <p class="tagline">Best find of the run</p>
+    <p class="tagline">${escapeHtml(tagline)}</p>
     <div class="dungeon-chest-reel" aria-hidden="true">
       <div class="dungeon-chest-window">
         <div class="dungeon-chest-pointer" aria-hidden="true"></div>
@@ -82,9 +89,17 @@ export function dungeonChestReelHtml(prize: Item, sweep: boolean): string {
     </div>
     <div class="dungeon-chest-landed" hidden>
       <div class="dungeon-chest-prize${prize.rarity === 'legendary' ? ' legendary-land' : ''}">${slotHtml(prize)}</div>
-      <p class="dungeon-chest-meta"><b class="rarity-label r-${prize.rarity}">${escapeHtml(rarity)}</b> · ${escapeHtml(name)}</p>
+      <p class="dungeon-chest-meta"><b class="rarity-label r-${prize.rarity}">${escapeHtml(rarity)}</b> · ${escapeHtml(name)}${escapeHtml(war)}</p>
     </div>
   </div>`;
+}
+
+/** Clan 4v4 scored-win chest — same reel, different copy. */
+export function clanChestReelHtml(prize: Item): string {
+  return dungeonChestReelHtml(prize, false, {
+    title: 'Clan chest',
+    tagline: 'War spoils',
+  });
 }
 
 function landFx(prize: Item, muted: boolean, haptics: boolean): void {

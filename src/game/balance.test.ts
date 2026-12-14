@@ -151,6 +151,24 @@ describe('Nightscar clearability without BiS', () => {
     }
   });
 
+  it('documents Clan 4v4 chest adds 0 Legendary set EV (DG-96 guard)', async () => {
+    const { CLAN_CHEST_SET_WEIGHTS, rollClanChest } = await import('./clanChest');
+    const { mulberry32 } = await import('./rng');
+    expect(CLAN_CHEST_SET_WEIGHTS).not.toHaveProperty('legendary');
+    let legSets = 0;
+    for (let i = 0; i < 3000; i++) {
+      const r = rollClanChest(mulberry32(9000 + i), {
+        heroClass: 'Warrior',
+        level: 20,
+        actUnlocked: 10,
+        nightscarUnlocked: true,
+        pity: 0,
+      });
+      if (!r.capeDropped && r.item.rarity === 'legendary') legSets += 1;
+    }
+    expect(legSets).toBe(0);
+  });
+
   it('targets ~42% 6pc Legendary Regalia by day 30 for regular raiders (DG-96)', () => {
     // Closed-form base E[Legendary set piece] per clear, after class-locked cape rolls
     // replace some drops (pity ignored — dry runs are rare with Epic floors).

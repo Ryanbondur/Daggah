@@ -252,8 +252,13 @@ import {
 } from './pvp';
 import { readAuthSession } from './authSession';
 import {
+  canClaimClanChest,
+  rollClanChest,
+} from './clanChest';
+import {
   canUseLiveMatchmaking,
   cancelLiveMatch,
+  claimClanChest,
   enqueueLiveMatch,
   pollLiveMatch,
   reportLiveMatch,
@@ -309,6 +314,7 @@ import {
   clearSave,
   defaultSave,
   loadSave,
+  sanitizeItem,
   stageToActStage,
   toPersistedSave,
   writeSave,
@@ -576,6 +582,11 @@ export class Game {
   private lifePromptLeft = 0;
   /** Guards season sync against re-entry from publish/render. */
   private seasonSyncing = false;
+  /**
+   * Clan 4v4 chest claim in flight for the current PvP result.
+   * Prefer server claim; local pure roll only when auth/DB is unavailable.
+   */
+  private pvpChestPromise: Promise<Item | null> = Promise.resolve(null);
 
   constructor(storage?: Storage, rng: Rng = defaultRng) {
     this.storage = storage;
@@ -2846,6 +2857,7 @@ export class Game {
     const def = CAPES[capeId];
     if (!def) return 'Unknown cape.';
     if (def.heroClass !== this.save.heroClass) return 'Wrong class for this cape.';
+    if (def.minAct >= 99) return 'Clan BiS capes drop from 4v4 chests only.';
     if (def.minAct > this.craftActUnlocked()) {
       return `Reach Act ${def.minAct} to craft ${def.name}.`;
     }
@@ -3123,6 +3135,10 @@ export class Game {
     if (this.save.clanScoreWinsDayKey !== key) {
       this.save.clanScoreWinsDayKey = key;
       this.save.clanScoreWinsToday = 0;
+    }
+    if (this.save.clanChestDayKey !== key) {
+      this.save.clanChestDayKey = key;
+      this.save.clanChestsToday = 0;
     }
   }
 
@@ -4344,23 +4360,140 @@ export class Game {
       `${result.won ? 'Victory' : 'Defeat'}${tierNote}${capNote}${scoreNote}`,
       result.won ? 'good' : 'bad',
     );
-    this.beginPvpPlayback(result, awarded);
-    this.changed();
     if (live) {
-      void reportLiveMatch(this.storage, {
+      const reported = reportLiveMatch(this.storage, {
         matchId: live.matchId,
         won: result.won,
         seasonId: this.save.season.seasonId,
-        clanCode: this.save.clan.code,
-        clanName: this.save.clan.name,
+        clanCode: this.save.clan!.code,
+        clanName: this.save.clan!.name,
         wins: this.save.clanWins,
         losses: this.save.clanLosses,
         tokens: this.save.clanTokens,
-        members: this.save.clan.members.length,
-        humans: countHumanMembers(this.save.clan.members),
+        members: this.save.clan!.members.length,
+        humans: countHumanMembers(this.save.clan!.members),
       });
+      // Live chest: report first so the server can verify the win, then claim.
+      this.pvpChestPromise = scoreWin.counted
+        ? reported.then(() =>
+            this.claimClanChestAuthoritative({ matchId: live.matchId, seed: live.seed }),
+          )
+        : Promise.resolve(null);
+    } else {
+      this.beginClanChestClaim({ scored: scoreWin.counted, seed });
     }
+    this.beginPvpPlayback(result, awarded, null);
+    this.changed();
     return null;
+  }
+
+  /** Await the Clan chest for the current PvP breakdown (null when none). */
+  takePvpChest(): Promise<Item | null> {
+    return this.pvpChestPromise;
+  }
+
+  /**
+   * Server-authoritative chest when signed in; shared pure roller when offline/DB down.
+   * Never trusts a client-invented item blob from the network caller — only this path grants.
+   */
+  private beginClanChestClaim(opts: {
+    scored: boolean;
+    matchId?: string;
+    seed: number;
+  }): void {
+    if (!opts.scored) {
+      this.pvpChestPromise = Promise.resolve(null);
+      return;
+    }
+    this.pvpChestPromise = this.claimClanChestAuthoritative(opts);
+  }
+
+  private async claimClanChestAuthoritative(opts: {
+    matchId?: string;
+    seed: number;
+  }): Promise<Item | null> {
+    this.refreshClanTokenDay();
+    const today = dayKey();
+    if (
+      !canClaimClanChest(
+        {
+          clanChestsToday: this.save.clanChestsToday,
+          clanChestDayKey: this.save.clanChestDayKey,
+          clanCapePity: this.save.clanCapePity,
+          clanScoreWinsToday: this.save.clanScoreWinsToday,
+          clanScoreWinsDayKey: this.save.clanScoreWinsDayKey,
+        },
+        today,
+      )
+    ) {
+      return null;
+    }
+
+    if (canUseLiveMatchmaking(this.storage)) {
+      this.persist();
+      const pushed = await pushCloudSave(this.save, this.storage);
+      if (pushed.status !== 'conflict') {
+        // Live claims need matchId after report; practice claims omit it.
+        const claimed = await claimClanChest(this.storage, {
+          matchId: opts.matchId,
+        });
+        if (claimed.ok) {
+          this.save.clanChestsToday = claimed.clanChestsToday;
+          this.save.clanChestDayKey = claimed.clanChestDayKey || today;
+          this.save.clanCapePity = claimed.clanCapePity;
+          if (opts.matchId) {
+            const ids = this.save.clanChestClaimIds.filter((id) => id !== opts.matchId);
+            ids.push(opts.matchId);
+            this.save.clanChestClaimIds = ids.slice(-32);
+          }
+          // Drop server-injected pending copy if cloud merge already carried it.
+          this.save.pending = this.save.pending.filter((it) => it.id !== claimed.item.id);
+          this.persist();
+          return sanitizeItem(claimed.item, this.save.heroClass);
+        }
+        if (!claimed.fallback) {
+          this.toast(claimed.error || 'Clan chest unavailable', 'info');
+          return null;
+        }
+      }
+    }
+
+    return this.grantClanChestLocal(opts.seed);
+  }
+
+  /** Offline / test / DB-down path — same pure table as the server. */
+  grantClanChestLocal(seed: number): Item | null {
+    this.refreshClanTokenDay();
+    const today = dayKey();
+    if (
+      !canClaimClanChest(
+        {
+          clanChestsToday: this.save.clanChestsToday,
+          clanChestDayKey: this.save.clanChestDayKey,
+          clanCapePity: this.save.clanCapePity,
+          clanScoreWinsToday: this.save.clanScoreWinsToday,
+          clanScoreWinsDayKey: this.save.clanScoreWinsDayKey,
+        },
+        today,
+      )
+    ) {
+      return null;
+    }
+    const apex = this.save.dungeons['nightscar-apex'];
+    const nightscarUnlocked = !!this.save.clanNightscarUnlocked || !!apex?.cleared;
+    const rng = mulberry32((seed >>> 0) ^ 0xc1a4c4e5);
+    const rolled = rollClanChest(rng, {
+      heroClass: this.save.heroClass,
+      level: this.save.level,
+      actUnlocked: this.craftActUnlocked(),
+      nightscarUnlocked,
+      pity: this.save.clanCapePity,
+    });
+    this.save.clanChestsToday += 1;
+    this.save.clanChestDayKey = today;
+    this.save.clanCapePity = rolled.nextPity;
+    this.persist();
+    return rolled.item;
   }
 
   /**

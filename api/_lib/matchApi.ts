@@ -1,6 +1,6 @@
 /**
  * Live 4v4 matchmaking API.
- * POST /api/daggah-match  { action: 'enqueue'|'poll'|'cancel'|'report', ... }
+ * POST /api/daggah-match  { action: 'enqueue'|'poll'|'cancel'|'report'|'claim-clan-chest', ... }
  *
  * Auth required. Falls back to database_unavailable (503) when Postgres is down —
  * clients keep the labeled AI practice path.
@@ -15,6 +15,7 @@ import { extractSessionToken, resolveSessionToken, clientIp, ownerKeyForUser } f
 import { isDatabaseUnavailable, isUndefinedTable, sql } from './db';
 import { hitRateLimit } from './rateLimit';
 import { readJsonBody } from './readBody';
+import { claimClanChestForOwner } from './clanChestClaim';
 import { getSave, parseStoredPayload } from './saves';
 import { TEN_MINUTES_MS, envLimit, guardIpAndGlobal } from './traffic';
 import {
@@ -410,6 +411,52 @@ export async function POST(request: Request): Promise<Response> {
     if (action === 'cancel') {
       await removeQueueTicket(user.id);
       return json({ ok: true, status: 'cancelled' });
+    }
+
+    if (action === 'claim-clan-chest') {
+      const matchId = typeof obj.matchId === 'string' ? obj.matchId.slice(0, 48) : '';
+      let matchSeed: number | null = null;
+      if (matchId) {
+        const match = await getMatch(matchId);
+        if (!match) return json({ error: 'not_found', hint: 'Match not found.' }, 404);
+        if (match.team_a_user_id !== user.id && match.team_b_user_id !== user.id) {
+          return json({ error: 'forbidden' }, 403);
+        }
+        const reports = await listMatchReports(matchId);
+        const mine = reports.find((r) => r.user_id === user.id);
+        if (!mine || !mine.won) {
+          return json(
+            {
+              error: 'not_eligible',
+              hint: 'Report a win for this match before claiming the Clan chest.',
+            },
+            400,
+          );
+        }
+        matchSeed = Number(match.seed);
+        if (!Number.isFinite(matchSeed)) matchSeed = null;
+      }
+      const claimed = await claimClanChestForOwner({
+        ownerKey: ownerKeyForUser(user.id),
+        userId: user.id,
+        matchId: matchId || null,
+        matchSeed,
+      });
+      if (!claimed.ok) {
+        return json(
+          { error: claimed.error, hint: claimed.hint },
+          claimed.status,
+        );
+      }
+      return json({
+        ok: true,
+        status: 'clan-chest',
+        item: claimed.item,
+        capeDropped: claimed.capeDropped,
+        clanChestsToday: claimed.clanChestsToday,
+        clanCapePity: claimed.clanCapePity,
+        clanChestDayKey: claimed.clanChestDayKey,
+      });
     }
 
     if (action === 'poll' || action === 'enqueue') {

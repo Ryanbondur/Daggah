@@ -975,7 +975,9 @@ export function mountUI(
         break;
       case 'pvp':
         if (modalEl) closeModalInternal(false, { restoreFocus: false });
-        showPvpResult(ctx, e.result, e.tokens);
+        void game.takePvpChest().then((chest) => {
+          showPvpResult(ctx, e.result, e.tokens, chest);
+        });
         break;
       default:
         break;

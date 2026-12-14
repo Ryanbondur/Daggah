@@ -202,6 +202,13 @@ export interface SaveData {
    * Compresses BiS vs fresh Nightscar matchups; Scout/Veteran ignore it.
    */
   clanNightscarMmr: number;
+  /** Clan 4v4 scored-win chests granted today (cap shares SEASON_WIN_DAY_CAP). */
+  clanChestsToday: number;
+  clanChestDayKey: string;
+  /** Dry Clan chest opens toward BiS cape soft pity (resets on drop / season). */
+  clanCapePity: number;
+  /** Recent live matchIds that already claimed a Clan chest (dedupe). */
+  clanChestClaimIds: string[];
   clan: ClanData | null;
   /**
    * Stable id for this save's human in shared clan halls.
@@ -341,6 +348,10 @@ export function defaultSave(now = Date.now()): SaveData {
     clanChallengeUpDayKey: '',
     clanNightscarUnlocked: false,
     clanNightscarMmr: 0,
+    clanChestsToday: 0,
+    clanChestDayKey: new Date(now).toISOString().slice(0, 10),
+    clanCapePity: 0,
+    clanChestClaimIds: [],
     clan: null,
     clanHumanId: '',
     livingAiWorld: null,
@@ -507,6 +518,7 @@ export function sanitizeItem(item: Item, heroClass: HeroClass | null = null): It
   } else if (item.capeId) {
     delete next.capeId;
   }
+  if (item.warforged === true && slot !== 'cape') next.warforged = true;
   if (slot === 'weapon') {
     return migrateLegacyWeapon(isWeaponType(item.weaponType) ? { ...next, weaponType: item.weaponType } : next);
   }
@@ -646,6 +658,10 @@ function migrateClanFields(parsed: Partial<SaveData>, fresh: SaveData, now: numb
   | 'clanChallengeUpDayKey'
   | 'clanNightscarUnlocked'
   | 'clanNightscarMmr'
+  | 'clanChestsToday'
+  | 'clanChestDayKey'
+  | 'clanCapePity'
+  | 'clanChestClaimIds'
   | 'clan'
   | 'clanHumanId'
   | 'livingAiWorld'
@@ -731,6 +747,18 @@ function migrateClanFields(parsed: Partial<SaveData>, fresh: SaveData, now: numb
       typeof parsed.clanNightscarMmr === 'number' && Number.isFinite(parsed.clanNightscarMmr)
         ? Math.max(0, Math.round(parsed.clanNightscarMmr))
         : 0,
+    clanChestsToday: normalizeNonNegInt(parsed.clanChestsToday, SEASON_WIN_DAY_CAP),
+    clanChestDayKey:
+      typeof parsed.clanChestDayKey === 'string' && parsed.clanChestDayKey
+        ? parsed.clanChestDayKey
+        : day,
+    clanCapePity: normalizeNonNegInt(parsed.clanCapePity, 999),
+    clanChestClaimIds: Array.isArray(parsed.clanChestClaimIds)
+      ? parsed.clanChestClaimIds
+          .filter((x): x is string => typeof x === 'string' && !!x.trim())
+          .map((x) => x.trim().slice(0, 48))
+          .slice(-32)
+      : [],
     clan,
     clanHumanId:
       typeof parsed.clanHumanId === 'string' && parsed.clanHumanId.trim()
