@@ -63,7 +63,7 @@ describe('gear round buttons', () => {
     expect(html).toContain('ui/chest.webp');
   });
 
-  it('labels the last-fight chip on Adventure and keeps the fight title in the tooltip', () => {
+  it('lists Last fight as a row on Adventure and keeps the fight title in the tooltip', () => {
     const game = new Game(memoryStorage());
     game.lastFight = {
       kind: 'stage',
@@ -76,11 +76,17 @@ describe('gear round buttons', () => {
       loot: [],
     };
     const html = renderAdventure(ctx(game));
-    expect(html).toContain('aria-label="Last fight"');
+    expect(html).toContain('data-action="last-fight"');
     expect(html).toContain('title="Last fight: Act 1-1 Hollow Road"');
     expect(html).not.toContain('>Recap<');
-    expect(html).toContain('ui/swords.webp');
     expect(renderCamp(ctx(game))).not.toContain('Last fight');
+  });
+
+  it('captions the three Camp round buttons', () => {
+    const html = renderCamp(ctx(new Game(memoryStorage())));
+    expect(html).toContain('util-cap">Arsenal<');
+    expect(html).toContain('util-cap">Bag<');
+    expect(html).toContain('util-cap">Shop<');
   });
 
   it('uses a swap glyph and Kits label when Arsenal is off', () => {
@@ -89,7 +95,7 @@ describe('gear round buttons', () => {
     const html = renderCamp(ctx(game));
     expect(html).toContain('aria-label="Gear kits"');
     expect(html).toContain('title="Gear kits"');
-    expect(html).not.toContain('>Kits<');
+    expect(html).toContain('util-cap">Kits<');
     expect(html).toContain(ICON.swap);
     expect(html).not.toContain('ui/anvil.webp');
   });
@@ -110,14 +116,12 @@ describe('icon glyphs', () => {
 });
 
 describe('other icon buttons', () => {
-  it('names the primary skill star and the Arsenal chip', () => {
+  it('names the primary skill star and the Camp Arsenal button', () => {
     const game = new Game(memoryStorage());
     const skills = renderSkill(ctx(game));
     expect(skills).toContain('title="Primary skill"');
     expect(skills).toContain('aria-label="Primary skill"');
     expect(skills).toContain('title="Empty skill slot"');
-    const adventure = renderAdventure(ctx(game));
-    expect(adventure).toContain('aria-label="Arsenal"');
-    expect(adventure).toContain('ui/anvil.webp');
+    expect(renderCamp(ctx(game))).toContain('aria-label="Arsenal"');
   });
 });

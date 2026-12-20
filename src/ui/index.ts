@@ -398,6 +398,9 @@ export function mountUI(
     adventureFocusAct: null,
     skillStyle: CLASS_PLAYSTYLES[game.save.heroClass][0],
     skillBarFocus: null,
+    skillSelected: null,
+    skillStyleOpen: false,
+    clanCreateOpen: false,
     get clanBoardLive() {
       return clanBoardLive;
     },
@@ -1333,6 +1336,16 @@ export function mountUI(
         break;
       case 'style':
         ctx.skillStyle = d.id as PlaystyleId;
+        ctx.skillStyleOpen = false;
+        ctx.skillSelected = null;
+        ctx.render();
+        break;
+      case 'style-toggle':
+        ctx.skillStyleOpen = !ctx.skillStyleOpen;
+        ctx.render();
+        break;
+      case 'skill-select':
+        ctx.skillSelected = d.id as SkillId;
         ctx.render();
         break;
       case 'skill-slot': {
@@ -1460,6 +1473,7 @@ export function mountUI(
         const paneId = d.pane as ClanPane;
         if (paneId === 'hall' || paneId === 'board' || paneId === 'town') {
           ctx.clanPane = paneId;
+          ctx.clanHallEnter = true;
           if (paneId === 'board' || (game.simplifiedMenus && paneId === 'town')) {
             ctx.refreshClanBoard();
           }
@@ -1473,7 +1487,8 @@ export function mountUI(
           section === 'overview' ||
           section === 'battle' ||
           section === 'roster' ||
-          section === 'season'
+          section === 'season' ||
+          section === 'manage'
         ) {
           if (ctx.clanHallSection !== section) {
             ctx.clanHallSection = section;
@@ -1484,6 +1499,19 @@ export function mountUI(
         }
         break;
       }
+      case 'clan-back':
+        ctx.clanPane = 'hall';
+        ctx.clanHallSection = 'overview';
+        ctx.clanHallEnter = true;
+        ctx.render();
+        break;
+      case 'clan-create-toggle':
+        ctx.clanCreateOpen = !ctx.clanCreateOpen;
+        ctx.render();
+        if (ctx.clanCreateOpen) {
+          setTimeout(() => pane.querySelector('.clan-create-form')?.scrollIntoView({ block: 'nearest' }), 80);
+        }
+        break;
       case 'clan-hall':
         ctx.clanPane = 'hall';
         ctx.setTab('clan');

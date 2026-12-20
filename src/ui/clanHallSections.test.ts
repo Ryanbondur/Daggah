@@ -30,8 +30,8 @@ function ctx(game: Game, section: ClanHallSection, enter = false): UIContext {
   } as UIContext;
 }
 
-describe('clan hall sections', () => {
-  it('keeps clan, battle, and roster actions in separate sections', async () => {
+describe('clan hall hub', () => {
+  it('lists Battle, Roster, Season, Services, and options as rows and opens each as its own page', async () => {
     const game = new Game(memoryStorage(), mulberry32(3));
     game.pickClass('Warrior');
     game.save.crystals = CLAN_CREATE_COST;
@@ -41,22 +41,22 @@ describe('clan hall sections', () => {
     expect(game.fillAiClanRoster()).toBeNull();
     expect(game.clan?.members.length).toBe(CLAN_MAX_SIZE);
 
-    const overview = renderClan(ctx(game, 'overview'));
-    expect(overview).toContain('data-section="overview"');
-    expect(overview).toContain('data-section="battle"');
-    expect(overview).toContain('data-section="roster"');
-    expect(overview).toContain('data-section="season"');
-    expect(overview).toContain('aria-selected="true"');
-    expect(overview).toContain('class="btn gold clan-sec"');
-    expect(overview).toContain('class="btn stone clan-sec"');
-    expect(overview).toContain('Invite');
-    expect(overview).toContain('Copy code');
-    expect(overview).toContain('Leave clan');
-    expect(overview).not.toContain('Queue 4v4');
-    expect(overview).not.toContain('Fill with AI');
-    expect(overview).not.toContain('Start Clan Raid');
+    const hub = renderClan(ctx(game, 'overview'));
+    expect(hub).toContain('class="hub-list"');
+    for (const section of ['battle', 'roster', 'season', 'manage']) {
+      expect(hub).toContain(`data-action="clan-section" data-section="${section}"`);
+    }
+    expect(hub).toContain('data-action="clan-pane" data-pane="town"');
+    expect(hub).toContain('Nightscar');
+    expect(hub).not.toContain('clan-sec"');
+    expect(hub).not.toContain('class="clan-subs');
+    expect(hub).not.toContain('Queue 4v4');
+    expect(hub).not.toContain('Fill with AI');
+    expect(hub).not.toContain('Leave clan');
+    expect(hub).not.toContain('data-action="clan-back"');
 
     const battle = renderClan(ctx(game, 'battle', true));
+    expect(battle).toContain('data-action="clan-back"');
     expect(battle).toContain('data-enter="1"');
     expect(battle).toContain('Queue 4v4');
     expect(battle).toContain('Queue vs AI');
@@ -79,24 +79,48 @@ describe('clan hall sections', () => {
     expect(roster).not.toContain('Leave clan');
 
     const season = renderClan(ctx(game, 'season'));
-    expect(season).toContain('Season board');
-    expect(season).toContain('Full standings');
+    expect(season).toContain('Clan Leaderboard');
+    expect(season).toContain('data-action="clan-back"');
     expect(season).not.toContain('Queue 4v4');
     expect(season).not.toContain('Fill with AI');
+
+    const manage = renderClan(ctx(game, 'manage'));
+    expect(manage).toContain('Clan options');
+    expect(manage).toContain('Invite');
+    expect(manage).toContain('Copy code');
+    expect(manage).toContain('Leave clan');
+    expect(manage).not.toContain('Queue 4v4');
   });
 
-  it('keeps create, join, and practice when the hall is empty', () => {
+  it('makes Join the one action on an empty hall and tucks Create behind its own entry', () => {
     const game = new Game(memoryStorage(), mulberry32(5));
     game.pickClass('Mage');
-    const overview = renderClan(ctx(game, 'overview'));
-    expect(overview).toContain('data-action="clan-create"');
-    expect(overview).toContain('data-action="clan-join"');
-    expect(overview).not.toContain('Queue vs AI');
+    const hub = renderClan(ctx(game, 'overview'));
+    expect(hub).toContain('data-action="clan-join"');
+    expect(hub).toContain('data-action="clan-request"');
+    expect(hub).toContain('data-action="clan-create-toggle"');
+    expect(hub).not.toContain('data-action="clan-create"');
+    expect(hub).not.toContain('Queue vs AI"');
+
+    const open = renderClan({ ...ctx(game, 'overview'), clanCreateOpen: true } as UIContext);
+    expect(open).toContain('data-action="clan-create"');
+    expect(open).toContain('id="clan-name"');
+
     const battle = renderClan(ctx(game, 'battle'));
     expect(battle).toContain('Queue vs AI');
     expect(battle).toContain('data-action="clan-practice"');
     const roster = renderClan(ctx(game, 'roster'));
     expect(roster).toContain('No clan');
     expect(roster).not.toContain('Fill with AI');
+  });
+
+  it('keeps the four hall tabs when simplified menus are off', async () => {
+    const game = new Game(memoryStorage(), mulberry32(7));
+    game.pickClass('Warrior');
+    game.save.settings.simplifiedMenus = false;
+    const html = renderClan(ctx(game, 'overview'));
+    expect(html).toContain('class="btn gold clan-sec"');
+    expect(html).toContain('class="btn stone clan-sec"');
+    expect(html).toContain('data-action="clan-create"');
   });
 });

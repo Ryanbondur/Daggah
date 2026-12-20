@@ -118,6 +118,34 @@ describe('menu layout pass', () => {
     expect(css).toMatch(/#frame\.idle\s*\{[^}]*--band-hud:\s*0%/s);
   });
 
+  it('makes Skill a loadout page: tray, one playstyle entry, one list, one primary action', () => {
+    const game = new Game(memoryStorage(), mulberry32(3));
+    game.pickClass('Warrior');
+    const skill = renderSkill(ctx(game));
+    expect(skill).toContain('pane-skill');
+    expect(skill).toContain('Skills in use');
+    expect(skill).toContain('data-action="style-toggle"');
+    expect(skill).not.toContain('data-action="style"');
+    expect(skill).not.toContain('class="tabs');
+    expect(skill).toContain('data-action="skill-select"');
+    expect(skill.match(/class="btn [^"]*sheet-primary"/g)).toHaveLength(1);
+    expect(skill.match(/aria-pressed="true"/g)).toHaveLength(1);
+    const open = renderSkill(ctx(game, { skillStyleOpen: true }));
+    expect(open.match(/data-action="style" data-id=/g)).toHaveLength(3);
+  });
+
+  it('makes Adventure a stage select: act switcher and one row per stage', () => {
+    const game = new Game(memoryStorage(), mulberry32(3));
+    game.pickClass('Warrior');
+    const html = renderAdventure(ctx(game));
+    expect(html).toContain('class="act-switch"');
+    expect(html.match(/class="stage-row/g)).toHaveLength(5);
+    expect(html.match(/class="stage-row sel/g)).toHaveLength(1);
+    expect(html).toContain('sr-pill go">Fight');
+    expect(html).not.toContain('class="stg ');
+    expect(html).not.toContain('act-collapsed');
+  });
+
   it('gives Skill, Adventure, and Clan a taller sheet than Camp', () => {
     expect(css).toMatch(/@media \(orientation: portrait\)\s*\{\s*#frame\.idle:has\(#pane\.wide\)\s*\{[^}]*--band-stage:\s*40%/s);
     expect(css).toMatch(/@media \(orientation: portrait\)\s*\{\s*#frame\.idle:has\(#pane\.wide\)\s*\{[^}]*--band-pane:\s*49%/s);

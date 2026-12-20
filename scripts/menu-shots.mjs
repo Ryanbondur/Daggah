@@ -101,7 +101,7 @@ for (const vp of VIEWPORTS) {
 
   await page.locator('.nav-btn[data-tab="camp"]').click();
   await shot('camp');
-  await mustSee('camp', [['.quest-strip'], ['.chest-chip'], ['.round-btn[data-action="gear-hub"]'], ['.round-btn.bag'], ['.shop-btn'], ['.gear-combat-readout'], ['.hud-cog'], ['.plate .avatar'], ['.wallet-plus', 2], ['.gear-grid']]);
+  await mustSee('camp', [['.quest-strip'], ['.chest-chip'], ['.round-btn[data-action="gear-hub"]'], ['.round-btn.bag'], ['.shop-btn'], ['.util-cap', 3], ['.gear-combat-readout'], ['.hud-cog'], ['.plate .avatar'], ['.wallet-plus', 2], ['.gear-grid']]);
 
   await page.locator('[data-action="camp-pane"][data-pane="shop"]').click();
   await shot('camp-shop');
@@ -136,19 +136,23 @@ for (const vp of VIEWPORTS) {
 
   await page.locator('.nav-btn[data-tab="skill"]').click();
   await shot('skill');
-  await mustSee('skill', [['.sb-slot', 4], ['.tabs .tb', 3], ['.skill-card .eq']]);
+  await mustSee('skill', [['.sb-slot', 4], ['.pick-row'], ['.skill-row'], ['.sheet-primary']]);
 
   await page.locator('.nav-btn[data-tab="adventure"]').click();
   await shot('adventure');
-  await mustSee('adventure', [['.repeat-switch'], ['.diff-row .chip', 2], ['.loadout-bar .chip']]);
+  await mustSee('adventure', [['.diff-row .chip', 2], ['.act-switch'], ['.stage-row', vp.w > vp.h ? 2 : 5]]);
 
   await page.locator('.nav-btn[data-tab="clan"]').click();
   await shot('clan');
-  await mustSee('clan', [['[data-action="clan-create"]'], ['[data-action="clan-join"]'], ['[data-action="clan-request"]'], ['.clan-sub', 2]]);
-  await page.locator('.clan-sub[data-pane="town"]').click();
+  await mustSee('clan', [['[data-action="clan-join"]'], ['[data-action="clan-request"]'], ['[data-action="clan-create-toggle"]']]);
+  await page.locator('[data-action="clan-create-toggle"]').click();
+  await shot('clan-create');
+  await mustSee('clan-create', [['[data-action="clan-create"]'], ['#clan-name']]);
+  await page.locator('[data-action="clan-create-toggle"]').click();
+  await page.locator('.hub-list [data-action="clan-pane"][data-pane="town"]').click();
   await shot('clan-services');
-  await mustSee('clan-services', [['.svc-tile', 2]]);
-  await page.locator('.clan-sub[data-pane="hall"]').click();
+  await mustSee('clan-services', [['.page-head .pane-back'], ['.svc-tile', 2]]);
+  await page.locator('[data-action="clan-back"]').click();
 
   await page.locator('.nav-btn[data-tab="camp"]').click();
   await page.waitForTimeout(200);
@@ -171,11 +175,27 @@ for (const vp of VIEWPORTS) {
   });
   await hall.locator('.nav-btn[data-tab="clan"]').click();
   await hall.waitForTimeout(400);
-  for (const section of ['overview', 'battle', 'roster', 'season']) {
-    await hall.locator(`.clan-sec[data-section="${section}"]`).click();
+  await hall.screenshot({ path: `${dir}/clan-hall-overview.png` });
+  console.log(vp.dir, 'clan-hall-overview');
+  for (const section of ['battle', 'roster', 'season', 'manage']) {
+    await hall.locator(`.hub-list [data-action="clan-section"][data-section="${section}"]`).click();
     await hall.waitForTimeout(500);
     await hall.screenshot({ path: `${dir}/clan-hall-${section}.png` });
+    const hidden = await hall.evaluate(() => {
+      const back = document.querySelector('.page-head .pane-back');
+      if (!back) return 'no back arrow';
+      const r = back.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return back === hit || back.contains(hit) ? '' : 'back arrow covered';
+    });
+    if (hidden) {
+      visibilityFailures += 1;
+      appendFileSync(`${out}/visibility-audit.txt`, `${vp.dir} clan-hall-${section}: ${hidden}\n`);
+      console.log(vp.dir, `clan-hall-${section}`, hidden);
+    }
     console.log(vp.dir, `clan-hall-${section}`);
+    await hall.locator('[data-action="clan-back"]').click();
+    await hall.waitForTimeout(250);
   }
   await hall.close();
 

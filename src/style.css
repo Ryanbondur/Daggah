@@ -1574,9 +1574,9 @@ button {
   letter-spacing: 0.02em;
 }
 .nav-btn img {
-  height: clamp(22px, 6.2cqw, 30px);
+  height: clamp(30px, 8.4cqw, 40px);
   width: auto;
-  max-width: 9.5cqw;
+  max-width: 12cqw;
   object-fit: contain;
   filter: drop-shadow(0 0.35cqw 0.25cqw rgba(0, 0, 0, 0.65)) brightness(1.05) contrast(1.05);
 }
@@ -8223,4 +8223,383 @@ img.safe-img:not([data-ok]) {
     --band-stage: 40%;
     --band-pane: 49%;
   }
+}
+
+/* ======================================================================
+   One job per menu: entry rows, selectable rows, one primary action.
+   ====================================================================== */
+
+/* Camp: captioned round buttons */
+.util-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.util-cap {
+  font-family: var(--font-title);
+  font-weight: 800;
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
+  color: #3a2c18;
+  line-height: 1;
+}
+.round-btn img {
+  width: 72%;
+  height: 72%;
+}
+
+/* Shared page head (back arrow + centered title): Shop, Clan pages */
+.page-head {
+  display: grid;
+  grid-template-columns: max(40px, 9cqw) minmax(0, 1fr) max(40px, 9cqw);
+  align-items: center;
+  flex: none;
+}
+.page-head .tab-title {
+  grid-column: 2;
+}
+
+/* Entry row: label, current value, chevron. Opens or expands one clear thing. */
+.pick-row {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #f6ebcb, #e4d2a2);
+  border: 2px solid rgba(90, 70, 40, 0.55);
+  box-shadow: inset 0 1px 0 rgba(255, 250, 230, 0.7), 0 2px 0 rgba(0, 0, 0, 0.16);
+  color: #2a2014;
+  text-align: left;
+  cursor: pointer;
+}
+.pick-row > span:first-child {
+  font-family: var(--font-title);
+  font-weight: 800;
+  font-size: 14px;
+}
+.pick-row > b {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: right;
+  font-weight: 700;
+  font-size: 13px;
+  color: #5a4628;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pick-go {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: #6a4a1c;
+  transition: transform 0.15s ease;
+}
+.pick-go svg {
+  width: 100%;
+  height: 100%;
+}
+.pick-go.open {
+  transform: rotate(90deg);
+}
+.pick-row:active {
+  transform: translateY(1px);
+}
+
+/* Selectable rows (Skill list, Stage list): one selected state in gold */
+.skill-row,
+.stage-row,
+.style-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  padding: 5px 10px 5px 6px;
+  border-radius: 6px;
+  background: rgba(255, 252, 240, 0.55);
+  border: 2px solid rgba(60, 54, 44, 0.32);
+  color: #241c12;
+  text-align: left;
+  cursor: pointer;
+}
+.skill-row.sel,
+.stage-row.sel,
+.style-row.sel {
+  background: linear-gradient(180deg, #fff3cf, #ecd9a4);
+  border-color: #c8962e;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 248, 220, 0.8),
+    0 0 10px rgba(233, 180, 76, 0.45);
+}
+.skill-row.locked,
+.stage-row.lock {
+  opacity: 0.74;
+}
+.sr-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+.sr-copy b {
+  font-family: var(--font-title);
+  font-weight: 800;
+  font-size: 15px;
+}
+.sr-copy b small {
+  font-family: var(--font-ui);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  color: #8a5a1c;
+}
+.sr-copy > span {
+  font-size: 12px;
+  font-weight: 600;
+  color: #5a4a34;
+}
+.sr-tag,
+.sr-pill {
+  flex: none;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-family: var(--font-title);
+  font-weight: 800;
+  font-size: 12px;
+}
+.sr-tag {
+  background: rgba(31, 107, 42, 0.16);
+  border: 1.5px solid #2a7a36;
+  color: #1c5a26;
+}
+.sr-pill.go {
+  background: linear-gradient(180deg, #f2c25a, #d9962a);
+  border: 1.5px solid #7a4e16;
+  color: #2a1608;
+}
+.sr-pill.push {
+  background: rgba(200, 90, 30, 0.14);
+  border: 1.5px solid #b8561c;
+  color: #8a3a10;
+}
+.sr-ico {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  color: #3a7a40;
+}
+.sr-ico svg {
+  width: 100%;
+  height: 100%;
+}
+.stage-row.lock .sr-ico {
+  color: #6a645a;
+}
+.sr-icon {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  background: linear-gradient(160deg, #3b3746, #17151d);
+  border: 2px solid #121016;
+  box-shadow: 0 0 0 1.5px #7a7266;
+  overflow: hidden;
+}
+.sr-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.sr-icon .lk {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(10, 9, 15, 0.5);
+}
+.sr-icon .lk svg {
+  width: 55%;
+  height: 55%;
+}
+.skill-row.on .sr-icon {
+  box-shadow: 0 0 0 1.5px #c4a35a;
+}
+.sr-num {
+  flex: none;
+  min-width: 44px;
+  height: 36px;
+  padding: 0 6px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  background: linear-gradient(160deg, #3b3746, #17151d);
+  border: 2px solid #121016;
+  box-shadow: 0 0 0 1.5px #7a7266;
+  font-family: var(--font-num);
+  font-size: 15px;
+  color: #ffe19a;
+}
+.stage-row.cleared .sr-num {
+  color: #bcd9b4;
+}
+
+/* Skill: loadout page. Tray, one playstyle entry, one list, one primary action. */
+.pane-inner.pane-skill {
+  overflow: hidden;
+  gap: 6px;
+  padding-bottom: max(56px, 14cqw);
+}
+.pane-skill .skill-tray {
+  padding: 8px 10px 10px;
+}
+.pane-skill .skill-tray .skillbar {
+  grid-template-columns: repeat(4, minmax(0, 62px));
+  justify-content: center;
+  gap: 12px;
+  padding: 0 0 8px;
+}
+.skill-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.skill-list::-webkit-scrollbar {
+  display: none;
+}
+.style-list {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.style-row {
+  min-height: 42px;
+  padding-left: 12px;
+  font-family: var(--font-title);
+  font-weight: 800;
+  font-size: 14px;
+}
+.sheet-primary {
+  flex: none;
+  width: 100%;
+  min-height: 46px;
+  font-size: 16px;
+}
+@media (orientation: portrait) {
+  #frame.idle:has(#pane .pane-skill) {
+    --band-stage: 34%;
+    --band-pane: 55%;
+  }
+}
+
+/* Adventure: act switcher + one row per stage */
+.act-switch {
+  flex: none;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 40px;
+  align-items: center;
+  gap: 6px;
+}
+.act-arrow {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 30%, #4a4552, #232029);
+  border: 2px solid #121016;
+  box-shadow: 0 0 0 1.5px #7a7266, inset 0 0 6px rgba(0, 0, 0, 0.6);
+  color: #f4e6c4;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.act-arrow svg {
+  width: 46%;
+  height: 46%;
+}
+.act-arrow:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.act-title {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  line-height: 1.15;
+}
+.act-title b {
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: 16px;
+  color: #2a2420;
+}
+.act-title span {
+  font-size: 12px;
+  font-weight: 600;
+  color: #5a4a34;
+}
+.stage-list {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.stage-row {
+  min-height: 46px;
+  padding-block: 3px;
+}
+.adventure-tab .diff-row .chip {
+  min-height: 36px;
+}
+
+/* Clan: hall hub of big rows, empty hall, create entry */
+.hub-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.hub-list .svc-tile.btn {
+  min-height: 58px;
+}
+.clan-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.clan-empty-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: 18px;
+  color: #2a2420;
+}
+.clan-empty-head img {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+}
+.clan-create-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.clan-page .clan-panel {
+  gap: 8px;
+}
+.clan-page .clan-hall-body .clan-group-label {
+  display: none;
 }

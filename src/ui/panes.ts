@@ -9,7 +9,7 @@ import {
   isUnlocked,
   skillsForPlaystyle,
 } from '../data/skills';
-import type { PlaystyleId, SkillId } from '../data/types';
+import type { SkillId } from '../data/types';
 import {
   ASCENDED_NIGHTSCAR,
   ASCENDED_SEAL_FRAGMENTS_PER_SEAL,
@@ -160,16 +160,24 @@ function renderCampGear(ctx: UIContext): string {
       });
   /* Three round buttons, same as the reference sheet foot. Hero is the portrait,
      Settings is the HUD cog, Last fight sits on Adventure. */
+  const utilSlot = (button: string, caption: string): string =>
+    `<span class="util-slot">${button}<span class="util-cap">${caption}</span></span>`;
   const utilButtons = [
-    arsenal,
-    roundIconButton({
-      action: 'bag',
-      className: 'bag',
-      label: 'Bag',
-      icon: menuArt('bag'),
-      extra: bagBadge,
-    }),
-    `<button type="button" class="round-btn shop-btn" data-action="camp-pane" data-pane="shop" aria-label="Shop" title="Shop">${menuArt('shop')}</button>`,
+    utilSlot(arsenal, g.simplifiedMenus ? 'Arsenal' : 'Kits'),
+    utilSlot(
+      roundIconButton({
+        action: 'bag',
+        className: 'bag',
+        label: 'Bag',
+        icon: menuArt('bag'),
+        extra: bagBadge,
+      }),
+      'Bag',
+    ),
+    utilSlot(
+      `<button type="button" class="round-btn shop-btn" data-action="camp-pane" data-pane="shop" aria-label="Shop" title="Shop">${menuArt('shop')}</button>`,
+      'Shop',
+    ),
   ];
   return `<div class="gear-grid">${slots}</div>
     <div class="bottom-row">
@@ -256,34 +264,52 @@ export function renderSkill(ctx: UIContext): string {
   let style = ctx.skillStyle;
   if (!styles.includes(style)) style = styles[0];
   ctx.skillStyle = style;
-  const cards = skillsForPlaystyle(style)
+  const list = skillsForPlaystyle(style);
+  const chosen =
+    list.find((s) => s.id === ctx.skillSelected) ??
+    list.find((s) => loadout.includes(s.id)) ??
+    list.find((s) => isUnlocked(s.id, lvl)) ??
+    list[0]!;
+  const rows = list
     .map((s) => {
       const unlocked = isUnlocked(s.id, lvl);
       const equipped = loadout.includes(s.id);
-      const meta = s.passive ? 'Passive' : `${s.energy} Energy  -  ${s.cd}s CD`;
-      const canSwap = !equipped && barFull && focus !== null;
-      const label = equipped ? 'Unequip' : canSwap ? 'Swap' : 'Equip';
-      return `<div class="skill-card ${unlocked ? '' : 'locked'}${s.passive ? ' passive' : ''}">
-        <div class="sicon">${safeImg(skillIcon(s.id))}${unlocked ? '' : `<div class="lk">${ICON.lock}</div>`}</div>
-        <div class="info">
-          <div class="sn">${s.name}${s.ultimate ? '<small>ULTIMATE</small>' : ''}</div>
-          <div class="sm">${unlocked ? meta : `Unlocks at Lv.${s.unlockLevel}`}</div>
-        </div>
-        <button type="button" class="eq ${equipped ? 'on' : ''} ${canSwap ? 'swap' : ''}" data-action="toggle-skill" data-id="${s.id}" ${unlocked ? '' : 'disabled style="opacity:.45"'}>${label}</button>
-      </div>`;
+      const meta = s.passive ? 'Passive' : `${s.energy} Energy · ${s.cd}s CD`;
+      const selected = s.id === chosen.id;
+      return `<button type="button" class="skill-row${selected ? ' sel' : ''}${unlocked ? '' : ' locked'}${equipped ? ' on' : ''}" data-action="skill-select" data-id="${s.id}" aria-pressed="${selected}">
+        <span class="sr-icon">${safeImg(skillIcon(s.id))}${unlocked ? '' : `<span class="lk">${ICON.lock}</span>`}</span>
+        <span class="sr-copy"><b>${s.name}${s.ultimate ? ' <small>ULTIMATE</small>' : ''}</b><span>${unlocked ? meta : `Unlocks at Lv.${s.unlockLevel}`}</span></span>
+        ${equipped ? '<span class="sr-tag">In use</span>' : ''}
+      </button>`;
     })
     .join('');
-  const tab = (id: PlaystyleId) =>
-    `<button type="button" class="tb ${style === id ? 'on' : ''}" data-action="style" data-id="${id}" title="${PLAYSTYLES[id].name}"><span class="tb-label">${PLAYSTYLES[id].name}</span></button>`;
-  const tabRow = styles.length > 2 ? 'tabs tabs-3' : 'tabs';
-  return `<div class="pane-inner scroll skill-tab">
-    <div class="tab-title">Skills <small>${g.save.heroClass} · ${loadout.length}/${BAR_SIZE} equipped</small></div>
+  const chosenUnlocked = isUnlocked(chosen.id, lvl);
+  const chosenEquipped = loadout.includes(chosen.id);
+  const canSwap = !chosenEquipped && barFull && focus !== null;
+  const actionLabel = !chosenUnlocked
+    ? `Unlocks at Lv.${chosen.unlockLevel}`
+    : chosenEquipped
+      ? 'Unequip'
+      : canSwap
+        ? 'Swap'
+        : 'Equip';
+  const actionClass = !chosenUnlocked ? 'stone disabled' : chosenEquipped ? 'red' : 'gold';
+  const open = !!ctx.skillStyleOpen;
+  const styleRows = styles
+    .map(
+      (id) =>
+        `<button type="button" class="style-row${id === style ? ' sel' : ''}" data-action="style" data-id="${id}" aria-pressed="${id === style}">${PLAYSTYLES[id].name}</button>`,
+    )
+    .join('');
+  return `<div class="pane-inner pane-skill">
+    <div class="tab-title">Skills in use <small>${g.save.heroClass} · ${loadout.length}/${BAR_SIZE}</small></div>
     <div class="skill-tray">
-      <div class="tray-label">Skills in use</div>
       <div class="skillbar">${slots.join('')}</div>
     </div>
-    <div class="${tabRow}">${styles.map(tab).join('')}</div>
-    ${cards}
+    <button type="button" class="pick-row" data-action="style-toggle" aria-expanded="${open}" title="Change playstyle"><span>Playstyle</span><b>${PLAYSTYLES[style].name}</b><span class="pick-go${open ? ' open' : ''}" aria-hidden="true">${ICON.chevron}</span></button>
+    ${open ? `<div class="style-list">${styleRows}</div>` : ''}
+    <div class="skill-list" role="list">${rows}</div>
+    <button type="button" class="btn ${actionClass} sheet-primary" data-action="toggle-skill" data-id="${chosen.id}" ${chosenUnlocked ? '' : 'disabled aria-disabled="true"'}>${actionLabel}</button>
   </div>`;
 }
 
@@ -488,10 +514,83 @@ function gearLoadoutQuickBar(ctx: UIContext, opts: { lastFight?: boolean } = {})
   </div>`;
 }
 
+/** Stage select: one act at a time, one big row per stage, the current stage selected. */
+function renderAdventureSelect(ctx: UIContext, diff: AdventureDiff): string {
+  const g = ctx.game;
+  const s = g.save;
+  const power = g.stagePowerReadout(s.currentStage);
+  const head = `<div class="tab-title">Adventure <small>[${diff === 'ascended' ? 'Ascended' : 'Normal'}] · CP ${fmt(power.yourCp)} / rec ${fmt(power.recCp)} · ${power.underpowered ? 'Farm gear' : 'Ready to push'}</small></div>`;
+  if (diff === 'ascended') {
+    return `<div class="pane-inner scroll adventure-tab">
+      ${head}
+      ${adventureDiffTabs(diff)}
+      ${currencyStrip(ctx, { dust: true, keyTimer: true, seals: true })}
+      ${renderSealCraftPanel(ctx)}
+      <div class="act-card ascended-only">
+        <div class="act-head"><span>Ascended</span><small>Seal-gated endgame</small></div>
+        ${renderAscendedNightscarRow(ctx)}
+      </div>
+    </div>`;
+  }
+  const autoAct = Math.min(ACTS.length, Math.floor(s.currentStage / STAGES_PER_ACT) + 1);
+  const actId = Math.max(1, Math.min(ACTS.length, ctx.adventureFocusAct ?? autoAct));
+  const act = getAct(actId);
+  const base = (actId - 1) * STAGES_PER_ACT;
+  const lo = stageRecLevel(actId, 1);
+  const hi = stageRecLevel(actId, STAGES_PER_ACT);
+  const actCleared = s.stagesCleared >= base + STAGES_PER_ACT;
+  const actStatus = s.stagesCleared < base ? 'Locked' : actCleared ? 'Cleared' : 'In progress';
+  const arrow = (to: number, label: string, icon: string): string =>
+    `<button type="button" class="act-arrow" data-action="act-expand" data-act="${to}" aria-label="${label}" ${to < 1 || to > ACTS.length ? 'disabled aria-disabled="true"' : ''}>${icon}</button>`;
+  const rows = Array.from({ length: STAGES_PER_ACT }, (_, i) => {
+    const idx = base + i;
+    const cleared = idx < s.stagesCleared;
+    const unlocked = idx <= s.stagesCleared;
+    const cur = idx === s.currentStage;
+    const frontier = idx === s.stagesCleared && idx < ACTS.length * STAGES_PER_ACT;
+    const state = cur
+      ? '<span class="sr-pill go">Fight</span>'
+      : frontier
+        ? '<span class="sr-pill push">Push</span>'
+        : cleared
+          ? `<span class="sr-ico">${ICON.check}</span>`
+          : unlocked
+            ? ''
+            : `<span class="sr-ico">${ICON.lock}</span>`;
+    return `<button type="button" class="stage-row${cur ? ' sel' : ''}${cleared ? ' cleared' : ''}${unlocked ? '' : ' lock'}" data-action="stage" data-i="${idx}" ${unlocked ? '' : 'aria-disabled="true"'}>
+      <span class="sr-num">${actId}-${i + 1}</span>
+      <span class="sr-copy"><b>Stage ${actId}-${i + 1}</b><span>Rec. Lv.${stageRecLevel(actId, i + 1)}</span></span>
+      ${state}
+    </button>`;
+  }).join('');
+  const inThisAct = s.currentStage >= base && s.currentStage < base + STAGES_PER_ACT;
+  const repeat = inThisAct
+    ? `<button type="button" class="repeat-switch${s.settings.repeatStage ? ' on' : ''}" data-action="repeat-stage" aria-pressed="${s.settings.repeatStage ? 'true' : 'false'}">Repeat this stage</button>`
+    : '';
+  const dungeon = actDungeonBlock(ctx, actId);
+  const last = g.lastFight
+    ? `<button type="button" class="pick-row" data-action="last-fight" title="Last fight: ${escapeHtml(g.lastFight.title)}"><span>Last fight</span><b>${escapeHtml(g.lastFight.title)}</b><span class="pick-go" aria-hidden="true">${ICON.chevron}</span></button>`
+    : '';
+  return `<div class="pane-inner scroll adventure-tab">
+    ${head}
+    ${adventureDiffTabs(diff)}
+    <div class="act-switch">
+      ${arrow(actId - 1, 'Previous act', ICON.chevronLeft)}
+      <div class="act-title"><b>Act ${actId}: ${escapeHtml(act.name)}</b><span>Rec. Lv.${lo}-${hi} · ${actStatus}</span></div>
+      ${arrow(actId + 1, 'Next act', ICON.chevron)}
+    </div>
+    <div class="stage-list" role="list">${rows}</div>
+    ${repeat}
+    ${dungeon ? `${currencyStrip(ctx, { dust: false, keyTimer: true, seals: false })}<div class="act-card act-expanded">${dungeon}</div>` : ''}
+    ${last}
+  </div>`;
+}
+
 export function renderAdventure(ctx: UIContext): string {
   const g = ctx.game;
   const s = g.save;
   const diff = ctx.adventureDiff === 'ascended' ? 'ascended' : 'normal';
+  if (g.simplifiedMenus) return renderAdventureSelect(ctx, diff);
   const res = currencyStrip(ctx, { dust: true, keyTimer: true, seals: true });
   const power = g.stagePowerReadout(s.currentStage);
   const powerCls = power.underpowered ? 'low' : 'ok';
@@ -587,6 +686,14 @@ function clanMemberBadge(m: ClanMember): string {
   return '<span class="ai-pill real">REAL</span>';
 }
 
+const CLAN_PAGE_TITLE: Record<ClanHallSection, string> = {
+  overview: 'Clan',
+  battle: 'Battle',
+  roster: 'Roster',
+  season: 'Season',
+  manage: 'Clan options',
+};
+
 const CLAN_HALL_SECTIONS: { id: ClanHallSection; label: string }[] = [
   { id: 'overview', label: 'Overview' },
   { id: 'battle', label: 'Battle' },
@@ -604,6 +711,7 @@ const CLAN_ICO = {
 
 function hallSection(ctx: UIContext): ClanHallSection {
   const id = ctx.clanHallSection;
+  if (id === 'manage' && ctx.game.simplifiedMenus) return 'manage';
   return CLAN_HALL_SECTIONS.some((s) => s.id === id) ? id : 'overview';
 }
 
@@ -628,9 +736,9 @@ function clanActButton(opts: {
   return `<button type="button" class="btn ${opts.variant} clan-act${extra}${dis}" data-action="${opts.action}"${aria}><span class="clan-btn-ico" aria-hidden="true">${opts.icon}</span><span>${opts.label}</span></button>`;
 }
 
-function clanHallShell(section: ClanHallSection, enter: boolean, body: string): string {
+function clanHallShell(section: ClanHallSection, enter: boolean, body: string, bar = true): string {
   return `<div class="clan-panel">
-    ${clanSectionBar(section)}
+    ${bar ? clanSectionBar(section) : ''}
     <div class="clan-hall-body" data-section="${section}"${enter ? ' data-enter="1"' : ''}>${body}</div>
   </div>`;
 }
@@ -654,8 +762,12 @@ function renderClanHallPane(ctx: UIContext): string {
         : section === 'roster'
           ? `<section class="clan-group"><h3 class="clan-group-label">Roster</h3><p class="clan-status">No clan</p></section>`
           : section === 'season'
-            ? clanBoardPeek(ctx, g.simplifiedMenus ? 'town' : 'board')
-            : `<div class="clan-forms">
+            ? g.simplifiedMenus
+              ? renderClanBoardPane(ctx, { embed: true })
+              : clanBoardPeek(ctx, 'board')
+            : g.simplifiedMenus
+              ? clanEmptyHub(ctx)
+              : `<div class="clan-forms">
                 <section class="clan-form">
                   <h3>Create</h3>
                   <label class="field">Clan name<input id="clan-name" maxlength="24" placeholder="Nightscar Wolves" autocomplete="off" /></label>
@@ -670,7 +782,7 @@ function renderClanHallPane(ctx: UIContext): string {
                   </div>
                 </section>
               </div>`;
-    return clanHallShell(section, enter, body);
+    return clanHallShell(section, enter, body, !g.simplifiedMenus);
   }
 
   const role = g.myClanRole();
@@ -786,8 +898,61 @@ function renderClanHallPane(ctx: UIContext): string {
     ? `<p class="clan-warn">Missing ${missing.map((c) => escapeHtml(c)).join(', ')}</p>`
     : `<p class="clan-ok">Roster ready</p>`;
   const queueReady = ready && bracket.floorMet;
+  const manageBody = `<section class="clan-group">
+              <h3 class="clan-group-label">Clan</h3>
+              <div class="clan-actions-row">
+                ${inviteBtn}
+                ${clanActButton({ action: 'clan-copy-code', label: 'Copy code', variant: 'stone', icon: CLAN_ICO.copy })}
+                ${clanActButton({ action: 'clan-leave', label: 'Leave clan', variant: 'tan', icon: CLAN_ICO.leave })}
+              </div>
+            </section>`;
+  const hubRows = (() => {
+    const you = g.localLivingClanBoard().find((e) => e.isPlayer);
+    const tiles: ServiceTile[] = [
+      {
+        action: 'clan-section',
+        section: 'battle',
+        title: 'Battle',
+        status: `${bracket.label} · Team CP ${fmt(bracket.teamCp)}`,
+        icon: serviceIcon(asset('ui/swords.webp'), 'glyph'),
+      },
+      {
+        action: 'clan-section',
+        section: 'roster',
+        title: 'Roster',
+        status: missing.length ? `${clan.members.length}/${CLAN_MAX_SIZE} · Missing ${missing.join(', ')}` : `${clan.members.length}/${CLAN_MAX_SIZE} · Ready`,
+        icon: serviceIcon(asset('ui/hero.webp'), 'glyph'),
+      },
+      {
+        action: 'clan-section',
+        section: 'season',
+        title: 'Season',
+        status: you ? `#${you.rank} · ${fmt(you.score)} points` : 'Unranked',
+        icon: serviceIcon(asset('ui/season-board.webp'), 'glyph'),
+      },
+      {
+        action: 'clan-pane',
+        pane: 'town',
+        title: 'Services',
+        status: 'Arsenal · Shop · Quests',
+        icon: serviceIcon(asset('ui/quest-hub.webp'), 'plate'),
+      },
+      {
+        action: 'clan-section',
+        section: 'manage',
+        title: 'Clan options',
+        status: officer ? 'Invite · Code · Leave' : 'Code · Leave',
+        icon: serviceIcon(asset('ui/settings.webp'), 'glyph'),
+      },
+    ];
+    return hubList(tiles);
+  })();
   const body =
-    section === 'battle'
+    g.simplifiedMenus && section === 'overview'
+      ? `${banner}${hubRows}`
+      : g.simplifiedMenus && section === 'manage'
+        ? manageBody
+        : section === 'battle'
       ? `<section class="clan-group">
           <h3 class="clan-group-label">Battle</h3>
           ${bracketCard}
@@ -828,17 +993,11 @@ function renderClanHallPane(ctx: UIContext): string {
             <div class="clan-roster" role="list">${rows}</div>
           </section>`
         : section === 'season'
-          ? clanBoardPeek(ctx, g.simplifiedMenus ? 'town' : 'board')
-          : `${banner}
-            <section class="clan-group">
-              <h3 class="clan-group-label">Clan</h3>
-              <div class="clan-actions-row">
-                ${inviteBtn}
-                ${clanActButton({ action: 'clan-copy-code', label: 'Copy code', variant: 'stone', icon: CLAN_ICO.copy })}
-                ${clanActButton({ action: 'clan-leave', label: 'Leave clan', variant: 'tan', icon: CLAN_ICO.leave })}
-              </div>
-            </section>`;
-  return clanHallShell(section, enter, body);
+          ? g.simplifiedMenus
+            ? renderClanBoardPane(ctx, { embed: true })
+            : clanBoardPeek(ctx, 'board')
+          : `${banner}${manageBody}`;
+  return clanHallShell(section, enter, body, !g.simplifiedMenus);
 }
 
 function renderClanBoardPane(ctx: UIContext, opts: { embed?: boolean } = {}): string {
@@ -943,6 +1102,8 @@ function nightscarPieces(g: UIContext['game']): number {
 
 type ServiceTile = {
   action: string;
+  section?: string;
+  pane?: string;
   title: string;
   status: string;
   icon: string;
@@ -964,7 +1125,8 @@ function serviceTile(tile: ServiceTile, wide: boolean): string {
   const cls = ['btn', 'stone', 'svc-tile', tile.featured ? 'svc-featured' : '', wide ? 'svc-wide' : '']
     .filter(Boolean)
     .join(' ');
-  return `<button type="button" class="${cls}" data-action="${tile.action}">
+  const target = `${tile.section ? ` data-section="${tile.section}"` : ''}${tile.pane ? ` data-pane="${tile.pane}"` : ''}`;
+  return `<button type="button" class="${cls}" data-action="${tile.action}"${target}>
       <span class="svc-medal" aria-hidden="true">${tile.icon}</span>
       <span class="svc-copy"><b>${escapeHtml(tile.title)}</b><span class="svc-status">${escapeHtml(tile.status)}</span></span>
       <span class="svc-go" aria-hidden="true">${ICON.chevron}</span>
@@ -984,6 +1146,54 @@ function serviceGrid(tiles: ServiceTile[]): string {
     <h3 id="svc-heading" class="clan-group-label">Services</h3>
     <div class="svc-grid">${html}</div>
   </section>`;
+}
+
+/** One column of big rows: the hall's only navigation. */
+function hubList(tiles: ServiceTile[]): string {
+  return `<div class="hub-list">${tiles.map((t) => serviceTile(t, true)).join('')}</div>`;
+}
+
+/** No clan yet: one job (join with a code). Create is a clearly marked entry that opens its own form. */
+function clanEmptyHub(ctx: UIContext): string {
+  const open = !!ctx.clanCreateOpen;
+  const createForm = open
+    ? `<div class="clan-create-form">
+        <label class="field">Clan name<input id="clan-name" maxlength="24" placeholder="Nightscar Wolves" autocomplete="off" /></label>
+        <button type="button" class="btn red sheet-primary" data-action="clan-create">Create (−${CLAN_CREATE_COST} crystals)</button>
+      </div>`
+    : '';
+  const tiles: ServiceTile[] = [
+    {
+      action: 'clan-section',
+      section: 'battle',
+      title: 'Battle',
+      status: 'Queue vs AI',
+      icon: serviceIcon(asset('ui/swords.webp'), 'glyph'),
+    },
+    {
+      action: 'clan-section',
+      section: 'season',
+      title: 'Season',
+      status: 'Standings',
+      icon: serviceIcon(asset('ui/season-board.webp'), 'glyph'),
+    },
+    {
+      action: 'clan-pane',
+      pane: 'town',
+      title: 'Services',
+      status: 'Arsenal · Shop · Quests',
+      icon: serviceIcon(asset('ui/quest-hub.webp'), 'plate'),
+    },
+  ];
+  return `<div class="clan-empty">
+      <div class="clan-empty-head">${safeImg(asset('ui/clan-hall.webp'), { fallback: 'crest', width: 96, height: 96 })}<b>No clan yet</b></div>
+      <label class="field">Clan code<input id="clan-code" maxlength="12" placeholder="ABC123" style="text-transform:uppercase" autocomplete="off" /></label>
+      <button type="button" class="btn gold sheet-primary" data-action="clan-join">Join clan</button>
+      <button type="button" class="pick-row" data-action="clan-request"><span>Request to join</span><b>with this code</b><span class="pick-go" aria-hidden="true">${ICON.chevron}</span></button>
+      <button type="button" class="pick-row" data-action="clan-create-toggle" aria-expanded="${open}"><span>Create a clan</span><b>${CLAN_CREATE_COST} crystals</b><span class="pick-go${open ? ' open' : ''}" aria-hidden="true">${ICON.chevron}</span></button>
+      ${createForm}
+    </div>
+    ${hubList(tiles)}`;
 }
 
 function renderClanTownPane(ctx: UIContext): string {
@@ -1057,18 +1267,24 @@ function renderClanTownPane(ctx: UIContext): string {
     },
   ];
 
-  const boardBlock = simplified
-    ? `<h3 class="pane-h">Leaderboard</h3>${renderClanBoardPane(ctx, { embed: true })}`
-    : '';
+  const boardBlock = '';
 
   return `<div class="clan-panel">
     ${serviceGrid(tiles)}
     ${boardBlock}
-    <button type="button" class="chip" data-action="settings" style="align-self:flex-start">Settings</button>
+    ${simplified ? '' : '<button type="button" class="chip" data-action="settings" style="align-self:flex-start">Settings</button>'}
   </div>`;
 }
 
-/** Clan tab — Hall / Leaderboard / Town services (or Hall | Services when simplified). */
+/** Back arrow + centered title for hall pages and Services. */
+function clanPageHead(title: string): string {
+  return `<div class="page-head">
+    <button type="button" class="pane-back" data-action="clan-back" aria-label="Back to Clan" title="Back to Clan">${ICON.chevronLeft}</button>
+    <div class="tab-title">${escapeHtml(title)}</div>
+  </div>`;
+}
+
+/** Clan tab. Simplified menus: a hall hub of big rows, each opening its own page with a back arrow. */
 export function renderClan(ctx: UIContext): string {
   const g = ctx.game;
   g.refreshClanTokenDay();
@@ -1089,6 +1305,21 @@ export function renderClan(ctx: UIContext): string {
         : renderClanHallPane(ctx);
 
   const standing = g.playerClanBoardStanding();
+  if (simplified) {
+    const section = hallSection(ctx);
+    const hub = paneId === 'hall' && section === 'overview';
+    const head = hub
+      ? `<div class="tab-title">Clan <small>Day ${day}/30</small></div>
+    <div class="res-bar">
+      <span class="res">${safeImg(asset('ui/clan-token.webp'), { width: 64, height: 64 })}${fmt(tokens)} <small>${earned}/${TOKEN_DAY_CAP} today</small></span>
+      <span class="res">${standing?.wins ?? 0}W / ${standing?.losses ?? 0}L</span>
+    </div>`
+      : clanPageHead(paneId === 'town' ? 'Services' : CLAN_PAGE_TITLE[section]);
+    return `<div class="pane-inner scroll clan-tab${hub ? '' : ' clan-page'}">
+    ${head}
+    ${pane}
+  </div>`;
+  }
   return `<div class="pane-inner scroll clan-tab">
     <div class="tab-title">Clan <small>Day ${day}/30</small></div>
     <div class="res-bar">
@@ -1099,7 +1330,6 @@ export function renderClan(ctx: UIContext): string {
     ${pane}
   </div>`;
 }
-
 
 export function actName(id: number): string {
   return getAct(id).name;

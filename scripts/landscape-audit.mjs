@@ -332,16 +332,19 @@ async function openItem(page) {
 async function openClan(page, section) {
   await dismiss(page);
   await goTab(page, 'clan');
-  await page.waitForSelector('.clan-sec, .clan-sub', { timeout: 4000 });
+  await page.waitForSelector('.hub-list, .clan-empty, .clan-sec, .clan-sub', { timeout: 4000 });
   if (section && section !== 'overview') {
-    await page.locator(`.clan-sec[data-section="${section}"]`).click();
+    await page
+      .locator(`.hub-list [data-action="clan-section"][data-section="${section}"], .clan-sec[data-section="${section}"]`)
+      .first()
+      .click();
     await page.waitForTimeout(150);
   }
 }
 
 async function openServices(page) {
   await openClan(page, 'overview');
-  await page.locator('.clan-sub[data-pane="town"]').click();
+  await page.locator('.hub-list [data-action="clan-pane"][data-pane="town"], .clan-sub[data-pane="town"]').first().click();
   await page.waitForTimeout(200);
 }
 
@@ -558,8 +561,8 @@ async function measure(page) {
     if (!frame) return [{ kind: 'missing-frame' }];
     const fr = frame.getBoundingClientRect();
     const problems = [];
-    const tabs = '.clan-sec, .clan-sub, .camp-sub, .gear-hub-tab, .tabs .tb, .nav-btn, .login-tabs .chip';
-    const buttons = 'button.btn, .round-btn, .hud-btn, .close-x, .speed-btn, .quest-fab, .sheet-back, .camp-sub, .clan-sec, .clan-sub, .gear-hub-tab, .tabs .tb, .nav-btn';
+    const tabs = '.clan-sec, .clan-sub, .gear-hub-tab, .tabs .tb, .nav-btn, .login-tabs .chip';
+    const buttons = 'button.btn, .round-btn, .hud-btn, .close-x, .speed-btn, .quest-fab, .sheet-back, .clan-sec, .clan-sub, .gear-hub-tab, .tabs .tb, .nav-btn, .pane-back, .act-arrow, .pick-row, .skill-row, .stage-row, .hud-cog, .quest-strip, .chest-chip';
     const see = (el) => {
       const r = el.getBoundingClientRect();
       const cs = getComputedStyle(el);
