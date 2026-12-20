@@ -113,6 +113,13 @@ button {
   overflow: hidden;
   box-shadow: 0 0 60px rgba(0, 0, 0, 0.8);
 }
+#frame.idle {
+  /* Menus: combat shelf collapses into the stage. */
+  --band-stage: 48%;
+  --band-hud: 0%;
+  --band-pane: 41%;
+  --mid-chrome-clearance: 0px;
+}
 
 /* ------------------------------------------------------------------ stage */
 #stage {
@@ -962,6 +969,20 @@ button {
   top: calc(var(--band-stage) + var(--mid-chrome-clearance));
   bottom: var(--band-nav);
   z-index: 7;
+}
+#frame.idle #hud {
+  overflow: hidden;
+  border: 0;
+  visibility: hidden;
+}
+#frame.idle .quest-stack,
+#frame.idle .camp-chest-fab,
+#frame.idle .hud-dps,
+#frame.idle .plate .cp-rec {
+  visibility: hidden;
+}
+#frame.fighting .hud-dps {
+  visibility: visible;
 }
 /*
   Skill / Adventure / Clan cover the HUD from --mid-chrome-clearance down.
@@ -3832,16 +3853,23 @@ button {
   gap: 1.4cqw;
 }
 .clan-forms {
-  display: flex;
-  flex-direction: column;
-  gap: 2cqw;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1.2cqw;
 }
 .clan-form {
-  padding: 2cqw;
+  min-width: 0;
+  padding: 1.4cqw;
   background: rgba(255, 255, 255, 0.28);
   border: 0.35cqw solid rgba(60, 54, 44, 0.35);
   border-radius: 1.2cqw;
   text-align: left;
+}
+.clan-form .field,
+.clan-form input {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
 }
 .clan-form h3,
 .pane-h {
@@ -3860,7 +3888,15 @@ button {
 .clan-form .btn,
 .clan-practice-cta {
   width: 100%;
-  margin-top: 0.6cqw;
+  margin-top: 0.4cqw;
+}
+.clan-tab.pane-inner.scroll {
+  padding-bottom: max(16px, 4cqw);
+}
+.clan-tab .clan-form .btn {
+  min-height: 36px;
+  padding-top: 0.6cqw;
+  padding-bottom: 0.6cqw;
 }
 .clan-banner-pane {
   padding: 1.6cqw;
@@ -6430,9 +6466,29 @@ img.safe-img:not([data-ok]) {
     padding: max(6px, 0.7cqh) 0.2cqw;
   }
   #frame.landscape-phone .gear-actions {
-    /* Match the 40px landscape touch floor so the 2×2 does not wrap to a column. */
+    /* 3-col Camp utilities stay on the 40px landscape touch floor. */
     --gear-btn: 40px;
     --gear-gap: 5px;
+  }
+  #frame.landscape-phone.idle #hud,
+  #frame.landscape-phone.idle .quest-stack,
+  #frame.landscape-phone.idle .camp-chest-fab,
+  #frame.landscape-phone.idle .hud-dps,
+  #frame.landscape-phone.idle:has(#pane.wide) .orb,
+  #frame.landscape-phone.idle:has(#pane.wide) .xpbar,
+  #frame.landscape-phone.idle:has(#pane.wide) .lvl-badge,
+  #frame.landscape-phone.idle:has(#pane.wide) .speed-btn {
+    visibility: hidden;
+  }
+  #frame.landscape-phone .clan-forms {
+    gap: 6px;
+  }
+  #frame.landscape-phone .clan-form {
+    padding: 6px;
+  }
+  #frame.landscape-phone .clan-form h3 {
+    font-size: max(12px, 2.4cqw);
+    margin-bottom: 4px;
   }
   #frame.landscape-phone .round-btn {
     width: var(--gear-btn, 40px);

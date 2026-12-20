@@ -309,13 +309,16 @@ async function openSettings(page) {
 
 async function openChat(page) {
   await dismiss(page);
+  await page.locator('#battle-btn').click();
+  await page.waitForTimeout(400);
   await page.locator('[data-action="chat"]').first().click();
   await page.waitForSelector('.sheet', { timeout: 4000 });
 }
 
 async function openQuest(page) {
   await dismiss(page);
-  await page.locator('[data-action="quest-hub"]').first().click();
+  await goTab(page, 'camp');
+  await page.locator('#pane [data-action="quest-hub"]').first().click();
   await page.waitForSelector('.sheet', { timeout: 4000 });
 }
 

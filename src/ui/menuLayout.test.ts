@@ -82,17 +82,26 @@ describe('menu layout pass', () => {
     expect(css).toMatch(/#frame\.landscape-phone\s+\.sheet\s*\{[^}]*overflow:\s*hidden/s);
   });
 
-  it('keeps landscape camp utilities in a 2×2 and the quest disc on the stage', () => {
+  it('keeps landscape camp utilities on the 40px touch floor', () => {
     expect(css).toMatch(/#frame\.landscape-phone\s+\.gear-actions\s*\{[^}]*--gear-btn:\s*40px/s);
-    expect(css).toMatch(
-      /#frame\.landscape-phone\s+\.quest-stack\s*\{[^}]*top:\s*max\(68px,\s*18cqh\)/s,
-    );
   });
 
   it('gives the portrait stage the largest middle band', () => {
     expect(css).toMatch(/--band-stage:\s*42%/);
     expect(css).toMatch(/--band-hud:\s*13%/);
     expect(css).toMatch(/--band-pane:\s*34%/);
+    expect(css).toMatch(/#frame\.idle\s*\{[^}]*--band-hud:\s*0%/s);
+  });
+
+  it('moves quests and the camp chest onto the Camp sheet', () => {
+    const game = new Game(memoryStorage(), mulberry32(3));
+    game.pickClass('Warrior');
+    const gear = renderCamp(ctx(game, { campPane: 'gear' }));
+    expect(gear).toContain('data-action="quest-hub"');
+    expect(gear).toContain('data-action="camp-chest"');
+    const ui = readFileSync(resolve(import.meta.dirname, './index.ts'), 'utf8');
+    expect(ui).toContain('const hideQuestFab = true');
+    expect(ui).toContain("frame.classList.toggle('idle', !inBattle)");
   });
 
   it('does not treat Arsenal or Quest Hub sheet tabs as bottom-nav tabs', () => {

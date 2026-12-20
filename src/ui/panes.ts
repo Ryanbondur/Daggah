@@ -143,9 +143,25 @@ function renderCampGear(ctx: UIContext): string {
         title: 'Gear kits',
         icon: ICON.swap,
       });
+  const questPing = g.questReady() || g.dailyReady();
+  const chestReady = g.campChestGoldPreview > 0;
   const utilButtons = [
     arsenal,
     lastFight,
+    roundIconButton({
+      action: 'quest-hub',
+      className: questPing ? 'ready' : '',
+      label: 'Quests',
+      icon: ICON.quest,
+      extra: questPing ? '<span class="badge">!</span>' : '',
+    }),
+    roundIconButton({
+      action: 'camp-chest',
+      className: chestReady ? 'ready' : '',
+      label: 'Camp chest',
+      icon: ICON.chest,
+      extra: chestReady ? '<span class="badge">!</span>' : '',
+    }),
     roundIconButton({
       action: 'bag',
       className: 'bag',
@@ -156,8 +172,8 @@ function renderCampGear(ctx: UIContext): string {
     roundIconButton({ action: 'hero', label: 'Hero', icon: ICON.hero }),
     roundIconButton({ action: 'settings', label: 'Settings', icon: ICON.settings }),
   ].filter(Boolean);
-  /* 4 buttons pack as 2×2; 5 (with Last fight) pack as 3 + a centered pair. */
-  const utilCols = utilButtons.length > 4 ? 3 : 2;
+  /* 6 buttons pack as 3×2; 7 (with Last fight) pack as 3 + 3 + 1. */
+  const utilCols = 3;
   /* Quests + camp chest live on persistent HUD FABs (not mixed into Gear).
      Bottom-left: CP + primary combat stats + secondary grid (fills the quest-strip hole). */
   return `<div class="gear-grid">${slots}</div>
@@ -1054,7 +1070,6 @@ export function renderClan(ctx: UIContext): string {
   const g = ctx.game;
   g.refreshClanTokenDay();
   const day = g.seasonDay;
-  const remain = fmtSeasonRemain(g.seasonRemainingMs);
   const tokens = g.save.clanTokens;
   const earned = g.save.clanTokensEarnedToday;
   const simplified = g.simplifiedMenus;
@@ -1072,10 +1087,9 @@ export function renderClan(ctx: UIContext): string {
 
   const standing = g.playerClanBoardStanding();
   return `<div class="pane-inner scroll clan-tab">
-    <div class="tab-title">Clan <small>Season ${g.seasonNumber} · Day ${day}/30 · ${remain}</small></div>
+    <div class="tab-title">Clan <small>Day ${day}/30</small></div>
     <div class="res-bar">
-      <span class="res">${safeImg(asset('ui/clan-token.webp'), { width: 64, height: 64 })}${fmt(tokens)} <small>${earned}/${TOKEN_DAY_CAP} today · ${g.save.clanScoreWinsToday}/${SEASON_WIN_DAY_CAP} score</small></span>
-      <span class="res">${safeImg(navIcon('crystal'), { width: 160, height: 118 })}${fmt(g.save.crystals)}</span>
+      <span class="res">${safeImg(asset('ui/clan-token.webp'), { width: 64, height: 64 })}${fmt(tokens)} <small>${earned}/${TOKEN_DAY_CAP} today</small></span>
       <span class="res">${standing?.wins ?? 0}W / ${standing?.losses ?? 0}L</span>
     </div>
     ${clanSubTabs(paneId === 'board' ? 'board' : paneId, simplified)}

@@ -756,6 +756,8 @@ export function mountUI(
     const b = game.battle;
     const inPvp = game.mode === 'pvp';
     const inBattle = (game.inBattle && !!b) || inPvp;
+    frame.classList.toggle('idle', !inBattle);
+    frame.classList.toggle('fighting', inBattle);
     const totals = game.totals;
     const playerF = inPvp ? game.pvpPlayback?.fighters.find((f) => f.isPlayer) : null;
     const hpMax = inBattle && b ? b.hero.maxHp : playerF ? playerF.maxHp : totals.stats.hp;
@@ -822,7 +824,8 @@ export function mountUI(
       $('#new-badge').hidden = newSkills;
     });
     const questFab = $('#quest-fab');
-    const hideQuestFab = inBattle || ctx.modalOpen;
+    /* Stage discs stay off. Quests live on Camp and Clan Services; chest lives on Camp. */
+    const hideQuestFab = true;
     assignIfChanged(hudStyle, 'quest-hide', hideQuestFab ? '1' : '0', () => {
       questFab.hidden = hideQuestFab;
       questFab.setAttribute('aria-hidden', hideQuestFab ? 'true' : 'false');
@@ -835,7 +838,7 @@ export function mountUI(
     questFab.classList.toggle('ready', questPing);
 
     const chestFab = $('#camp-chest-fab');
-    const hideChestFab = inBattle || ctx.modalOpen;
+    const hideChestFab = true;
     assignIfChanged(hudStyle, 'chest-hide', hideChestFab ? '1' : '0', () => {
       chestFab.hidden = hideChestFab;
       chestFab.setAttribute('aria-hidden', hideChestFab ? 'true' : 'false');
