@@ -1158,7 +1158,10 @@ export function mountUI(
     if (target.closest('#modal-root')) return;
     // Battle control is handled by bindBattleControl (pointerup + click capture).
     if (target.closest('#battle-btn, [data-action="battle"]')) return;
-    const tabBtn = target.closest('[data-tab]') as HTMLElement | null;
+    // Sheet tabs (Arsenal Craft/Sets, Quest Hub Daily/Season) also use data-tab.
+    // After those sheets replace themselves, the clicked node is detached, so
+    // closest('#modal-root') misses and a bare [data-tab] would call setTab('craft').
+    const tabBtn = target.closest('.nav-btn[data-tab]') as HTMLElement | null;
     if (tabBtn) {
       ctx.setTab(tabBtn.dataset.tab as Tab);
       return;

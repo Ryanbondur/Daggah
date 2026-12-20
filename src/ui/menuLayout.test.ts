@@ -82,4 +82,10 @@ describe('menu layout pass', () => {
       /#frame\.landscape-phone\s+\.quest-stack\s*\{[^}]*top:\s*max\(68px,\s*18cqh\)/s,
     );
   });
+
+  it('does not treat Arsenal or Quest Hub sheet tabs as bottom-nav tabs', () => {
+    const ui = readFileSync(resolve(import.meta.dirname, './index.ts'), 'utf8');
+    expect(ui).toContain("target.closest('.nav-btn[data-tab]')");
+    expect(ui).not.toMatch(/target\.closest\('\[data-tab\]'\)/);
+  });
 });
