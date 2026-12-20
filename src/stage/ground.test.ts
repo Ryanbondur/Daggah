@@ -34,6 +34,8 @@ describe('shared ground line', () => {
     expect(footOriginY('boss-bog-hydra')).toBeCloseTo(1 - FOOT_PAD['boss-bog-hydra']!);
     expect(footOriginY('unknown-texture')).toBe(1);
     expect(footOriginY('hero-sleep')).toBeCloseTo(1 - FOOT_PAD['hero-sleeping']!);
+    expect(footOriginY('held-warrior-icons-gear-a-weapon-webp')).toBeGreaterThan(0.8);
+    expect(footOriginY('held-warrior-icons-gear-a-weapon-webp')).toBeLessThan(1);
     expect(footOriginY('camp')).toBeCloseTo(1 - FOOT_PAD['camp-tent-fire']!);
   });
 
