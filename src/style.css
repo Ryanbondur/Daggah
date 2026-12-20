@@ -2949,8 +2949,31 @@ button {
   gap: max(4px, 1cqw);
   flex: 0 0 auto;
 }
+.dim.raid-duel-dim {
+  animation: none;
+  opacity: 1;
+}
+.raid-duel-sheet,
+.raid-duel-sheet h2,
+.raid-duel-sheet p,
+.raid-duel-sheet .tagline,
+.raid-duel-sheet .tagline b,
+.raid-duel-sheet small {
+  color: #1c1814;
+}
+.raid-duel-sheet {
+  background-color: #ead9b8;
+  opacity: 1;
+}
 .raid-duel-sheet .tagline {
   line-height: 1.35;
+  font-size: 3.4cqw;
+}
+.raid-duel-sheet .tagline b {
+  font-weight: 800;
+}
+.raid-duel-sheet .btn.tan {
+  color: #1c1814;
 }
 .camp-shop {
   display: flex;
@@ -3230,6 +3253,13 @@ button {
   font-style: italic;
   line-height: 1.35;
   padding-inline: 0.4cqw;
+}
+.raid-duel-sheet .tagline,
+.raid-duel-sheet .tagline b,
+.raid-duel-sheet p,
+.raid-duel-sheet h2,
+.raid-duel-sheet small {
+  color: #1c1814;
 }
 /* Short menu notes — readable, not italic fine-print dumps. */
 .menu-note {

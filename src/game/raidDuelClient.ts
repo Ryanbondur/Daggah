@@ -13,6 +13,22 @@ import {
 
 export const RAID_DUEL_API_PATH = '/api/daggah-raid-duel';
 
+/** Player-facing opponent label. Never echo a match id, user id, or blank name. */
+export function raidDuelOpponentLabel(
+  name: string | null | undefined,
+  forbidden: Array<string | null | undefined> = [],
+): string {
+  const raw = (name ?? '').trim();
+  if (!raw) return 'your opponent';
+  if (forbidden.some((id) => !!id && raw === id)) return 'your opponent';
+  if (/^rdm_[a-z0-9]+$/i.test(raw)) return 'your opponent';
+  if (/^user:/i.test(raw)) return 'your opponent';
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(raw)) {
+    return 'your opponent';
+  }
+  return raw;
+}
+
 export { RAID_DUEL_SHOP_CHEST_PRICE, RAID_DUEL_SHOP_CHEST_DAY_CAP, RAID_DUEL_QUEUE_TIMEOUT_S };
 
 export type RaidDuelMatchView = {
