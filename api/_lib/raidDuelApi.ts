@@ -512,7 +512,7 @@ export async function POST(request: Request): Promise<Response> {
     if ('error' in auth && auth.error) return auth.error;
     const { user } = auth as { user: { id: string; username: string } };
 
-    const rate = await hitRateLimit(`raidduel:post:${user.id}`, 90, 10 * 60 * 1000);
+    const rate = await hitRateLimit(`raidduel:post:${user.id}`, 180, 10 * 60 * 1000);
     if (!rate.ok) return limited(rate.retryAfterSec);
 
     if (Math.random() < 0.1) {

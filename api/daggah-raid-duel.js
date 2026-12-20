@@ -4813,7 +4813,7 @@ async function POST(request) {
     const auth = await requireUser(request);
     if ("error" in auth && auth.error) return auth.error;
     const { user } = auth;
-    const rate = await hitRateLimit(`raidduel:post:${user.id}`, 90, 10 * 60 * 1e3);
+    const rate = await hitRateLimit(`raidduel:post:${user.id}`, 180, 10 * 60 * 1e3);
     if (!rate.ok) return limited(rate.retryAfterSec);
     if (Math.random() < 0.1) {
       void pruneStaleRaidQueue().catch(() => void 0);
