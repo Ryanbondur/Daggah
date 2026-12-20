@@ -130,6 +130,7 @@ export type ShopClanChestBuy =
       item: Item;
       capeDropped: boolean;
       gold: number;
+      raidGoldSeq: number;
       shopClanChestsToday: number;
       clanCapePity: number;
     }
@@ -149,6 +150,7 @@ export async function buyShopClanChest(storage?: Storage): Promise<ShopClanChest
     item,
     capeDropped: res.capeDropped === true,
     gold: Math.max(0, Math.floor(Number(res.gold) || 0)),
+    raidGoldSeq: Math.max(0, Math.floor(Number(res.raidGoldSeq) || 0)),
     shopClanChestsToday: Math.max(0, Math.floor(Number(res.shopClanChestsToday) || 0)),
     clanCapePity: Math.max(0, Math.floor(Number(res.clanCapePity) || 0)),
   };
