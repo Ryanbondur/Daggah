@@ -426,19 +426,6 @@ export const CLAN_VENDOR: {
   },
 ];
 
-/**
- * One epic and one legendary per calendar day.
- * A full set takes at least 7 buys (one per day), not two token-cap days.
- */
-export function armorerOfferIndices(key: string): number[] {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(key);
-  if (!match) return [0, 4];
-  const utc = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
-  if (!Number.isFinite(utc)) return [0, 4];
-  const ordinal = Math.floor(utc / 86_400_000);
-  return [((ordinal % 4) + 4) % 4, 4 + (((ordinal % 3) + 3) % 3)];
-}
-
 /** How many strongest members the clan inspect sheet lists. */
 export const CLAN_INSPECT_TOP_MEMBERS = 3;
 
@@ -4588,16 +4575,10 @@ export class Game {
     this.emit({ t: 'change' });
   }
 
-  /** Today's Armorer indices into {@link CLAN_VENDOR}. */
-  armorerStock(now = Date.now()): number[] {
-    return armorerOfferIndices(dayKey(now));
-  }
-
   buyClanVendor(index: number, now = Date.now()): string | null {
     const offer = CLAN_VENDOR[index];
     if (!offer) return 'Unknown offer.';
     const key = dayKey(now);
-    if (!armorerOfferIndices(key).includes(index)) return 'Not in stock today.';
     if (this.save.clanArmorerBoughtDayKey === key) return 'Already bought today.';
     if (offer.nightscarOnly && !this.save.clanNightscarUnlocked) {
       return 'Needs a Nightscar-bracket match.';

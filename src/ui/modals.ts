@@ -1356,7 +1356,7 @@ export function showDungeonKeyBuy(
   const runCrystalCost = dungeonCrystalCost(d.actId);
   const actionLabel = opts.intent === 'sweep' ? 'Sweep' : 'Enter';
 
-  const paint = (qty: number): void => {
+  const snapshot = () => {
     g.refreshKeys();
     g.refreshCrystalKeyDay();
     const s = g.save;
@@ -1365,12 +1365,13 @@ export function showDungeonKeyBuy(
     const left = Math.max(0, CRYSTAL_KEY_DAY_CAP - boughtToday);
     const shortfall = Math.max(0, keysNeeded - s.keys);
     const qtyMax = Math.max(0, Math.min(room, left));
-    const q = qtyMax === 0 ? 0 : Math.max(1, Math.min(qtyMax, Math.floor(qty)));
-    const cost = g.crystalCostForDungeonKeys(q);
-    const canAfford = q >= 1 && q <= qtyMax && s.crystals >= cost;
-    const afterPreview = s.keys + q;
-    const runsAfter = keysNeeded > 0 ? Math.floor(afterPreview / keysNeeded) : 0;
+    return { s, room, boughtToday, left, shortfall, qtyMax };
+  };
 
+  const clampQty = (qty: number, qtyMax: number): number =>
+    qtyMax === 0 ? 0 : Math.max(1, Math.min(qtyMax, Math.floor(qty)));
+
+  const presetNumsFor = (qtyMax: number, shortfall: number): number[] => {
     const presetNums: number[] = [];
     const addPreset = (n: number) => {
       if (n >= 1 && n <= qtyMax && !presetNums.includes(n)) presetNums.push(n);
@@ -1379,111 +1380,171 @@ export function showDungeonKeyBuy(
     addPreset(shortfall);
     for (const runs of [1, 2, 3, 5]) addPreset(runs * keysNeeded);
     addPreset(qtyMax);
-    const presetChips = presetNums
-      .slice(0, 6)
-      .map((n) => {
-        const label =
-          n === shortfall && shortfall > 0
-            ? `${n} · cover ${actionLabel}`
-            : n % keysNeeded === 0
-              ? `${n} · ${n / keysNeeded} run${n / keysNeeded === 1 ? '' : 's'}`
-              : n === room
-                ? `Max ${n}`
-                : `${n}`;
-        return `<button type="button" class="chip key-buy-preset ${n === q ? 'on' : ''}" data-action="qty-set" data-n="${n}">${escapeHtml(label)}</button>`;
-      })
-      .join('');
+    return presetNums.slice(0, 6);
+  };
 
-    const warn =
-      room === 0
-        ? `<p class="key-buy-warn">Key pouch is full (${s.keys}/${KEY_CAP}).</p>`
-        : left === 0
-          ? `<p class="key-buy-warn">Daily cap (${CRYSTAL_KEY_DAY_CAP}).</p>`
-          : !canAfford
-            ? `<p class="key-buy-warn">Need ${fmt(cost)} Crystals (you have ${fmt(s.crystals)}).</p>`
-            : '';
+  const presetLabel = (n: number, shortfall: number, room: number): string =>
+    n === shortfall && shortfall > 0
+      ? `${n} · cover ${actionLabel}`
+      : n % keysNeeded === 0
+        ? `${n} · ${n / keysNeeded} run${n / keysNeeded === 1 ? '' : 's'}`
+        : n === room
+          ? `Max ${n}`
+          : `${n}`;
 
-    const confirmLabel = canAfford
-      ? `Spend ${fmt(cost)} Crystals`
-      : `Need ${fmt(cost)} Crystals`;
+  g.refreshKeys();
+  g.refreshCrystalKeyDay();
+  const start = snapshot();
+  let q = clampQty(Math.max(start.shortfall, 1), start.qtyMax);
 
-    const html = `<div class="sheet key-buy-sheet" role="dialog" aria-labelledby="key-buy-title">
+  const presetChips = presetNumsFor(start.qtyMax, start.shortfall)
+    .map((n) => {
+      return `<button type="button" class="chip key-buy-preset ${n === q ? 'on' : ''}" data-action="qty-set" data-n="${n}">${escapeHtml(presetLabel(n, start.shortfall, start.room))}</button>`;
+    })
+    .join('');
+
+  const html = `<div class="sheet key-buy-sheet" role="dialog" aria-labelledby="key-buy-title">
       <h2 id="key-buy-title">Buy Keys with Crystals</h2>
       <div class="body">
         <p class="key-buy-lead">Keys for <b>${escapeHtml(d.name)}</b>.</p>
         <div class="row"><span>${escapeHtml(actionLabel)} cost</span><b>${escapeHtml(formatDungeonKeyCost(keysNeeded))} <small>(${fmt(runCrystalCost)} Crystals / run)</small></b></div>
-        <div class="row"><span>Your Keys</span><b>${safeImg(navIcon('key'), { className: 'inline-ico', width: 160, height: 118 })} ${s.keys}/${KEY_CAP}</b></div>
-        <div class="row"><span>Bought today</span><b>${boughtToday}/${CRYSTAL_KEY_DAY_CAP}</b></div>
-        <div class="row"><span>Your Crystals</span><b>${safeImg(navIcon('crystal'), { className: 'inline-ico', width: 160, height: 118 })} ${fmt(s.crystals)}</b></div>
+        <div class="row"><span>Your Keys</span><b>${safeImg(navIcon('key'), { className: 'inline-ico', width: 160, height: 118 })} ${start.s.keys}/${KEY_CAP}</b></div>
+        <div class="row"><span>Bought today</span><b>${start.boughtToday}/${CRYSTAL_KEY_DAY_CAP}</b></div>
+        <div class="row"><span>Your Crystals</span><b>${safeImg(navIcon('crystal'), { className: 'inline-ico', width: 160, height: 118 })} ${fmt(start.s.crystals)}</b></div>
         <h3>How many Keys?</h3>
         <div class="key-buy-stepper">
           <button type="button" class="btn stone key-buy-step" data-action="qty-dec" ${q <= 1 ? 'disabled' : ''} aria-label="Fewer keys">−</button>
           <b class="key-buy-qty" aria-live="polite">${q}</b>
-          <button type="button" class="btn stone key-buy-step" data-action="qty-inc" ${q >= qtyMax ? 'disabled' : ''} aria-label="More keys">+</button>
+          <button type="button" class="btn stone key-buy-step" data-action="qty-inc" ${q >= start.qtyMax ? 'disabled' : ''} aria-label="More keys">+</button>
         </div>
+        <label class="key-buy-slider-wrap">
+          <span class="key-buy-slider-end">1</span>
+          <input class="key-buy-slider" type="range" min="${start.qtyMax === 0 ? 0 : 1}" max="${Math.max(start.qtyMax, start.qtyMax === 0 ? 0 : 1)}" step="1" value="${q}" ${start.qtyMax <= 1 ? 'disabled' : ''} aria-label="Key quantity" />
+          <span class="key-buy-slider-end">${Math.max(start.qtyMax, 1)}</span>
+        </label>
         <div class="key-buy-presets">${presetChips}</div>
-        <div class="row on"><span>Total Crystal cost</span><b>${safeImg(navIcon('crystal'), { className: 'inline-ico', width: 160, height: 118 })} ${fmt(cost)}</b></div>
-        <div class="row"><span>After purchase</span><b>${afterPreview}/${KEY_CAP} Keys · ${runsAfter} ${actionLabel}${runsAfter === 1 ? '' : 's'}</b></div>
+        <div class="row on"><span>Total Crystal cost</span><b class="key-buy-cost">${safeImg(navIcon('crystal'), { className: 'inline-ico', width: 160, height: 118 })} ${fmt(g.crystalCostForDungeonKeys(q))}</b></div>
+        <div class="row"><span>After purchase</span><b class="key-buy-after">${start.s.keys + q}/${KEY_CAP} Keys · ${keysNeeded > 0 ? Math.floor((start.s.keys + q) / keysNeeded) : 0} ${actionLabel}${Math.floor((start.s.keys + q) / Math.max(keysNeeded, 1)) === 1 ? '' : 's'}</b></div>
         <p class="tagline">${DUNGEON_CRYSTAL_COST_PER_KEY} Crystals per Key.</p>
-        ${warn}
+        <p class="key-buy-warn" hidden></p>
       </div>
       <div class="btns">
         <button type="button" class="btn stone" data-action="cancel">Cancel</button>
-        <button type="button" class="btn gold ${canAfford ? '' : 'disabled'}" data-action="confirm" ${canAfford ? '' : 'disabled aria-disabled="true"'}>${escapeHtml(confirmLabel)}</button>
+        <button type="button" class="btn gold" data-action="confirm">Spend Crystals</button>
       </div>
     </div>`;
 
-    // Re-open in place so qty changes keep a single dim layer.
-    const el = ctx.openModal(html, { onDismiss: () => ctx.closeModal() });
-    el.addEventListener('click', (ev) => {
-      const t = (ev.target as HTMLElement).closest('[data-action]') as HTMLElement | null;
-      if (!t) return;
-      const action = t.dataset.action;
-      if (action === 'cancel') {
-        ctx.closeModal();
-        return;
-      }
-      if (action === 'qty-dec') {
-        paint(q - 1);
-        return;
-      }
-      if (action === 'qty-inc') {
-        paint(q + 1);
-        return;
-      }
-      if (action === 'qty-set') {
-        paint(Number(t.dataset.n));
-        return;
-      }
-      if (action === 'confirm') {
-        if (!canAfford) {
-          g.toast(`Need ${fmt(cost)} Crystals to buy Keys`, 'bad');
-          return;
-        }
-        const err = g.buyDungeonKeys(q);
-        if (err) {
-          g.toast(err, 'bad');
-          paint(q);
-          return;
-        }
-        ctx.closeModal();
-        if (opts.intent === 'enter' && g.canAffordDungeonKeys(d.actId)) {
-          void ctx.ensureStage().then(() => {
-            if (g.startDungeon(opts.dungeonId)) ctx.setTab('camp');
-          });
-        } else if (opts.intent === 'sweep' && g.canAffordDungeonKeys(d.actId)) {
-          g.sweepDungeon(opts.dungeonId);
-        } else {
-          ctx.render();
-        }
-      }
+  const el = ctx.openModal(html, { onDismiss: () => ctx.closeModal() });
+
+  const sync = (qty: number): void => {
+    const { s, room, left, qtyMax } = snapshot();
+    q = clampQty(qty, qtyMax);
+    const cost = g.crystalCostForDungeonKeys(q);
+    const canAfford = q >= 1 && q <= qtyMax && s.crystals >= cost;
+    const afterPreview = s.keys + q;
+    const runsAfter = keysNeeded > 0 ? Math.floor(afterPreview / keysNeeded) : 0;
+
+    const qtyEl = el.querySelector('.key-buy-qty');
+    if (qtyEl) qtyEl.textContent = String(q);
+    const slider = el.querySelector('.key-buy-slider') as HTMLInputElement | null;
+    if (slider) {
+      slider.min = String(qtyMax === 0 ? 0 : 1);
+      slider.max = String(Math.max(qtyMax, qtyMax === 0 ? 0 : 1));
+      slider.value = String(q);
+      slider.disabled = qtyMax <= 1;
+    }
+    const dec = el.querySelector('[data-action="qty-dec"]') as HTMLButtonElement | null;
+    const inc = el.querySelector('[data-action="qty-inc"]') as HTMLButtonElement | null;
+    if (dec) dec.disabled = q <= 1;
+    if (inc) inc.disabled = q >= qtyMax;
+    el.querySelectorAll('.key-buy-preset').forEach((chip) => {
+      chip.classList.toggle('on', Number((chip as HTMLElement).dataset.n) === q);
     });
+    const costEl = el.querySelector('.key-buy-cost');
+    if (costEl) {
+      costEl.innerHTML = `${safeImg(navIcon('crystal'), { className: 'inline-ico', width: 160, height: 118 })} ${fmt(cost)}`;
+    }
+    const afterEl = el.querySelector('.key-buy-after');
+    if (afterEl) {
+      afterEl.textContent = `${afterPreview}/${KEY_CAP} Keys · ${runsAfter} ${actionLabel}${runsAfter === 1 ? '' : 's'}`;
+    }
+    const warn = el.querySelector('.key-buy-warn') as HTMLElement | null;
+    if (warn) {
+      const text =
+        room === 0
+          ? `Key pouch is full (${s.keys}/${KEY_CAP}).`
+          : left === 0
+            ? `Daily cap (${CRYSTAL_KEY_DAY_CAP}).`
+            : !canAfford
+              ? `Need ${fmt(cost)} Crystals (you have ${fmt(s.crystals)}).`
+              : '';
+      warn.hidden = !text;
+      warn.textContent = text;
+    }
+    const confirm = el.querySelector('[data-action="confirm"]') as HTMLButtonElement | null;
+    if (confirm) {
+      confirm.textContent = canAfford ? `Spend ${fmt(cost)} Crystals` : `Need ${fmt(cost)} Crystals`;
+      confirm.disabled = !canAfford;
+      confirm.classList.toggle('disabled', !canAfford);
+      if (canAfford) confirm.removeAttribute('aria-disabled');
+      else confirm.setAttribute('aria-disabled', 'true');
+    }
   };
 
-  g.refreshKeys();
-  const shortfall0 = Math.max(0, keysNeeded - g.save.keys);
-  const room0 = g.dungeonKeyRoom();
-  paint(room0 === 0 ? 0 : Math.max(1, Math.min(Math.max(shortfall0, 1), room0)));
+  sync(q);
+
+  el.addEventListener('input', (ev) => {
+    const t = ev.target as HTMLInputElement | null;
+    if (!t?.classList.contains('key-buy-slider')) return;
+    sync(Number(t.value));
+  });
+
+  el.addEventListener('click', (ev) => {
+    const t = (ev.target as HTMLElement).closest('[data-action]') as HTMLElement | null;
+    if (!t) return;
+    const action = t.dataset.action;
+    if (action === 'cancel') {
+      ctx.closeModal();
+      return;
+    }
+    if (action === 'qty-dec') {
+      sync(q - 1);
+      return;
+    }
+    if (action === 'qty-inc') {
+      sync(q + 1);
+      return;
+    }
+    if (action === 'qty-set') {
+      sync(Number(t.dataset.n));
+      return;
+    }
+    if (action === 'confirm') {
+      const { s, qtyMax } = snapshot();
+      const cost = g.crystalCostForDungeonKeys(q);
+      const canAfford = q >= 1 && q <= qtyMax && s.crystals >= cost;
+      if (!canAfford) {
+        g.toast(`Need ${fmt(cost)} Crystals to buy Keys`, 'bad');
+        return;
+      }
+      const err = g.buyDungeonKeys(q);
+      if (err) {
+        g.toast(err, 'bad');
+        sync(q);
+        return;
+      }
+      ctx.closeModal();
+      if (opts.intent === 'enter' && g.canAffordDungeonKeys(d.actId)) {
+        void ctx.ensureStage().then(() => {
+          if (g.startDungeon(opts.dungeonId)) ctx.setTab('camp');
+        });
+      } else if (opts.intent === 'sweep' && g.canAffordDungeonKeys(d.actId)) {
+        g.sweepDungeon(opts.dungeonId);
+      } else {
+        ctx.render();
+      }
+    }
+  });
 }
 
 function clanMemberBadgeHtml(m: ClanMember): string {
@@ -2666,13 +2727,11 @@ export function showClanInspect(
 export function showClanArmorer(ctx: UIContext): void {
   const g = ctx.game;
   const nightscarOk = g.save.clanNightscarUnlocked;
-  const stock = new Set(g.armorerStock());
   const bought = g.save.clanArmorerBoughtDayKey === dayKey();
   const offers = CLAN_VENDOR.map((o, i) => {
-    if (!stock.has(i)) return '';
     const locked = !!o.nightscarOnly && !nightscarOk;
     const afford = !locked && !bought && g.save.clanTokens >= o.cost;
-    const note = locked ? 'Nightscar' : bought ? 'Bought' : '';
+    const note = locked ? 'Nightscar' : '';
     // Avoid class "dim" (modal overlay). Use is-dim for unaffordable rows.
     return `<div class="vendor-row${afford ? '' : ' is-dim'}${locked ? ' locked' : ''}" role="button" tabindex="${locked || bought ? '-1' : '0'}"
       data-action="buy" data-i="${i}" ${locked || bought ? 'aria-disabled="true"' : ''}>
