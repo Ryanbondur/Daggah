@@ -1672,43 +1672,24 @@ button {
 .battle-btn.fighting .frame-img {
   filter: drop-shadow(0 0.6cqw 0.6cqw rgba(0, 0, 0, 0.7));
 }
+/* The frame art itself shifts hue, so the transparent corners stay clear. */
 .battle-btn.fighting.auto-on .frame-img {
   filter:
+    sepia(0.55) hue-rotate(62deg) saturate(1.7) brightness(1.02)
     drop-shadow(0 0 1.4cqw rgba(70, 190, 70, 0.7))
     drop-shadow(0 0.6cqw 0.6cqw rgba(0, 0, 0, 0.7));
 }
 .battle-btn.fighting.auto-off .frame-img {
   filter:
+    sepia(0.6) hue-rotate(-35deg) saturate(2.2) brightness(0.95)
     drop-shadow(0 0 1.4cqw rgba(220, 60, 40, 0.75))
     drop-shadow(0 0.6cqw 0.6cqw rgba(0, 0, 0, 0.7));
 }
 .battle-btn.fighting.brace .frame-img {
   filter:
+    sepia(0.7) saturate(1.8) brightness(1)
     drop-shadow(0 0 1.2cqw rgba(220, 140, 60, 0.55))
     drop-shadow(0 0.6cqw 0.6cqw rgba(0, 0, 0, 0.7));
-}
-/* Recolor the original battle-button.webp art (no separate orb). */
-.battle-btn.fighting.auto-on::before,
-.battle-btn.fighting.auto-off::before,
-.battle-btn.fighting.brace::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 100%;
-  height: 82%;
-  pointer-events: none;
-  z-index: 1;
-  mix-blend-mode: color;
-}
-.battle-btn.fighting.auto-on::before {
-  background: #2fbf3a;
-}
-.battle-btn.fighting.auto-off::before {
-  background: #e03a28;
-}
-.battle-btn.fighting.brace::before {
-  background: #e08a40;
 }
 .battle-btn.ready .frame-img,
 .battle-btn.ready .skill-face,
@@ -2951,38 +2932,6 @@ button {
   font-weight: 400;
   font-size: 3.2cqw;
   color: #3a2a12;
-}
-/* Camp Gear | Shop chips */
-.camp-subs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1cqw;
-  margin: 0 0 1.4cqw;
-  flex: none;
-}
-.camp-sub {
-  font-family: var(--font-title);
-  font-weight: 800;
-  font-size: max(13px, 3.4cqw);
-  padding: max(8px, 1.4cqw) 0.6cqw;
-  min-height: max(44px, 9cqw);
-  color: #5a5348;
-  background: rgba(255, 255, 255, 0.22);
-  border: 0.35cqw solid rgba(60, 54, 44, 0.35);
-  border-radius: 1cqw;
-  box-shadow:
-    inset 0 0.35cqw 0 rgba(255, 255, 255, 0.35),
-    0 0.35cqw 0 rgba(0, 0, 0, 0.18);
-  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
-}
-.camp-sub.on {
-  color: #2a2420;
-  background: linear-gradient(180deg, #f4e6c4, #e2cfa0);
-  border-color: #a87828;
-  box-shadow:
-    inset 0 0.35cqw 0 rgba(255, 248, 220, 0.55),
-    inset 0 0 0 0.2cqw rgba(255, 248, 220, 0.35),
-    0 0.35cqw 0 rgba(0, 0, 0, 0.2);
 }
 .camp-shop {
   display: flex;
@@ -6514,11 +6463,6 @@ img.safe-img:not([data-ok]) {
     padding: 2px 6px;
     font-size: 12px;
   }
-  #frame.landscape-phone .camp-sub {
-    font-size: max(13px, min(2.8cqw, 15px));
-    min-height: max(40px, 7.5cqh);
-    padding: max(6px, 0.8cqh) 0.6cqw;
-  }
   #frame.landscape-phone .tab-title {
     font-size: max(15px, min(3.6cqw, 18px));
     margin: 0 0 0.4cqh;
@@ -7314,7 +7258,6 @@ img.safe-img:not([data-ok]) {
      wrap to two rows there. Wider panes keep a single row. */
   #frame.landscape-phone .clan-secs,
   #frame.landscape-phone .clan-subs,
-  #frame.landscape-phone .camp-subs,
   #frame.landscape-phone .gear-hub-tabs,
   #frame.landscape-phone .tabs,
   #frame.landscape-phone .login-tabs {
@@ -7325,7 +7268,6 @@ img.safe-img:not([data-ok]) {
   }
   #frame.landscape-phone .clan-sec,
   #frame.landscape-phone .clan-sub,
-  #frame.landscape-phone .camp-sub,
   #frame.landscape-phone .gear-hub-tab {
     min-height: var(--ls-touch);
     min-width: 0;
@@ -7340,8 +7282,7 @@ img.safe-img:not([data-ok]) {
   #frame.landscape-phone .clan-sec {
     font-size: clamp(10px, 3.5cqi, var(--ls-type-sm));
   }
-  #frame.landscape-phone .clan-sub,
-  #frame.landscape-phone .camp-sub {
+  #frame.landscape-phone .clan-sub {
     font-size: clamp(11px, 6cqi, var(--ls-type-md));
   }
   #frame.landscape-phone .gear-hub-tab {
@@ -7464,5 +7405,808 @@ img.safe-img:not([data-ok]) {
   }
   #frame.landscape-phone .round-btn.tut-spot {
     box-shadow: 0 0 0 0.45cqw #7a7266, inset 0 0 1cqw rgba(0, 0, 0, 0.6);
+  }
+}
+
+/* ======================================================================
+   Menu hierarchy pass: HUD wallets and medallion, centered sheet titles,
+   mission strip, three round buttons, Skills in use tray, popup X.
+   ====================================================================== */
+
+/* ---- Top HUD: medallion + CP left, wallets right, title and track below ---- */
+.plate {
+  --av: 13cqw;
+  --av-l: 2.6cqw;
+  --av-t: 1.2cqw;
+  width: 40cqw;
+}
+.plate .avatar {
+  left: var(--av-l);
+  top: var(--av-t);
+  width: var(--av);
+  height: var(--av);
+  border: 0;
+  box-shadow: 0 0 0 0.5cqw #2d2a35;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.plate .avatar-ring {
+  position: absolute;
+  left: calc(var(--av-l) - var(--av) * 0.15);
+  top: calc(var(--av-t) - var(--av) * 0.15);
+  width: calc(var(--av) * 1.3);
+  height: calc(var(--av) * 1.3);
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 0.5cqw 0.6cqw rgba(0, 0, 0, 0.6));
+}
+.plate .name {
+  left: calc(var(--av-l) - 1cqw);
+  top: calc(var(--av-t) + var(--av) * 1.08);
+  width: calc(var(--av) * 1.75);
+  height: 5.4cqw;
+  padding: 0;
+  background: none;
+  border: 0;
+  clip-path: none;
+  display: grid;
+  place-items: center;
+}
+.plate .name .name-ribbon {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+}
+.plate .name span {
+  position: relative;
+  font-size: 2.3cqw;
+  letter-spacing: 0.02em;
+  text-shadow: 0 0.3cqw 0.4cqw rgba(0, 0, 0, 0.8);
+}
+.plate .power {
+  left: calc(var(--av-l) + var(--av) * 1.22);
+  top: 2.6cqw;
+  font-size: 4.2cqw;
+}
+.plate .power svg {
+  width: 4.6cqw;
+  height: 4.6cqw;
+}
+.plate .cp-rec {
+  left: calc(var(--av-l) + var(--av) * 1.22);
+  top: 8.2cqw;
+}
+.stage-title {
+  top: 12.8cqw;
+}
+.track {
+  top: 22.5cqw;
+}
+.crystal-wallet {
+  display: flex;
+  align-items: center;
+  gap: 1.2cqw;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  top: max(1.6cqw, 8px);
+  right: max(1.6cqw, 8px);
+}
+.wallet-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.8cqw;
+  height: 8.6cqw;
+  min-width: 22.5cqw;
+  padding: 0 0.7cqw 0 1.2cqw;
+  border-radius: 4.3cqw;
+  background:
+    linear-gradient(180deg, rgba(48, 44, 58, 0.95), rgba(14, 12, 20, 0.97)),
+    var(--tex-stone);
+  background-size: cover;
+  border: 0.4cqw solid #0d0c12;
+  box-shadow:
+    0 0 0 0.3cqw #5a5564,
+    0 0.5cqw 1cqw rgba(0, 0, 0, 0.6),
+    inset 0 0.25cqw 0 rgba(255, 255, 255, 0.06);
+}
+.crystal-wallet .wallet-pill > img {
+  width: 5.4cqw;
+  height: 5.4cqw;
+  flex: none;
+}
+.crystal-wallet .wallet-pill b {
+  flex: 1 1 auto;
+  min-width: 2ch;
+  font-size: 3.7cqw;
+  color: #f4ead0;
+  -webkit-text-stroke: 0.45cqw #14100a;
+}
+.crystal-wallet .wallet-pill:first-child b {
+  color: #dff0ff;
+  -webkit-text-stroke-color: #0a1420;
+}
+.wallet-plus {
+  pointer-events: auto;
+  flex: none;
+  width: 6cqw;
+  height: 6cqw;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.crystal-wallet .wallet-plus img {
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 0.3cqw 0.4cqw rgba(0, 0, 0, 0.7));
+}
+.hud-cog {
+  position: absolute;
+  right: max(2cqw, 9px);
+  top: max(12cqw, 50px);
+  z-index: var(--z-mid-chrome);
+  width: max(40px, 9cqw);
+  height: max(40px, 9cqw);
+  padding: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 30%, #4a4552, #1d1b24);
+  border: 0.5cqw solid #121016;
+  box-shadow:
+    0 0 0 0.35cqw #7a7266,
+    0 0.5cqw 1cqw rgba(0, 0, 0, 0.6),
+    inset 0 0 1cqw rgba(0, 0, 0, 0.6);
+  display: grid;
+  place-items: center;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.hud-cog img {
+  width: 66%;
+  height: 66%;
+  object-fit: contain;
+}
+.hud-cog:active {
+  transform: translateY(0.25cqw);
+}
+
+/* ---- Sheet titles: centered serif with ornament rules, meta line underneath ---- */
+.tab-title {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  justify-items: center;
+  align-items: center;
+  column-gap: 2.4cqw;
+  text-align: center;
+  font-size: max(17px, 5cqw);
+  line-height: 1.1;
+  letter-spacing: 0.02em;
+}
+.tab-title::before,
+.tab-title::after {
+  content: '';
+  display: block;
+  width: 100%;
+  height: 7px;
+}
+.tab-title::before {
+  grid-area: 1 / 1;
+  background:
+    radial-gradient(circle at right center, #8a5a1c 0 2.6px, transparent 3.2px),
+    linear-gradient(to left, rgba(138, 90, 28, 0.9), rgba(138, 90, 28, 0)) center / 100% 1.5px no-repeat;
+}
+.tab-title::after {
+  grid-area: 1 / 3;
+  background:
+    radial-gradient(circle at left center, #8a5a1c 0 2.6px, transparent 3.2px),
+    linear-gradient(to right, rgba(138, 90, 28, 0.9), rgba(138, 90, 28, 0)) center / 100% 1.5px no-repeat;
+}
+.tab-title small {
+  grid-area: 2 / 1 / 3 / 4;
+  margin-top: 1px;
+  font-size: max(11px, 2.9cqw);
+}
+.sheet h2:not(:has(small)) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2cqw;
+}
+.sheet h2:not(:has(small))::before,
+.sheet h2:not(:has(small))::after {
+  content: '';
+  flex: 1 1 0;
+  height: 1.5px;
+  min-width: 8px;
+}
+.sheet h2:not(:has(small))::before {
+  background: linear-gradient(to left, rgba(138, 90, 28, 0.9), rgba(138, 90, 28, 0));
+}
+.sheet h2:not(:has(small))::after {
+  background: linear-gradient(to right, rgba(138, 90, 28, 0.9), rgba(138, 90, 28, 0));
+}
+
+/* ---- Popups close with a corner X; a footer that is only Close is dropped ---- */
+.sheet .close-x {
+  top: 1.8cqw;
+  right: 2.4cqw;
+  z-index: 3;
+  width: max(40px, 9cqw);
+  height: max(40px, 9cqw);
+  padding: 0 0 0.6cqw;
+  background: radial-gradient(circle at 40% 30%, #5a5466, #1d1a24);
+  border: 0.5cqw solid #121016;
+  box-shadow:
+    0 0 0 0.3cqw #7a7266,
+    0 0.4cqw 0.8cqw rgba(0, 0, 0, 0.5);
+  font-size: 6.4cqw;
+  line-height: 1;
+  cursor: pointer;
+}
+.sheet .btns.solo-close {
+  display: none;
+}
+.sheet:has(.close-x) h2 {
+  padding-inline: max(36px, 8cqw);
+}
+
+/* ---- Camp sheet foot: mission strip + chest, then Combat Power; three round buttons ---- */
+.gear-readout-stack {
+  align-items: stretch;
+  justify-content: center;
+  gap: 5px;
+}
+.quest-strip-row {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+.quest-strip {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 3px 8px 3px 5px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #fff3cf, #ead7a2);
+  border: 2px solid #c8962e;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 248, 220, 0.7),
+    0 0 8px rgba(233, 180, 76, 0.4);
+  color: #2a1e0c;
+  text-align: left;
+  cursor: pointer;
+}
+.quest-strip.ready {
+  border-color: #f0b83a;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 248, 220, 0.8),
+    0 0 12px rgba(255, 200, 70, 0.85);
+}
+.quest-strip .qs-ico {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+}
+.quest-strip .qs-ico img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.qs-copy {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.12;
+}
+.qs-text {
+  font-family: var(--font-title);
+  font-weight: 800;
+  font-size: 12px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.qs-meta {
+  font-size: 11px;
+  font-weight: 700;
+  color: #5a4a2a;
+}
+.qs-reward {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-family: var(--font-num);
+  font-size: 12px;
+  color: #2a1e0c;
+}
+.qs-reward img {
+  width: 15px;
+  height: 15px;
+  object-fit: contain;
+}
+.qs-bang {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #d9372b;
+  color: #fff;
+  font-weight: 900;
+  font-size: 12px;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 0 0 1px #5a100c;
+}
+.chest-chip {
+  flex: none;
+  min-width: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: radial-gradient(circle at 40% 30%, #4a4552, #232029);
+  border: 2px solid #121016;
+  box-shadow: 0 0 0 2px #7a7266;
+  color: #ffe19a;
+  font-family: var(--font-num);
+  font-size: 12px;
+  cursor: pointer;
+}
+.chest-chip img {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+}
+.chest-chip.ready {
+  box-shadow: 0 0 0 2px #e8962f, 0 0 10px rgba(255, 190, 70, 0.7);
+}
+.gear-actions {
+  --gear-btn: max(40px, 10.6cqw);
+  --gear-gap: 6px;
+  align-self: center;
+}
+.gear-actions .round-btns {
+  flex-wrap: nowrap;
+}
+.round-btn.shop-btn {
+  box-shadow: 0 0 0 0.45cqw #c4922a, inset 0 0 1cqw rgba(0, 0, 0, 0.6);
+}
+
+/* ---- Shop: back arrow, centered title, then the grid ---- */
+.shop-hero {
+  display: grid;
+  grid-template-columns: max(40px, 9cqw) minmax(0, 1fr) max(40px, 9cqw);
+  align-items: center;
+  gap: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+.shop-hero .tab-title {
+  grid-column: 2;
+}
+.pane-back {
+  grid-column: 1;
+  width: max(40px, 9cqw);
+  height: max(40px, 9cqw);
+  padding: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 30%, #4a4552, #232029);
+  border: 0.5cqw solid #121016;
+  box-shadow: 0 0 0 0.4cqw #7a7266, inset 0 0 1cqw rgba(0, 0, 0, 0.6);
+  color: #f4e6c4;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.pane-back svg {
+  width: 46%;
+  height: 46%;
+}
+.pane-back:active {
+  transform: translateY(0.25cqw);
+}
+
+/* ---- Skills in use tray: square slots in one recessed row ---- */
+.skill-tray {
+  flex: none;
+  padding: clamp(6px, 1.6cqw, 10px) clamp(8px, 2cqw, 14px) clamp(8px, 2cqw, 12px);
+  background: rgba(60, 50, 38, 0.18);
+  border: 0.35cqw solid rgba(60, 54, 44, 0.4);
+  border-radius: 1.6cqw;
+  box-shadow: inset 0 0.5cqw 1cqw rgba(40, 32, 18, 0.22);
+}
+.tray-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2cqw;
+  margin-bottom: 1cqw;
+  font-family: var(--font-title);
+  font-weight: 800;
+  font-size: max(13px, 3.4cqw);
+  color: #3a2c18;
+}
+.tray-label::before,
+.tray-label::after {
+  content: '';
+  flex: 0 1 18%;
+  height: 1.5px;
+  background: linear-gradient(to left, rgba(138, 90, 28, 0.85), rgba(138, 90, 28, 0));
+}
+.tray-label::after {
+  background: linear-gradient(to right, rgba(138, 90, 28, 0.85), rgba(138, 90, 28, 0));
+}
+.skill-tray .skillbar {
+  padding: 0 0 clamp(6px, 1.6cqw, 10px);
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+.skill-tray .sb-slot {
+  border-radius: 14%;
+  border-width: 0.5cqw;
+  background: linear-gradient(160deg, #3b3746, #17151d);
+  box-shadow: 0 0 0 0.4cqw #c4a35a, inset 0 0 1.4cqw rgba(0, 0, 0, 0.7);
+}
+.skill-tray .sb-slot img {
+  border-radius: 12%;
+}
+.skill-tray .sb-slot.empty {
+  box-shadow: 0 0 0 0.4cqw #7a7266, inset 0 0 1.4cqw rgba(0, 0, 0, 0.8);
+}
+.skill-tray .sb-slot.focus {
+  box-shadow: 0 0 0 0.55cqw #ffe9a8, 0 0 0 1.1cqw #3a2e18, inset 0 0 1.6cqw rgba(0, 0, 0, 0.7);
+}
+
+/* ---- Adventure foot chips ---- */
+.last-fight-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6cqw;
+}
+.last-fight-chip img {
+  width: 3.8cqw;
+  height: 3.8cqw;
+  object-fit: contain;
+}
+.sheet .redundant-close {
+  display: none !important;
+}
+
+.wallet-plus {
+  position: relative;
+}
+.wallet-plus::after {
+  content: '';
+  position: absolute;
+  inset: -9px -6px;
+}
+
+/* ---- Landscape cinema: same hierarchy in px/cqh (cqw there is the whole frame) ---- */
+@media (orientation: landscape) and (max-height: 520px) {
+  #frame.landscape-phone .plate {
+    --av: min(9cqw, 16cqh);
+    --av-l: 0.8cqw;
+    --av-t: 0.4cqh;
+  }
+  #frame.landscape-phone .plate .power {
+    left: calc(var(--av-l) + var(--av) * 1.22);
+    top: 1.6cqh;
+    font-size: clamp(13px, 3.8cqh, 17px);
+  }
+  #frame.landscape-phone .plate .power svg {
+    width: clamp(14px, 4cqh, 18px);
+    height: clamp(14px, 4cqh, 18px);
+  }
+  #frame.landscape-phone .stage-title {
+    top: max(36px, 10.5cqh);
+  }
+  #frame.landscape-phone .crystal-wallet {
+    gap: 6px;
+    padding: 0;
+    border-radius: 0;
+    top: max(0.8cqh, 5px);
+  }
+  #frame.landscape-phone .wallet-pill {
+    height: clamp(26px, 7.6cqh, 32px);
+    min-width: 0;
+    padding: 0 3px 0 7px;
+    gap: 4px;
+    border-width: 2px;
+    border-radius: 16px;
+    box-shadow:
+      0 0 0 1.5px #5a5564,
+      0 3px 6px rgba(0, 0, 0, 0.6);
+  }
+  #frame.landscape-phone .crystal-wallet .wallet-pill > img {
+    width: clamp(16px, 4.8cqh, 20px);
+    height: clamp(16px, 4.8cqh, 20px);
+  }
+  #frame.landscape-phone .crystal-wallet .wallet-pill b {
+    font-size: clamp(12px, 3.5cqh, 16px);
+    min-width: 3ch;
+    -webkit-text-stroke-width: 0.25cqw;
+  }
+  #frame.landscape-phone .wallet-plus {
+    width: clamp(20px, 5.8cqh, 24px);
+    height: clamp(20px, 5.8cqh, 24px);
+    min-width: 0;
+    min-height: 0;
+  }
+  #frame.landscape-phone .crystal-wallet .wallet-plus img {
+    width: 100%;
+    height: 100%;
+  }
+  #frame.landscape-phone .hud-cog {
+    right: 8px;
+    top: max(9.6cqh, 42px);
+    width: 40px;
+    height: 40px;
+    border-width: 2px;
+    box-shadow:
+      0 0 0 1.5px #7a7266,
+      0 3px 6px rgba(0, 0, 0, 0.6),
+      inset 0 0 6px rgba(0, 0, 0, 0.6);
+  }
+  #frame.landscape-phone .bottom-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px 6px;
+  }
+  #frame.landscape-phone .gear-readout-stack {
+    display: contents;
+  }
+  #frame.landscape-phone .quest-strip-row {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+  #frame.landscape-phone .gear-combat-readout {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  #frame.landscape-phone .gear-actions {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  #frame.landscape-phone .quest-strip {
+    min-height: 40px;
+  }
+  #frame.landscape-phone .chest-chip {
+    min-width: 46px;
+    min-height: 40px;
+  }
+  #frame.landscape-phone .shop-hero {
+    grid-template-columns: 40px minmax(0, 1fr) 40px;
+  }
+  #frame.landscape-phone .pane-back {
+    width: 40px;
+    height: 40px;
+  }
+  #frame.landscape-phone .tab-title {
+    font-size: max(15px, min(3.6cqw, 18px));
+  }
+  #frame.landscape-phone .sheet .close-x {
+    width: 40px;
+    height: 40px;
+    font-size: 26px;
+    top: 6px;
+    right: 8px;
+  }
+}
+
+/* ---- Boss fights: name and HP bar replace the stage title and track ---- */
+.boss-bar {
+  position: absolute;
+  left: 57%;
+  top: 12.8cqw;
+  transform: translateX(-50%);
+  width: 52cqw;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 1cqw;
+  pointer-events: none;
+}
+#frame.boss-fight .boss-bar {
+  display: flex;
+}
+#frame.boss-fight .stage-title,
+#frame.boss-fight .track {
+  visibility: hidden;
+}
+.boss-name {
+  font-family: var(--font-title);
+  font-weight: 800;
+  font-size: 3.8cqw;
+  line-height: 1.1;
+  color: #f4e6c8;
+  -webkit-text-stroke: 0.55cqw #1d0a08;
+  paint-order: stroke fill;
+  text-shadow: 0 0.5cqw 0.8cqw rgba(0, 0, 0, 0.8);
+  white-space: nowrap;
+}
+.boss-hp {
+  position: relative;
+  width: 100%;
+  height: 5.6cqw;
+  margin-left: 3cqw;
+  border-radius: 0.8cqw;
+  background: #2a0d0c;
+  border: 0.5cqw solid #0d0706;
+  box-shadow:
+    0 0 0 0.35cqw #6a5a44,
+    0 0.6cqw 1.2cqw rgba(0, 0, 0, 0.65),
+    inset 0 0.3cqw 0.6cqw rgba(0, 0, 0, 0.6);
+}
+.boss-hp i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 100%;
+  background: linear-gradient(180deg, #e0553a 0%, #b3262b 55%, #7a1418 100%);
+  box-shadow: inset 0 0.3cqw 0 rgba(255, 210, 190, 0.35);
+  transition: width 0.12s linear;
+}
+.boss-hp em {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-style: normal;
+  font-family: var(--font-num);
+  font-size: 3.4cqw;
+  color: #fff;
+  -webkit-text-stroke: 0.45cqw #2a0806;
+  paint-order: stroke fill;
+}
+.boss-skull {
+  position: absolute;
+  left: -5.6cqw;
+  top: 50%;
+  width: 8.4cqw;
+  height: 8.4cqw;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 30%, #4a4552, #17151d);
+  border: 0.5cqw solid #0d0706;
+  box-shadow: 0 0 0 0.35cqw #8a7a5e;
+  z-index: 2;
+}
+.boss-skull svg {
+  width: 70%;
+  height: 70%;
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  #frame.landscape-phone .boss-bar {
+    top: max(36px, 10.5cqh);
+    width: min(48%, 40cqw);
+    gap: 4px;
+  }
+  #frame.landscape-phone .boss-name {
+    font-size: clamp(12px, 3.4cqh, 16px);
+    -webkit-text-stroke-width: 0.3cqw;
+  }
+  #frame.landscape-phone .boss-hp {
+    height: clamp(16px, 4.6cqh, 22px);
+    border-width: 2px;
+    box-shadow:
+      0 0 0 1.5px #6a5a44,
+      0 3px 6px rgba(0, 0, 0, 0.65),
+      inset 0 2px 4px rgba(0, 0, 0, 0.6);
+    margin-left: 18px;
+  }
+  #frame.landscape-phone .boss-hp em {
+    font-size: clamp(11px, 3cqh, 14px);
+    -webkit-text-stroke-width: 0.25cqw;
+  }
+  #frame.landscape-phone .boss-skull {
+    left: -22px;
+    width: 26px;
+    height: 26px;
+    border-width: 2px;
+    box-shadow: 0 0 0 1.5px #8a7a5e;
+  }
+  #frame.landscape-phone.boss-fight .track {
+    display: none;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  /* Sheet titles keep clear of the corner X; sheet type is px because cqw here is the whole frame. */
+  #frame.landscape-phone .sheet:has(.close-x) h2 {
+    min-height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 2px;
+  }
+  #frame.landscape-phone .loadout-head b {
+    font-size: 14px;
+  }
+  #frame.landscape-phone .loadout-head small {
+    font-size: 12px;
+  }
+  #frame.landscape-phone .loadout-btn {
+    font-size: 12px !important;
+    padding: 6px 4px !important;
+    min-height: 36px;
+  }
+  #frame.landscape-phone .loadout-row-filled {
+    gap: 4px;
+  }
+  #frame.landscape-phone .craft-set-head b {
+    font-size: 14px;
+  }
+  #frame.landscape-phone .craft-set-head span {
+    font-size: 12px;
+  }
+  #frame.landscape-phone .qh-kicker {
+    font-size: 12px;
+  }
+  #frame.landscape-phone .qh-prog {
+    font-size: 16px;
+  }
+  #frame.landscape-phone .qh-text {
+    font-size: 13px;
+  }
+  #frame.landscape-phone .qh-reward {
+    font-size: 14px;
+    gap: 4px;
+  }
+  #frame.landscape-phone .qh-reward img {
+    width: 18px;
+    height: 18px;
+  }
+  #frame.landscape-phone .qh-reward small {
+    font-size: 11px;
+  }
+  #frame.landscape-phone .qh-card {
+    padding: 8px 10px;
+    gap: 4px;
+  }
+  #frame.landscape-phone .qh-card.daily {
+    padding: 6px 10px;
+  }
+  #frame.landscape-phone .qh-body,
+  #frame.landscape-phone .qh-daily-list {
+    gap: 6px;
+  }
+  #frame.landscape-phone .qh-season-meta {
+    font-size: 12px;
+  }
+  #frame.landscape-phone .qh-season-meta b {
+    font-size: 14px;
+  }
+  #frame.landscape-phone .qh-actions {
+    gap: 6px;
+  }
+  #frame.landscape-phone .qh-actions .btn,
+  #frame.landscape-phone .qh-card.daily .qh-actions .btn {
+    min-height: 40px;
+    font-size: 13px;
   }
 }

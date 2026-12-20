@@ -1,4 +1,6 @@
 /** @vitest-environment jsdom */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { STAT_HINT, STAT_LABEL } from '../data/types';
 import { Game } from '../game/game';
@@ -36,11 +38,10 @@ function ctx(game: Game, modalRoot: HTMLElement): UIContext {
 }
 
 describe('Hero stats button and full sheet', () => {
-  it('keeps the person / Hero round button on the Gear pane', () => {
+  it('opens Hero from the portrait and keeps Combat Power on the Gear pane', () => {
+    const ui = readFileSync(resolve(import.meta.dirname, './index.ts'), 'utf8');
+    expect(ui).toMatch(/class="avatar" data-action="hero"/);
     const html = renderCamp(ctx(new Game(memoryStorage()), document.createElement('div')));
-    expect(html).toContain('data-action="hero"');
-    expect(html).toContain('aria-label="Hero"');
-    expect(html).toContain('ui/hero.webp');
     expect(html).toContain('gear-combat-readout');
     expect(html).toContain('>Combat Power</span>');
   });

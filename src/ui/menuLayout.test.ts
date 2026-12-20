@@ -5,7 +5,7 @@ import { Game } from '../game/game';
 import { mulberry32 } from '../game/rng';
 import type { Storage } from '../game/state';
 import type { UIContext } from './context';
-import { renderCamp, renderClan, renderSkill } from './panes';
+import { renderAdventure, renderCamp, renderClan, renderSkill } from './panes';
 
 const css = readFileSync(resolve(import.meta.dirname, '../style.css'), 'utf8');
 
@@ -54,24 +54,40 @@ describe('menu layout pass', () => {
     expect(town).not.toContain('class="tagline"');
   });
 
-  it('keeps Camp Gear/Shop labels and Daily Merchant', () => {
+  it('opens the Daily Merchant from a round Shop button and returns with a back arrow', () => {
     const game = new Game(memoryStorage(), mulberry32(3));
     game.pickClass('Warrior');
     const gear = renderCamp(ctx(game, { campPane: 'gear' }));
-    expect(gear).toContain('>Gear<');
-    expect(gear).toContain('>Shop<');
+    expect(gear).toContain('data-action="camp-pane" data-pane="shop"');
+    expect(gear).not.toContain('class="camp-subs"');
     expect(gear).toContain('gear-combat-readout compact');
     expect(gear).toContain('>Combat Power</span>');
     expect(gear).not.toContain('gcr-secondary');
     expect(gear).not.toContain('>Attack</span>');
     const shop = renderCamp(ctx(game, { campPane: 'shop' }));
     expect(shop).toContain('Daily Merchant');
+    expect(shop).toContain('class="pane-back"');
+    expect(shop).toContain('data-pane="gear"');
+    expect(shop).not.toContain('currency-strip');
     expect(shop).not.toContain('resets midnight');
     expect(shop).toContain('shop-offer-name');
     expect(shop).not.toMatch(/shop-offer-name" style="color:/);
     expect(css).toMatch(/\.shop-offer-name\s*\{[^}]*color:\s*#1a1612/s);
     expect(css).toMatch(/\.shop-offer-price\s*\{[^}]*color:\s*#2a1608/s);
     expect(css).not.toMatch(/\.shop-offer\.is-dim\s*\{[^}]*opacity:\s*0\.55/s);
+  });
+
+  it('lists only keys, seals, and dust on sheets because the HUD wallets hold Gold and Crystals', () => {
+    const game = new Game(memoryStorage(), mulberry32(3));
+    game.pickClass('Warrior');
+    const html = renderAdventure(ctx(game));
+    expect(html).toContain('currency-strip');
+    expect(html).not.toMatch(/currency-strip[\s\S]{0,400}icons\/nav\/gold\.webp/);
+    const ui = readFileSync(resolve(import.meta.dirname, './index.ts'), 'utf8');
+    expect(ui).toContain('id="crystal-val"');
+    expect(ui).toContain('id="gold-val"');
+    expect(ui).toContain('data-action="wallet-gold"');
+    expect(ui).toContain('data-action="wallet-crystals"');
   });
 
   it('gives scrolling panes room above the raised battle control', () => {

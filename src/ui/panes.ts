@@ -42,7 +42,7 @@ import {
 } from '../game/state';
 import { asset, itemIcon, navIcon, skillIcon } from './assets';
 import { safeImg } from './safeImage';
-import type { AdventureDiff, CampPane, ClanHallSection, ClanPane, UIContext } from './context';
+import type { AdventureDiff, ClanHallSection, ClanPane, UIContext } from './context';
 import { fmt } from './context';
 import { escapeHtml } from './escape';
 import { gearCombatReadoutHtml } from './gearCombatReadout';
@@ -72,30 +72,16 @@ export function currencyStrip(
   const sealChip = showSeals
     ? `<span class="res res-seals" title="Ascended Seals · ${s.ascendedSealFragments} fragments">${ICON.seal}<b>${s.ascendedSeals}</b><small class="seal-frags">${s.ascendedSealFragments}f</small></span>`
     : '';
+  /* Gold and Crystals live in the stage HUD wallets; sheets list only what the HUD does not. */
   return `<div class="res-bar currency-strip" role="group" aria-label="Currencies">
-    <span class="res">${safeImg(navIcon('gold'), { width: 160, height: 118 })}<b>${fmt(s.gold)}</b></span>
     ${keyChip}
-    <span class="res">${safeImg(navIcon('crystal'), { width: 160, height: 118 })}${fmt(s.crystals)}</span>
     ${sealChip}
     ${showDust ? `<span class="res"><i class="dust"></i>${fmt(s.dust)}</span>` : ''}
   </div>`;
 }
 
-function campSubTabs(active: CampPane): string {
-  const tabs: { id: CampPane; label: string }[] = [
-    { id: 'gear', label: 'Gear' },
-    { id: 'shop', label: 'Shop' },
-  ];
-  return `<div class="camp-subs" role="tablist">${tabs
-    .map(
-      (t) =>
-        `<button type="button" class="camp-sub ${t.id === active ? 'on' : ''}" data-action="camp-pane" data-pane="${t.id}" role="tab" aria-selected="${t.id === active}">${t.label}</button>`,
-    )
-    .join('')}</div>`;
-}
-
 /** Painted Camp utility art. SVG glyphs stay for combat chrome. */
-function menuArt(name: 'anvil' | 'bag' | 'chest' | 'hero' | 'settings' | 'swords' | 'quest-hub'): string {
+function menuArt(name: 'anvil' | 'bag' | 'chest' | 'hero' | 'settings' | 'swords' | 'quest-hub' | 'shop'): string {
   return safeImg(asset(`ui/${name}.webp`), { width: 64, height: 64 });
 }
 
@@ -113,6 +99,39 @@ function roundIconButton(opts: {
   return `<button type="button" class="${cls}" data-action="${opts.action}" aria-label="${escapeHtml(opts.label)}" title="${title}">${opts.icon}${opts.extra ?? ''}</button>`;
 }
 
+/** Mission strip under the gear grid: the active quest chain step, then the idle camp chest. */
+function questStripHtml(ctx: UIContext): string {
+  const g = ctx.game;
+  const q = g.quest;
+  const questPing = g.questReady() || g.dailyReady();
+  const chestGold = g.campChestGoldPreview;
+  const chestReady = chestGold > 0;
+  let text = 'Daily quests';
+  let meta = '';
+  let reward = '';
+  if (q) {
+    text = q.text;
+    meta = `(${g.questProgress()}/${q.goal})`;
+    if (q.reward.crystals) {
+      reward = `<span class="qs-reward">${safeImg(navIcon('crystal'), { width: 64, height: 64 })}<b>${fmt(q.reward.crystals)}</b></span>`;
+    }
+  } else {
+    const slots = g.dailySlots();
+    meta = `(${slots.filter((s) => s.claimed).length}/${slots.length})`;
+  }
+  return `<div class="quest-strip-row">
+    <button type="button" class="quest-strip${questPing ? ' ready' : ''}" data-action="quest-hub" aria-label="Quests: ${escapeHtml(text)} ${escapeHtml(meta)}" title="Quests">
+      <span class="qs-ico">${menuArt('quest-hub')}</span>
+      <span class="qs-copy"><b class="qs-text">${escapeHtml(text)}</b><small class="qs-meta">${escapeHtml(meta)}</small></span>
+      ${reward}
+      ${questPing ? '<span class="qs-bang" aria-hidden="true">!</span>' : ''}
+    </button>
+    <button type="button" class="chest-chip${chestReady ? ' ready' : ''}" data-action="camp-chest" aria-label="${chestReady ? `Camp chest, ${fmt(chestGold)} gold` : 'Camp chest'}" title="Camp chest">
+      ${menuArt('chest')}${chestReady ? `<b>${fmt(chestGold)}</b>` : ''}
+    </button>
+  </div>`;
+}
+
 function renderCampGear(ctx: UIContext): string {
   const g = ctx.game;
   const slots = SLOTS.map((slot) => {
@@ -126,15 +145,6 @@ function renderCampGear(ctx: UIContext): string {
     });
   }).join('');
   const bagBadge = g.save.bag.length ? `<span class="badge">${g.save.bag.length}</span>` : '';
-  const lastFight = g.lastFight
-    ? roundIconButton({
-        action: 'last-fight',
-        className: 'last-fight-btn',
-        label: 'Last fight',
-        title: `Last fight: ${g.lastFight.title}`,
-        icon: menuArt('swords'),
-      })
-    : '';
   const arsenal = g.simplifiedMenus
     ? roundIconButton({
         action: 'gear-hub',
@@ -148,25 +158,10 @@ function renderCampGear(ctx: UIContext): string {
         title: 'Gear kits',
         icon: ICON.swap,
       });
-  const questPing = g.questReady() || g.dailyReady();
-  const chestReady = g.campChestGoldPreview > 0;
+  /* Three round buttons, same as the reference sheet foot. Hero is the portrait,
+     Settings is the HUD cog, Last fight sits on Adventure. */
   const utilButtons = [
     arsenal,
-    lastFight,
-    roundIconButton({
-      action: 'quest-hub',
-      className: questPing ? 'ready' : '',
-      label: 'Quests',
-      icon: menuArt('quest-hub'),
-      extra: questPing ? '<span class="badge">!</span>' : '',
-    }),
-    roundIconButton({
-      action: 'camp-chest',
-      className: chestReady ? 'ready' : '',
-      label: 'Camp chest',
-      icon: menuArt('chest'),
-      extra: chestReady ? '<span class="badge">!</span>' : '',
-    }),
     roundIconButton({
       action: 'bag',
       className: 'bag',
@@ -174,19 +169,15 @@ function renderCampGear(ctx: UIContext): string {
       icon: menuArt('bag'),
       extra: bagBadge,
     }),
-    roundIconButton({ action: 'hero', label: 'Hero', icon: menuArt('hero') }),
-    roundIconButton({ action: 'settings', label: 'Settings', icon: menuArt('settings') }),
-  ].filter(Boolean);
-  /* 6 buttons pack as 3×2; 7 (with Last fight) pack as 3 + 3 + 1. */
-  const utilCols = 3;
-  /* Quests + camp chest live on persistent HUD FABs (not mixed into Gear).
-     Bottom-left: CP + primary combat stats + secondary grid (fills the quest-strip hole). */
+    `<button type="button" class="round-btn shop-btn" data-action="camp-pane" data-pane="shop" aria-label="Shop" title="Shop">${menuArt('shop')}</button>`,
+  ];
   return `<div class="gear-grid">${slots}</div>
     <div class="bottom-row">
       <div class="gear-readout-stack">
+        ${questStripHtml(ctx)}
         ${gearCombatReadoutHtml(g.totals, { gear: g.save.gear, compact: true })}
       </div>
-      <div class="gear-actions" data-utils="${utilButtons.length}" data-cols="${utilCols}">
+      <div class="gear-actions" data-utils="${utilButtons.length}" data-cols="3">
         <div class="round-btns gear-utils">${utilButtons.join('')}</div>
       </div>
     </div>`;
@@ -219,10 +210,9 @@ function renderCampShop(ctx: UIContext): string {
     })
     .join('');
   return `<div class="camp-shop">
-    ${currencyStrip(ctx, { dust: false, keyTimer: false })}
     <div class="shop-hero">
-      <b>Daily Merchant</b>
-      <span>${left}/${DAILY_SHOP_SIZE} left</span>
+      <button type="button" class="pane-back" data-action="camp-pane" data-pane="gear" aria-label="Back to Gear" title="Back to Gear">${ICON.chevronLeft}</button>
+      <div class="tab-title shop-title">Daily Merchant <small>${left}/${DAILY_SHOP_SIZE} left</small></div>
     </div>
     <div class="shop-list" role="list">${cards}</div>
   </div>`;
@@ -230,9 +220,8 @@ function renderCampShop(ctx: UIContext): string {
 
 export function renderCamp(ctx: UIContext): string {
   const shop = ctx.campPane === 'shop';
-  // Shop scrolls inside .shop-list so Gear/Shop tabs stay pinned; gear keeps pane scroll.
+  // Shop scrolls inside .shop-list so the header stays pinned; gear keeps pane scroll.
   return `<div class="pane-inner${shop ? ' pane-shop' : ' scroll'}">
-    ${campSubTabs(ctx.campPane)}
     ${shop ? renderCampShop(ctx) : renderCampGear(ctx)}
   </div>`;
 }
@@ -287,9 +276,12 @@ export function renderSkill(ctx: UIContext): string {
   const tab = (id: PlaystyleId) =>
     `<button type="button" class="tb ${style === id ? 'on' : ''}" data-action="style" data-id="${id}" title="${PLAYSTYLES[id].name}"><span class="tb-label">${PLAYSTYLES[id].name}</span></button>`;
   const tabRow = styles.length > 2 ? 'tabs tabs-3' : 'tabs';
-  return `<div class="pane-inner scroll">
-    <div class="tab-title">Skills <small>${g.save.heroClass}  -  ${loadout.length}/${BAR_SIZE} equipped</small></div>
-    <div class="skillbar">${slots.join('')}</div>
+  return `<div class="pane-inner scroll skill-tab">
+    <div class="tab-title">Skills <small>${g.save.heroClass} · ${loadout.length}/${BAR_SIZE} equipped</small></div>
+    <div class="skill-tray">
+      <div class="tray-label">Skills in use</div>
+      <div class="skillbar">${slots.join('')}</div>
+    </div>
     <div class="${tabRow}">${styles.map(tab).join('')}</div>
     ${cards}
   </div>`;
@@ -472,7 +464,7 @@ function renderNormalAdventureActs(ctx: UIContext): string {
 }
 
 /** Compact one-tap gear preset chips (Adventure / Clan Hall). */
-function gearLoadoutQuickBar(ctx: UIContext): string {
+function gearLoadoutQuickBar(ctx: UIContext, opts: { lastFight?: boolean } = {}): string {
   const g = ctx.game;
   const active = g.activeGearPresetIndex();
   const chips = g.gearPresets
@@ -486,8 +478,12 @@ function gearLoadoutQuickBar(ctx: UIContext): string {
   const manage = g.simplifiedMenus
     ? `<button type="button" class="chip" data-action="gear-hub" aria-label="Arsenal" title="Arsenal">${menuArt('anvil')} Arsenal</button>`
     : `<button type="button" class="chip" data-action="gear-loadouts" aria-label="Gear kits" title="Gear kits">${ICON.swap} Loadouts</button>`;
+  const last = opts.lastFight && g.lastFight
+    ? `<button type="button" class="chip last-fight-chip" data-action="last-fight" aria-label="Last fight" title="Last fight: ${escapeHtml(g.lastFight.title)}">${menuArt('swords')} Last fight</button>`
+    : '';
   return `<div class="loadout-bar" role="group" aria-label="Gear loadouts">
     ${manage}
+    ${last}
     ${chips}
   </div>`;
 }
@@ -514,7 +510,7 @@ export function renderAdventure(ctx: UIContext): string {
   return `<div class="pane-inner scroll adventure-tab">
     <div class="tab-title">Adventure <small>[${titleLabel}]</small></div>
     ${res}
-    ${gearLoadoutQuickBar(ctx)}
+    ${gearLoadoutQuickBar(ctx, { lastFight: true })}
     ${seals}
     <div class="cp-vs-stage ${powerCls}">
       <span>Your CP <b>${fmt(power.yourCp)}</b></span>

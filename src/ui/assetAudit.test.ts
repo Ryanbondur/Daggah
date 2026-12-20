@@ -199,10 +199,14 @@ describe('image diet', () => {
     walk('icons/weapons', 152);
     const quest = publicAssetSize('ui/quest-hub.webp');
     expect(Math.max(quest.w, quest.h)).toBeLessThanOrEqual(256);
-    for (const name of ['anvil', 'bag', 'chest', 'hero', 'settings', 'swords']) {
+    for (const name of ['anvil', 'bag', 'chest', 'hero', 'settings', 'swords', 'shop', 'plus']) {
       const icon = publicAssetSize(`ui/${name}.webp`);
       expect(Math.max(icon.w, icon.h), name).toBeLessThanOrEqual(112);
     }
+    const ring = publicAssetSize('ui/medallion.webp');
+    expect(Math.max(ring.w, ring.h)).toBeLessThanOrEqual(192);
+    const ribbon = publicAssetSize('ui/ribbon.webp');
+    expect(Math.max(ribbon.w, ribbon.h)).toBeLessThanOrEqual(256);
     const token = publicAssetSize('ui/clan-token.webp');
     expect(Math.max(token.w, token.h)).toBeLessThanOrEqual(96);
     expect(tooBig, tooBig.join('\n')).toEqual([]);

@@ -149,6 +149,12 @@ def single(name: str, out: str, max_side: int, quality: int = 92) -> None:
     save(finalize_icon(key_magenta(img), max_side), OUT / out, quality)
 
 
+def single_wide(name: str, out: str, max_side: int, quality: int = 92) -> None:
+    """Keyed, trimmed, aspect-preserving (banners and plates that are not square)."""
+    img = Image.open(SRC / f"{name}.jpg")
+    save(fit(trim(key_magenta(img)), max_side), OUT / out, quality)
+
+
 def save_bg(name: str) -> None:
     img = Image.open(SRC / f"{name}.jpg").convert("RGB")
     dest = OUT / "bg" / f"{name}.jpg"
@@ -445,6 +451,10 @@ def main() -> None:
     single("ui-hero", "ui/hero.webp", NAV_ICON_MAX, ICON_WEBP_QUALITY)
     single("ui-settings", "ui/settings.webp", NAV_ICON_MAX, ICON_WEBP_QUALITY)
     single("ui-swords", "ui/swords.webp", NAV_ICON_MAX, ICON_WEBP_QUALITY)
+    single("ui-shop", "ui/shop.webp", NAV_ICON_MAX, ICON_WEBP_QUALITY)
+    single("ui-plus", "ui/plus.webp", 64, ICON_WEBP_QUALITY)
+    single("ui-medallion", "ui/medallion.webp", 192, ICON_WEBP_QUALITY)
+    single_wide("ui-ribbon", "ui/ribbon.webp", 256, ICON_WEBP_QUALITY)
     process_capes()
     process_weapons()
     process_armor()
