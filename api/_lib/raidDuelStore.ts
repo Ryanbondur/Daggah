@@ -148,6 +148,17 @@ export async function findActiveRaidMatch(userId: string): Promise<RaidMatchRow 
   return rows[0] ?? null;
 }
 
+/** Latest match for this player, including settled/void — used so a waiter can see the result. */
+export async function findLatestRaidMatch(userId: string): Promise<RaidMatchRow | null> {
+  const rows = await sql<RaidMatchRow>(
+    `select ${MATCH_COLS} from raid_duel_matches
+     where (user_a = $1 or user_b = $1)
+     order by created_at desc limit 1`,
+    [userId],
+  );
+  return rows[0] ?? null;
+}
+
 export async function getRaidMatch(matchId: string): Promise<RaidMatchRow | null> {
   const rows = await sql<RaidMatchRow>(
     `select ${MATCH_COLS} from raid_duel_matches where id = $1 limit 1`,

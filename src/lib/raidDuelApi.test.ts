@@ -208,11 +208,33 @@ describe('raid duel API (PGlite)', () => {
     // Players net = system minted - burn (zero-sum stake).
     expect(deltaPlayers).toBe(system - burn);
 
-    // Idempotent settle.
-    const again = await postRaid(a.token, { action: 'settle', matchId });
+    // Idempotent settle returns the retrying viewer's purse, not player A's scores.
+    const again = await postRaid(b.token, { action: 'settle', matchId });
     expect(again.status).toBe(200);
+    const againBody = (await again.json()) as {
+      gold?: number;
+      match?: { youAreA?: boolean; yourScore?: number | null };
+    };
+    expect(againBody.gold).toBe(goldB1);
+    const sides = await sql<{ user_a: string }>(
+      `select user_a from raid_duel_matches where id = $1`,
+      [matchId],
+    );
+    expect(againBody.match?.youAreA).toBe(sides[0]!.user_a === b.userId);
     expect(await readGold(a.userId)).toBe(goldA1);
     expect(await readGold(b.userId)).toBe(goldB1);
+
+    // Waiter who finished first polls status after the peer settled.
+    const wait = await postRaid(a.token, { action: 'status', matchId });
+    expect(wait.status).toBe(200);
+    const waitBody = (await wait.json()) as {
+      status: string;
+      gold?: number;
+      match?: { youAreA?: boolean };
+    };
+    expect(['settled', 'void']).toContain(waitBody.status);
+    expect(waitBody.gold).toBe(goldA1);
+    expect(waitBody.match?.youAreA).toBe(sides[0]!.user_a === a.userId);
   });
 
   it('forfeit pays floor system to opponent', async () => {

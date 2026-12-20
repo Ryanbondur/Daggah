@@ -4170,6 +4170,15 @@ async function findActiveRaidMatch(userId) {
   );
   return rows[0] ?? null;
 }
+async function findLatestRaidMatch(userId) {
+  const rows = await sql(
+    `select ${MATCH_COLS} from raid_duel_matches
+     where (user_a = $1 or user_b = $1)
+     order by created_at desc limit 1`,
+    [userId]
+  );
+  return rows[0] ?? null;
+}
 async function getRaidMatch(matchId) {
   const rows = await sql(
     `select ${MATCH_COLS} from raid_duel_matches where id = $1 limit 1`,
@@ -4463,6 +4472,48 @@ function limited(retryAfterSec) {
     "retry-after": String(retryAfterSec)
   });
 }
+function parseMatchResult(match) {
+  if (!match.result_json) return {};
+  try {
+    const parsed = JSON.parse(match.result_json);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+function payoutFromMatch(match) {
+  const result = parseMatchResult(match);
+  return {
+    stakeToWinner: typeof result.stakeToWinner === "number" ? result.stakeToWinner : 0,
+    systemPaid: match.system_gold,
+    burn: match.burn_gold,
+    refunded: match.status === "void" || result.refunded === true
+  };
+}
+function viewerForMatch(match, viewerUserId) {
+  return viewerUserId && (viewerUserId === match.user_a || viewerUserId === match.user_b) ? viewerUserId : match.user_a;
+}
+async function viewerPurse(viewerUserId) {
+  if (!viewerUserId) return { gold: null, raidGoldSeq: null };
+  const peek = await peekSaveGold(ownerKeyForUser(viewerUserId));
+  const seq = peek?.save?.raidGoldSeq;
+  return {
+    gold: peek?.gold ?? null,
+    raidGoldSeq: typeof seq === "number" ? seq : null
+  };
+}
+async function settledMatchResponse(match, viewerUserId) {
+  const viewer = viewerForMatch(match, viewerUserId);
+  const purse = await viewerPurse(viewer);
+  return json({
+    ok: true,
+    status: match.status,
+    match: publicRaidMatch(match, viewer),
+    gold: purse.gold,
+    raidGoldSeq: purse.raidGoldSeq,
+    payout: payoutFromMatch(match)
+  });
+}
 function internalError(error, where) {
   console.error(`${where} failed`, error instanceof Error ? error.message : "unknown");
   if (isDatabaseUnavailable(error)) {
@@ -4584,7 +4635,7 @@ async function settleRaidMatch(matchId, opts = {}) {
   const match = await getRaidMatch(matchId);
   if (!match) return json({ error: "not_found" }, 404);
   if (match.status === "settled" || match.status === "void") {
-    return json({ ok: true, status: match.status, match: publicRaidMatch(match, match.user_a) });
+    return settledMatchResponse(match, opts.viewerUserId);
   }
   const forfeitUserId = opts.forfeitUserId ?? match.forfeit_user_id;
   const bothAccepted = match.accepted_a && match.accepted_b;
@@ -4708,23 +4759,15 @@ async function settleRaidMatch(matchId, opts = {}) {
   });
   const settled = await getRaidMatch(matchId);
   const viewer = opts.viewerUserId ?? null;
-  let viewerGold = null;
-  let viewerSeq = null;
-  if (viewer) {
-    const peek = await peekSaveGold(ownerKeyForUser(viewer));
-    const seq = peek?.save?.raidGoldSeq;
-    viewerSeq = typeof seq === "number" ? seq : null;
-    viewerGold = peek?.gold ?? paid.winnerGoldAfter ?? paid.loserGoldAfter ?? null;
-  }
+  const purse = await viewerPurse(
+    viewer && (viewer === match.user_a || viewer === match.user_b) ? viewer : null
+  );
   return json({
     ok: true,
     status: settled?.status ?? "settled",
-    match: settled ? publicRaidMatch(
-      settled,
-      viewer && (viewer === match.user_a || viewer === match.user_b) ? viewer : match.user_a
-    ) : null,
-    gold: viewerGold,
-    raidGoldSeq: viewerSeq,
+    match: settled ? publicRaidMatch(settled, viewerForMatch(match, viewer)) : null,
+    gold: purse.gold ?? paid.winnerGoldAfter ?? paid.loserGoldAfter ?? null,
+    raidGoldSeq: purse.raidGoldSeq,
     payout: {
       stakeToWinner: paid.stakeToWinner,
       systemPaid: paid.systemPaid,
@@ -4799,7 +4842,19 @@ async function POST(request) {
       return json({ ok: true, status: "cancelled" });
     }
     if (action === "status") {
-      const active = await findActiveRaidMatch(user.id);
+      const requestedId = typeof obj.matchId === "string" ? obj.matchId.slice(0, 48) : "";
+      let active = await findActiveRaidMatch(user.id);
+      if (requestedId) {
+        const requested = await getRaidMatch(requestedId);
+        if (!requested) return json({ error: "not_found" }, 404);
+        if (requested.user_a !== user.id && requested.user_b !== user.id) {
+          return json({ error: "forbidden" }, 403);
+        }
+        if (requested.status === "settled" || requested.status === "void") {
+          return settledMatchResponse(requested, user.id);
+        }
+        active = requested;
+      }
       if (active) {
         if (matchTimedOut(active) && (active.status === "active" || active.status === "pending_accept")) {
           if (!active.accepted_a && !active.accepted_b) {
@@ -4843,6 +4898,13 @@ async function POST(request) {
           ) / 10,
           fallbackAfterS: RAID_DUEL_QUEUE_TIMEOUT_S
         });
+      }
+      const latest = await findLatestRaidMatch(user.id);
+      if (latest && (latest.status === "settled" || latest.status === "void")) {
+        const settledAt = latest.settled_at ? latest.settled_at instanceof Date ? latest.settled_at.getTime() : new Date(latest.settled_at).getTime() : 0;
+        if (settledAt && Date.now() - settledAt < 15 * 60 * 1e3) {
+          return settledMatchResponse(latest, user.id);
+        }
       }
       return json({ ok: true, status: "idle" });
     }
@@ -4926,6 +4988,9 @@ async function POST(request) {
         return json({ error: "forbidden" }, 403);
       }
       if (match.status !== "pending_accept" && match.status !== "active") {
+        if (match.status === "settled" || match.status === "void") {
+          return settledMatchResponse(match, user.id);
+        }
         return json({ ok: true, status: match.status, match: publicRaidMatch(match, user.id) });
       }
       const peek = await peekSaveGold(ownerKeyForUser(user.id));
@@ -4961,7 +5026,7 @@ async function POST(request) {
         return json({ error: "forbidden" }, 403);
       }
       if (match.status === "settled" || match.status === "void") {
-        return json({ ok: true, status: match.status, match: publicRaidMatch(match, user.id) });
+        return settledMatchResponse(match, user.id);
       }
       if (phase === "forfeit") {
         await markForfeit(matchId, user.id);
