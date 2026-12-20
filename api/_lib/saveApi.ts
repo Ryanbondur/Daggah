@@ -35,7 +35,7 @@ import {
   clampSuspiciousGoldGain,
   mergeRaidDuelAuthoritativeSave,
 } from '../../src/game/raidDuelSaveMerge';
-import { lockRaidWallet } from './raidDuelGold';
+import { ackRaidWalletGold, lockRaidWallet } from './raidDuelGold';
 
 const SAVE_BODY_MAX_BYTES = 300_000;
 const ISSUE_BODY_MAX_BYTES = 4_000;
@@ -257,18 +257,40 @@ export async function PUT(request: Request): Promise<Response> {
 
       const wallet = await lockRaidWallet(q, owner.ownerKey);
       const today = dayKey();
-      const { save: mergedSave, mergedGold } = mergeRaidDuelAuthoritativeSave(
+      const userId = owner.ownerKey.startsWith('user:') ? owner.ownerKey.slice('user:'.length) : null;
+      let openEscrow = false;
+      if (userId) {
+        const held = await q<{ match_id: string }>(
+          `select l.match_id from raid_duel_ledger l
+           join raid_duel_matches m on m.id = l.match_id
+           where l.user_id = $1 and l.kind = 'escrow'
+             and m.status = any($2::text[])
+             and not exists (
+               select 1 from raid_duel_ledger s
+               where s.match_id = l.match_id and s.kind = 'settle_marker'
+             )
+           limit 1`,
+          [userId, ['pending_accept', 'active', 'settling']],
+        );
+        openEscrow = !!held[0];
+      }
+      const { save: mergedSave, mergedGold, ackGold } = mergeRaidDuelAuthoritativeSave(
         incoming,
         cloudSave,
         wallet,
         today,
+        { openEscrow },
       );
-      if (cloudSave && typeof cloudSave.gold === 'number') {
+      const holdGold = openEscrow || wallet.pendingGoldAck;
+      if (cloudSave && typeof cloudSave.gold === 'number' && !holdGold) {
         mergedSave.gold = clampSuspiciousGoldGain(
           typeof mergedSave.gold === 'number' ? mergedSave.gold : 0,
           cloudSave.gold as number,
         );
+      } else if (holdGold && cloudSave && typeof cloudSave.gold === 'number') {
+        mergedSave.gold = cloudSave.gold as number;
       }
+      if (ackGold) await ackRaidWalletGold(q, owner.ownerKey);
       // Client cannot invent a higher raidGoldSeq than the wallet.
       mergedSave.raidGoldSeq = wallet.goldSeq;
       const payload = JSON.stringify(mergedSave);

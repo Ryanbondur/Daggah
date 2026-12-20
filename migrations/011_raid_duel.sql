@@ -100,8 +100,12 @@ create table if not exists raid_duel_wallet (
   system_gold_today integer not null default 0,
   shop_chests_today integer not null default 0,
   day_key text not null default '',
+  pending_gold_ack boolean not null default false,
   updated_at timestamptz not null default now()
 );
+
+alter table raid_duel_wallet
+  add column if not exists pending_gold_ack boolean not null default false;
 
 -- Stuck-settle reclaim clock (crash-safe claimSettle).
 alter table raid_duel_matches

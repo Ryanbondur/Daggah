@@ -396,14 +396,11 @@ async function settleRaidMatch(
   let viewerGold: number | null = null;
   let viewerSeq: number | null = null;
   if (viewer) {
-    const isWinner = winnerUserId === viewer;
-    const isLoser = loserUserId === viewer;
-    if (isWinner) viewerGold = paid.winnerGoldAfter;
-    else if (isLoser) viewerGold = paid.loserGoldAfter;
+    // Cloud save gold is the purse of record after settle (covers retry/idempotent paths).
     const peek = await peekSaveGold(ownerKeyForUser(viewer));
     const seq = peek?.save?.raidGoldSeq;
     viewerSeq = typeof seq === 'number' ? seq : null;
-    if (viewerGold == null) viewerGold = peek?.gold ?? null;
+    viewerGold = peek?.gold ?? paid.winnerGoldAfter ?? paid.loserGoldAfter ?? null;
   }
   return json({
     ok: true,
@@ -487,6 +484,7 @@ export async function POST(request: Request): Promise<Response> {
         item: bought.item,
         capeDropped: bought.capeDropped,
         gold: bought.goldAfter,
+        raidGoldSeq: bought.raidGoldSeq,
         shopClanChestsToday: bought.shopClanChestsToday,
         clanCapePity: bought.clanCapePity,
       });

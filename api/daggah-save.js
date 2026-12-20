@@ -491,8 +491,11 @@ var init_db = __esm({
     system_gold_today integer not null default 0,
     shop_chests_today integer not null default 0,
     day_key text not null default '',
+    pending_gold_ack boolean not null default false,
     updated_at timestamptz not null default now()
   )`,
+      `alter table raid_duel_wallet
+    add column if not exists pending_gold_ack boolean not null default false`,
       `alter table raid_duel_matches
     add column if not exists settling_at timestamptz`
     ];
@@ -2632,11 +2635,13 @@ function asInt(v, fallback = 0) {
 function asDay(v, fallback) {
   return typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : fallback;
 }
-function mergeRaidDuelAuthoritativeSave(incoming, existing, wallet, today) {
+function mergeRaidDuelAuthoritativeSave(incoming, existing, wallet, today, opts = {}) {
   const out = { ...incoming };
   const clientSeq = asInt(incoming.raidGoldSeq);
   let mergedGold = false;
   let reason;
+  let ackGold = false;
+  const holdGold = !!(opts.openEscrow || wallet.pendingGoldAck);
   if (clientSeq < wallet.goldSeq) {
     if (existing) {
       out.gold = asInt(existing.gold);
@@ -2652,9 +2657,23 @@ function mergeRaidDuelAuthoritativeSave(incoming, existing, wallet, today) {
     out.shopClanChestDayKey = wallet.dayKey || today;
     mergedGold = true;
     reason = "stale_raid_gold_seq";
-    return { save: out, mergedGold, reason };
+    return { save: out, mergedGold, reason, ackGold: false };
   }
   out.raidGoldSeq = wallet.goldSeq;
+  if (holdGold && existing) {
+    const cloudGold = asInt(existing.gold);
+    const clientGold = asInt(incoming.gold);
+    if (clientGold !== cloudGold) {
+      out.gold = cloudGold;
+      mergedGold = true;
+      reason = opts.openEscrow ? "open_escrow_gold_hold" : "pending_gold_ack";
+    }
+    if (clientSeq >= wallet.goldSeq && clientGold === cloudGold) {
+      ackGold = true;
+    }
+  } else if (wallet.pendingGoldAck && clientSeq >= wallet.goldSeq) {
+    ackGold = true;
+  }
   const walletDay = wallet.dayKey || today;
   const clientMatchDay = asDay(incoming.raidDuelDayKey, today);
   const clientShopDay = asDay(incoming.shopClanChestDayKey, today);
@@ -2675,7 +2694,7 @@ function mergeRaidDuelAuthoritativeSave(incoming, existing, wallet, today) {
     out.shopClanChestsToday = wallet.shopChestsToday;
     out.shopClanChestDayKey = walletDay;
   }
-  return { save: out, mergedGold, reason };
+  return { save: out, mergedGold, reason, ackGold };
 }
 function clampSuspiciousGoldGain(incomingGold, existingGold, opts = {}) {
   const maxGain = opts.maxGainWithoutSeqBump ?? 5e5;
@@ -2733,18 +2752,27 @@ async function lockRaidWallet(q, ownerKey) {
     [ownerKey]
   );
   const rows = await q(
-    `select gold_seq, matches_today, system_gold_today, shop_chests_today, day_key
+    `select gold_seq, matches_today, system_gold_today, shop_chests_today, day_key, pending_gold_ack
      from raid_duel_wallet where owner_key = $1 for update`,
     [ownerKey]
   );
   const row = rows[0];
+  const pending = row.pending_gold_ack === true || row.pending_gold_ack === "t" || row.pending_gold_ack === "true" || row.pending_gold_ack === 1;
   return {
     goldSeq: asInt2(row.gold_seq),
     matchesToday: asInt2(row.matches_today),
     systemGoldToday: asInt2(row.system_gold_today),
     shopChestsToday: asInt2(row.shop_chests_today),
-    dayKey: typeof row.day_key === "string" ? row.day_key : ""
+    dayKey: typeof row.day_key === "string" ? row.day_key : "",
+    pendingGoldAck: pending
   };
+}
+async function ackRaidWalletGold(q, ownerKey) {
+  await q(
+    `update raid_duel_wallet set pending_gold_ack = false, updated_at = now()
+     where owner_key = $1`,
+    [ownerKey]
+  );
 }
 
 // api/_lib/saveApi.ts
@@ -2928,18 +2956,40 @@ async function PUT(request) {
       }
       const wallet = await lockRaidWallet(q, owner.ownerKey);
       const today = dayKey();
-      const { save: mergedSave, mergedGold } = mergeRaidDuelAuthoritativeSave(
+      const userId = owner.ownerKey.startsWith("user:") ? owner.ownerKey.slice("user:".length) : null;
+      let openEscrow = false;
+      if (userId) {
+        const held = await q(
+          `select l.match_id from raid_duel_ledger l
+           join raid_duel_matches m on m.id = l.match_id
+           where l.user_id = $1 and l.kind = 'escrow'
+             and m.status = any($2::text[])
+             and not exists (
+               select 1 from raid_duel_ledger s
+               where s.match_id = l.match_id and s.kind = 'settle_marker'
+             )
+           limit 1`,
+          [userId, ["pending_accept", "active", "settling"]]
+        );
+        openEscrow = !!held[0];
+      }
+      const { save: mergedSave, mergedGold, ackGold } = mergeRaidDuelAuthoritativeSave(
         incoming,
         cloudSave,
         wallet,
-        today
+        today,
+        { openEscrow }
       );
-      if (cloudSave && typeof cloudSave.gold === "number") {
+      const holdGold = openEscrow || wallet.pendingGoldAck;
+      if (cloudSave && typeof cloudSave.gold === "number" && !holdGold) {
         mergedSave.gold = clampSuspiciousGoldGain(
           typeof mergedSave.gold === "number" ? mergedSave.gold : 0,
           cloudSave.gold
         );
+      } else if (holdGold && cloudSave && typeof cloudSave.gold === "number") {
+        mergedSave.gold = cloudSave.gold;
       }
+      if (ackGold) await ackRaidWalletGold(q, owner.ownerKey);
       mergedSave.raidGoldSeq = wallet.goldSeq;
       const payload = JSON.stringify(mergedSave);
       if (locked) {

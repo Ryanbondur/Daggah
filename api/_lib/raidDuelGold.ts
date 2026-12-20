@@ -79,19 +79,34 @@ export async function lockRaidWallet(q: SqlFn, ownerKey: string): Promise<Wallet
     system_gold_today: number;
     shop_chests_today: number;
     day_key: string;
+    pending_gold_ack: boolean | string | number;
   }>(
-    `select gold_seq, matches_today, system_gold_today, shop_chests_today, day_key
+    `select gold_seq, matches_today, system_gold_today, shop_chests_today, day_key, pending_gold_ack
      from raid_duel_wallet where owner_key = $1 for update`,
     [ownerKey],
   );
   const row = rows[0]!;
+  const pending =
+    row.pending_gold_ack === true ||
+    row.pending_gold_ack === 't' ||
+    row.pending_gold_ack === 'true' ||
+    row.pending_gold_ack === 1;
   return {
     goldSeq: asInt(row.gold_seq),
     matchesToday: asInt(row.matches_today),
     systemGoldToday: asInt(row.system_gold_today),
     shopChestsToday: asInt(row.shop_chests_today),
     dayKey: typeof row.day_key === 'string' ? row.day_key : '',
+    pendingGoldAck: pending,
   };
+}
+
+export async function ackRaidWalletGold(q: SqlFn, ownerKey: string): Promise<void> {
+  await q(
+    `update raid_duel_wallet set pending_gold_ack = false, updated_at = now()
+     where owner_key = $1`,
+    [ownerKey],
+  );
 }
 
 /** Bump gold_seq and optionally sync day counters. Returns new seq. */
@@ -113,6 +128,7 @@ export async function bumpRaidWallet(
        system_gold_today = coalesce($3, system_gold_today),
        shop_chests_today = coalesce($4, shop_chests_today),
        day_key = coalesce($5, day_key),
+       pending_gold_ack = true,
        updated_at = now()
      where owner_key = $1
      returning gold_seq`,
@@ -421,18 +437,44 @@ export async function settleMatchGold(plan: PayoutPlan): Promise<PayoutResult> {
          where match_id = $1 and kind = 'payout_stake' limit 1`,
         [plan.matchId],
       );
-      const sysRow = await q<{ amount: number }>(
-        `select amount from raid_duel_ledger where match_id = $1 and kind = 'payout_system' limit 1`,
+      const sysRow = await q<{ amount: number; gold_after: number }>(
+        `select amount, gold_after from raid_duel_ledger
+         where match_id = $1 and kind = 'payout_system' limit 1`,
         [plan.matchId],
       );
+      const refundRow = await q<{ amount: number; gold_after: number; user_id: string }>(
+        `select amount, gold_after, user_id from raid_duel_ledger
+         where match_id = $1 and kind = 'refund' limit 2`,
+        [plan.matchId],
+      );
+      // Prefer payout_system.gold_after (includes stake + system); else stake row.
+      const winnerGoldAfter =
+        sysRow[0]?.gold_after ??
+        stakeRow[0]?.gold_after ??
+        refundRow.find((r) => r.user_id === plan.winnerUserId)?.gold_after ??
+        null;
+      const loserGoldAfter =
+        (
+          await q<{ gold_after: number }>(
+            `select gold_after from raid_duel_ledger
+             where match_id = $1 and user_id = $2
+               and kind in ('refund_rematch','loss_escrow','refund')
+             order by case kind
+               when 'refund_rematch' then 0
+               when 'refund' then 1
+               else 2 end
+             limit 1`,
+            [plan.matchId, plan.loserUserId ?? ''],
+          )
+        )[0]?.gold_after ?? null;
       return {
         ok: true as const,
         burn: Math.abs(burnRow[0]?.amount ?? 0),
         stakeToWinner: stakeRow[0]?.amount ?? 0,
         systemPaid: sysRow[0]?.amount ?? 0,
-        winnerGoldAfter: stakeRow[0]?.gold_after ?? null,
-        loserGoldAfter: null,
-        refunded: plan.voidRefund,
+        winnerGoldAfter,
+        loserGoldAfter,
+        refunded: plan.voidRefund || !!refundRow[0],
       };
     }
 
@@ -729,6 +771,7 @@ export type ShopChestBuyResult =
       item: Item;
       capeDropped: boolean;
       goldAfter: number;
+      raidGoldSeq: number;
       shopClanChestsToday: number;
       clanCapePity: number;
     }
@@ -840,7 +883,7 @@ export async function buyShopClanChest(opts: {
     pending.push(rolled.item);
     save.pending = pending;
 
-    await writeSave(q, opts.ownerKey, save, row.schema_version, {
+    const raidGoldSeq = await writeSave(q, opts.ownerKey, save, row.schema_version, {
       shopChestsToday: shopCount + 1,
       matchesToday: refreshed.raidDuelMatchesToday,
       systemGoldToday: refreshed.raidDuelSystemGoldToday,
@@ -861,6 +904,7 @@ export async function buyShopClanChest(opts: {
       item: rolled.item,
       capeDropped: rolled.capeDropped,
       goldAfter,
+      raidGoldSeq,
       shopClanChestsToday: shopCount + 1,
       clanCapePity: rolled.nextPity,
     };

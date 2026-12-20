@@ -18,6 +18,8 @@ export type RaidDuelWalletSnap = {
   systemGoldToday: number;
   shopChestsToday: number;
   dayKey: string;
+  /** True after a server gold mutation until the client PUTs matching seq + gold ≤ cloud. */
+  pendingGoldAck: boolean;
 };
 
 function asInt(v: unknown, fallback = 0): number {
@@ -33,17 +35,22 @@ function asDay(v: unknown, fallback: string): string {
  * Apply server wallet authority onto an incoming save blob.
  * - Stale/forged raidGoldSeq → keep server gold + counters from `existing` + wallet.
  * - Same day: never allow client to lower match/shop/system day counters below wallet.
+ * - Open escrow (held stake) or pending gold ack: pin gold to the cloud purse so a
+ *   matching raidGoldSeq cannot restore escrowed/shop/settle gold.
  */
 export function mergeRaidDuelAuthoritativeSave(
   incoming: Record<string, unknown>,
   existing: Record<string, unknown> | null,
   wallet: RaidDuelWalletSnap,
   today: string,
-): { save: Record<string, unknown>; mergedGold: boolean; reason?: string } {
+  opts: { openEscrow?: boolean } = {},
+): { save: Record<string, unknown>; mergedGold: boolean; reason?: string; ackGold: boolean } {
   const out: Record<string, unknown> = { ...incoming };
   const clientSeq = asInt(incoming.raidGoldSeq);
   let mergedGold = false;
   let reason: string | undefined;
+  let ackGold = false;
+  const holdGold = !!(opts.openEscrow || wallet.pendingGoldAck);
 
   if (clientSeq < wallet.goldSeq) {
     // Stale client (or forged low seq): gold and duel counters come from cloud save + wallet.
@@ -61,11 +68,27 @@ export function mergeRaidDuelAuthoritativeSave(
     out.shopClanChestDayKey = wallet.dayKey || today;
     mergedGold = true;
     reason = 'stale_raid_gold_seq';
-    return { save: out, mergedGold, reason };
+    return { save: out, mergedGold, reason, ackGold: false };
   }
 
   // Client seq is current or ahead (ahead is clamped — wallet is source of truth).
   out.raidGoldSeq = wallet.goldSeq;
+
+  if (holdGold && existing) {
+    const cloudGold = asInt(existing.gold);
+    const clientGold = asInt(incoming.gold);
+    if (clientGold !== cloudGold) {
+      out.gold = cloudGold;
+      mergedGold = true;
+      reason = opts.openEscrow ? 'open_escrow_gold_hold' : 'pending_gold_ack';
+    }
+    // Ack only when the client wrote the post-mutation purse (not a lower stale spend).
+    if (clientSeq >= wallet.goldSeq && clientGold === cloudGold) {
+      ackGold = true;
+    }
+  } else if (wallet.pendingGoldAck && clientSeq >= wallet.goldSeq) {
+    ackGold = true;
+  }
 
   const walletDay = wallet.dayKey || today;
   const clientMatchDay = asDay(incoming.raidDuelDayKey, today);
@@ -91,12 +114,7 @@ export function mergeRaidDuelAuthoritativeSave(
     out.shopClanChestDayKey = walletDay;
   }
 
-  // While wallet seq matches, gold may rise from PvE — but never above a ceiling
-  // that undoes a server debit without a seq bump (existing gold is the post-debit truth
-  // only when we just merged). If existing is present and client gold is higher by more
-  // than a soft PvE allowance while wallet says we're mid-duel... handled by active-escrow check in API.
-
-  return { save: out, mergedGold, reason };
+  return { save: out, mergedGold, reason, ackGold };
 }
 
 /** Soft clamp: if client invents huge gold with matching seq, cap to existing + earned slack. */

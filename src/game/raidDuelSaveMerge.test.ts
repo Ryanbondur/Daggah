@@ -12,6 +12,7 @@ describe('mergeRaidDuelAuthoritativeSave', () => {
     systemGoldToday: 8000,
     shopChestsToday: 1,
     dayKey: today,
+    pendingGoldAck: false,
   };
 
   it('keeps server gold when client seq is stale (post-escrow race)', () => {
@@ -72,5 +73,47 @@ describe('mergeRaidDuelAuthoritativeSave', () => {
   it('clamps suspicious gold gains without a seq bump', () => {
     expect(clampSuspiciousGoldGain(900_000, 40_000)).toBe(540_000);
     expect(clampSuspiciousGoldGain(41_000, 40_000)).toBe(41_000);
+  });
+
+  it('holds gold to cloud when open escrow even if seq matches', () => {
+    const { save, mergedGold, reason } = mergeRaidDuelAuthoritativeSave(
+      {
+        gold: 50_000,
+        raidGoldSeq: 3,
+        raidDuelDayKey: today,
+        shopClanChestDayKey: today,
+      },
+      { gold: 38_000 },
+      wallet,
+      today,
+      { openEscrow: true },
+    );
+    expect(mergedGold).toBe(true);
+    expect(reason).toBe('open_escrow_gold_hold');
+    expect(save.gold).toBe(38_000);
+  });
+
+  it('pins gold while pending ack even after escrow released', () => {
+    const { save, mergedGold, reason, ackGold } = mergeRaidDuelAuthoritativeSave(
+      { gold: 50_000, raidGoldSeq: 3, raidDuelDayKey: today, shopClanChestDayKey: today },
+      { gold: 38_000 },
+      { ...wallet, pendingGoldAck: true },
+      today,
+    );
+    expect(mergedGold).toBe(true);
+    expect(reason).toBe('pending_gold_ack');
+    expect(save.gold).toBe(38_000);
+    expect(ackGold).toBe(false);
+  });
+
+  it('acks pending gold when client PUTs matching seq and purse', () => {
+    const { save, ackGold } = mergeRaidDuelAuthoritativeSave(
+      { gold: 38_000, raidGoldSeq: 3, raidDuelDayKey: today, shopClanChestDayKey: today },
+      { gold: 38_000 },
+      { ...wallet, pendingGoldAck: true },
+      today,
+    );
+    expect(save.gold).toBe(38_000);
+    expect(ackGold).toBe(true);
   });
 });

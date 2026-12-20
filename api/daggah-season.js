@@ -464,8 +464,11 @@ var INLINE_SCHEMA_STATEMENTS = [
     system_gold_today integer not null default 0,
     shop_chests_today integer not null default 0,
     day_key text not null default '',
+    pending_gold_ack boolean not null default false,
     updated_at timestamptz not null default now()
   )`,
+  `alter table raid_duel_wallet
+    add column if not exists pending_gold_ack boolean not null default false`,
   `alter table raid_duel_matches
     add column if not exists settling_at timestamptz`
 ];

@@ -386,4 +386,127 @@ describe('raid duel API (PGlite)', () => {
     expect(buy.status).toBe(400);
     expect((await buy.json()).error).toBe('locked');
   });
+
+  it('matching raidGoldSeq cannot restore gold while escrow is open', async () => {
+    const a = await register('raid_seq_forge_a');
+    const b = await register('raid_seq_forge_b');
+    const gold0 = 40_000;
+    await seedSave(a.userId, { gold: gold0, clanCode: 'FORG01' });
+    await seedSave(b.userId, { gold: gold0, clanCode: 'FORG02' });
+    await postRaid(a.token, { action: 'enqueue' });
+    const qb = await postRaid(b.token, { action: 'enqueue' });
+    const matchId = ((await qb.json()) as { match: { matchId: string } }).match.matchId;
+    const acc = await postRaid(a.token, { action: 'accept', matchId });
+    const escrowed = (await acc.json()) as { gold: number; escrow: number; raidGoldSeq?: number };
+    expect(escrowed.gold).toBe(gold0 - escrowed.escrow);
+
+    const wallet = await sql<{ gold_seq: number }>(
+      `select gold_seq from raid_duel_wallet where owner_key = $1`,
+      [ownerKeyForUser(a.userId)],
+    );
+    const seq = wallet[0]!.gold_seq;
+    expect(seq).toBeGreaterThan(0);
+
+    // Forge: current wallet seq + pre-escrow gold.
+    const forged = {
+      version: 3,
+      heroClass: 'Warrior',
+      level: 18,
+      gold: gold0,
+      raidGoldSeq: seq,
+      stagesCleared: 45,
+      loadout: DEFAULT_LOADOUT.Warrior,
+      primary: DEFAULT_LOADOUT.Warrior[0],
+      gear: starterGear('Warrior'),
+      savedAt: Date.now() + 90_000,
+    };
+    const put = await savePut(
+      new Request('http://local/api/daggah-save?force=1', {
+        method: 'PUT',
+        headers: {
+          'content-type': 'application/json',
+          ...csrfTestHeaders(),
+          [SESSION_HEADER]: a.token,
+        },
+        body: JSON.stringify(forged),
+      }),
+    );
+    expect([200, 204]).toContain(put.status);
+    expect(await readGold(a.userId)).toBe(escrowed.gold);
+  });
+
+  it('shop debit gold cannot be restored by a matching-seq PUT', async () => {
+    const a = await register('raid_shop_forge');
+    await seedSave(a.userId, { gold: 50_000 });
+    const buy = await postRaid(a.token, { action: 'buy-shop-clan-chest' });
+    expect(buy.status).toBe(200);
+    const bought = (await buy.json()) as { gold: number; raidGoldSeq: number };
+    expect(bought.gold).toBe(50_000 - RAID_DUEL_SHOP_CHEST_PRICE);
+    expect(bought.raidGoldSeq).toBeGreaterThan(0);
+
+    const put = await savePut(
+      new Request('http://local/api/daggah-save?force=1', {
+        method: 'PUT',
+        headers: {
+          'content-type': 'application/json',
+          ...csrfTestHeaders(),
+          [SESSION_HEADER]: a.token,
+        },
+        body: JSON.stringify({
+          version: 3,
+          heroClass: 'Warrior',
+          level: 18,
+          gold: 50_000,
+          raidGoldSeq: bought.raidGoldSeq,
+          stagesCleared: 45,
+          savedAt: Date.now() + 90_000,
+        }),
+      }),
+    );
+    expect([200, 204]).toContain(put.status);
+    expect(await readGold(a.userId)).toBe(bought.gold);
+
+    // Honest ack, then PvE gain is allowed again.
+    const ack = await savePut(
+      new Request('http://local/api/daggah-save?force=1', {
+        method: 'PUT',
+        headers: {
+          'content-type': 'application/json',
+          ...csrfTestHeaders(),
+          [SESSION_HEADER]: a.token,
+        },
+        body: JSON.stringify({
+          version: 3,
+          heroClass: 'Warrior',
+          level: 18,
+          gold: bought.gold,
+          raidGoldSeq: bought.raidGoldSeq,
+          stagesCleared: 45,
+          savedAt: Date.now() + 120_000,
+        }),
+      }),
+    );
+    expect([200, 204]).toContain(ack.status);
+    const pve = await savePut(
+      new Request('http://local/api/daggah-save?force=1', {
+        method: 'PUT',
+        headers: {
+          'content-type': 'application/json',
+          ...csrfTestHeaders(),
+          [SESSION_HEADER]: a.token,
+        },
+        body: JSON.stringify({
+          version: 3,
+          heroClass: 'Warrior',
+          level: 18,
+          gold: bought.gold + 250,
+          raidGoldSeq: bought.raidGoldSeq,
+          stagesCleared: 45,
+          savedAt: Date.now() + 150_000,
+        }),
+      }),
+    );
+    expect([200, 204]).toContain(pve.status);
+    expect(await readGold(a.userId)).toBe(bought.gold + 250);
+  });
 });
