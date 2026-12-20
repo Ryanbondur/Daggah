@@ -74,6 +74,9 @@ describe('menu layout pass', () => {
     expect(css).toMatch(
       /#frame\.landscape-phone\s+\.pane-inner\.scroll\s*\{[^}]*padding-bottom:\s*max\(28px,\s*7cqh\)/s,
     );
+    expect(css).toMatch(/\.adventure-tab\.pane-inner\.scroll\s*\{[^}]*padding-bottom:\s*max\(72px,\s*18cqw\)/s);
+    expect(css).toMatch(/#frame\.landscape-phone\s+\.clan-secs\s*\{[^}]*repeat\(4,\s*minmax\(0,\s*1fr\)\)/s);
+    expect(css).toMatch(/\.clan-join-actions\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(0,\s*1fr\)/s);
   });
 
   it('keeps sheet footers from shrinking under the scrolling body', () => {

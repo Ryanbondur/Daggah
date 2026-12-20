@@ -1031,6 +1031,23 @@ button {
   scrollbar-width: none;
   /* Torn clip-path + raised AUTO overhang — last row must clear the stone nav. */
   padding-bottom: max(56px, 14cqw);
+  scroll-padding-bottom: max(56px, 14cqw);
+}
+/* Keep Repeat this stage above the nav and the raised AUTO orb on first paint. */
+.adventure-tab.pane-inner.scroll {
+  gap: 1cqw;
+  padding-bottom: max(72px, 18cqw);
+  scroll-padding-bottom: max(72px, 18cqw);
+}
+.adventure-tab .act-head.act-head-btn {
+  min-height: max(40px, 7cqw);
+}
+.adventure-tab .stg {
+  padding: 1.1cqw 0;
+}
+.adventure-tab .repeat-switch {
+  margin-top: 0.8cqw;
+  scroll-margin-bottom: max(72px, 18cqw);
 }
 .pane-inner.scroll::-webkit-scrollbar {
   display: none;
@@ -3891,12 +3908,25 @@ button {
   margin-top: 0.4cqw;
 }
 .clan-tab.pane-inner.scroll {
-  padding-bottom: max(16px, 4cqw);
+  padding-bottom: max(28px, 7cqw);
+}
+.clan-tab .clan-form {
+  padding: 1cqw;
 }
 .clan-tab .clan-form .btn {
   min-height: 36px;
   padding-top: 0.6cqw;
   padding-bottom: 0.6cqw;
+}
+.clan-join-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 6px;
+  margin-top: 0.4cqw;
+}
+.clan-join-actions .btn {
+  width: 100%;
+  margin-top: 0;
 }
 .clan-banner-pane {
   padding: 1.6cqw;
@@ -6480,6 +6510,10 @@ img.safe-img:not([data-ok]) {
   #frame.landscape-phone.idle:has(#pane.wide) .speed-btn {
     visibility: hidden;
   }
+  #frame.landscape-phone .clan-tab.pane-inner.scroll {
+    padding-bottom: max(28px, 7cqh);
+    scroll-padding-bottom: max(28px, 7cqh);
+  }
   #frame.landscape-phone .clan-forms {
     gap: 6px;
   }
@@ -6489,6 +6523,13 @@ img.safe-img:not([data-ok]) {
   #frame.landscape-phone .clan-form h3 {
     font-size: max(12px, 2.4cqw);
     margin-bottom: 4px;
+  }
+  /* Cinema dock is under 320px, but hall labels still fit one row at this type. */
+  #frame.landscape-phone .clan-secs {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  #frame.landscape-phone .clan-form .btn[data-action="clan-request"] {
+    scroll-margin-bottom: max(28px, 7cqh);
   }
   #frame.landscape-phone .round-btn {
     width: var(--gear-btn, 40px);
@@ -7308,15 +7349,15 @@ img.safe-img:not([data-ok]) {
     min-height: var(--ls-touch);
   }
 
-  /* Hall labels share one row only when each word fits. Narrow panes use 2×2. */
+  /* Narrow panes keep hall labels on one row so Join and Request stay above the nav. */
   @container pane (max-width: 320px) {
     #frame.landscape-phone .clan-secs {
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
     }
     #frame.landscape-phone .clan-sec {
-      font-size: var(--ls-type-sm);
+      font-size: var(--ls-type-xs);
       letter-spacing: 0;
-      padding-inline: 6px;
+      padding-inline: 2px;
     }
   }
 }

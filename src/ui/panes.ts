@@ -506,7 +506,7 @@ export function renderAdventure(ctx: UIContext): string {
   // Seal craft is Ascended-facing — keep it on Ascended (or always when legacy).
   const seals =
     !simplified || diff === 'ascended' ? renderSealCraftPanel(ctx) : '';
-  return `<div class="pane-inner scroll">
+  return `<div class="pane-inner scroll adventure-tab">
     <div class="tab-title">Adventure <small>[${titleLabel}]</small></div>
     ${res}
     ${gearLoadoutQuickBar(ctx)}
@@ -663,8 +663,10 @@ function renderClanHallPane(ctx: UIContext): string {
                 <section class="clan-form">
                   <h3>Join</h3>
                   <label class="field">Code<input id="clan-code" maxlength="12" placeholder="ABC123" style="text-transform:uppercase" autocomplete="off" /></label>
-                  <button type="button" class="btn gold" data-action="clan-join">Join</button>
-                  <button type="button" class="btn stone" data-action="clan-request">Request</button>
+                  <div class="clan-join-actions">
+                    <button type="button" class="btn gold" data-action="clan-join">Join</button>
+                    <button type="button" class="btn stone" data-action="clan-request">Request</button>
+                  </div>
                 </section>
               </div>`;
     return clanHallShell(section, enter, body);
