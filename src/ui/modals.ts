@@ -3615,6 +3615,7 @@ export function showRaidDuelQueue(ctx: UIContext): void {
     stop();
     phase = 'done';
     g.applyRaidDuelEconomy(payload);
+    void g.ackRaidDuelPurse();
     const match = payload.match as
       | {
           winnerUserId?: string | null;
@@ -3707,7 +3708,7 @@ export function showRaidDuelQueue(ctx: UIContext): void {
     );
     pollTimer = window.setInterval(() => {
       void (async () => {
-        const st = await g.raidDuelStatus();
+        const st = await g.raidDuelStatus(id);
         if (!st.ok || closed) return;
         if (st.status === 'settled' || st.status === 'void') {
           showResult(st as unknown as Record<string, unknown>);
@@ -3767,8 +3768,14 @@ export function showRaidDuelQueue(ctx: UIContext): void {
         );
         pollTimer = window.setInterval(() => {
           void (async () => {
-            const st = await g.raidDuelStatus();
+            const st = await g.raidDuelStatus(matchId);
             if (!st.ok || closed) return;
+            if (st.status === 'settled' || st.status === 'void') {
+              if (pollTimer) window.clearInterval(pollTimer);
+              pollTimer = 0;
+              showResult(st as unknown as Record<string, unknown>);
+              return;
+            }
             const mm = st.match as
               | { status?: string; accepted?: { opponent: boolean } }
               | undefined;

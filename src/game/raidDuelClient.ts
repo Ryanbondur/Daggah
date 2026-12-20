@@ -120,8 +120,11 @@ export async function raidDuelForfeit(
   return post(storage, { action: 'forfeit', matchId });
 }
 
-export async function raidDuelStatus(storage?: Storage): Promise<RaidDuelResult> {
-  return post(storage, { action: 'status' });
+export async function raidDuelStatus(
+  storage?: Storage,
+  matchId?: string,
+): Promise<RaidDuelResult> {
+  return post(storage, matchId ? { action: 'status', matchId } : { action: 'status' });
 }
 
 export type ShopClanChestBuy =

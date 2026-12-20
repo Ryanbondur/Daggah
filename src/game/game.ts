@@ -2726,7 +2726,8 @@ export class Game {
     this.queueLoot([bought.item], false);
     this.toast(`Clan chest (−${status.price} gold)`, 'good');
     this.changed();
-    void pushCloudSave(this.save, this.storage).catch(() => undefined);
+    // Ack the post-debit purse so pending_gold_ack does not pin later PvE gold.
+    await pushCloudSave(this.save, this.storage).catch(() => undefined);
     return null;
   }
 
@@ -2805,26 +2806,42 @@ export class Game {
   async acceptRaidDuel(matchId: string) {
     flushCloudPush(this.storage, this.save);
     const res = await raidDuelAccept(this.storage, matchId);
-    if (res.ok) this.applyRaidDuelEconomy(res as Record<string, unknown>);
+    if (res.ok) {
+      this.applyRaidDuelEconomy(res as Record<string, unknown>);
+      await pushCloudSave(this.save, this.storage).catch(() => undefined);
+    }
     return res;
   }
 
   async reportRaidDuelPhase(matchId: string, phase: 'race' | 'raid' | 'forfeit') {
     const res = await raidDuelReportPhase(this.storage, matchId, phase);
-    if (res.ok) this.applyRaidDuelEconomy(res as Record<string, unknown>);
+    if (res.ok) {
+      this.applyRaidDuelEconomy(res as Record<string, unknown>);
+      if (res.status === 'settled' || res.status === 'void') {
+        await pushCloudSave(this.save, this.storage).catch(() => undefined);
+      }
+    }
     return res;
   }
 
   async forfeitRaidDuel(matchId: string) {
     const res = await raidDuelForfeit(this.storage, matchId);
+    if (res.ok) {
+      this.applyRaidDuelEconomy(res as Record<string, unknown>);
+      await pushCloudSave(this.save, this.storage).catch(() => undefined);
+    }
+    return res;
+  }
+
+  async raidDuelStatus(matchId?: string) {
+    const res = await raidDuelStatus(this.storage, matchId);
     if (res.ok) this.applyRaidDuelEconomy(res as Record<string, unknown>);
     return res;
   }
 
-  async raidDuelStatus() {
-    const res = await raidDuelStatus(this.storage);
-    if (res.ok) this.applyRaidDuelEconomy(res as Record<string, unknown>);
-    return res;
+  /** Persist server purse after settle so the next PvE save is not pinned. */
+  async ackRaidDuelPurse(): Promise<void> {
+    await pushCloudSave(this.save, this.storage).catch(() => undefined);
   }
 
   /** Local playback of the locked match (server still settles). */
