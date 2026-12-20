@@ -18,7 +18,7 @@ export interface TutorialStep {
  */
 export const TUTORIAL_STEPS: TutorialStep[] = [
   { id: 'camp', line: 'Your steel is at camp.', target: 'camp' },
-  { id: 'battle', line: 'Hit Battle, then AUTO.', target: 'battle' },
+  { id: 'battle', line: 'Hit Battle, then tap skills.', target: 'battle' },
   { id: 'skills', line: 'Four marks. Tap them in a fight.', target: 'skill' },
   { id: 'gear', line: 'The anvil keeps your kits.', target: 'arsenal' },
   { id: 'adventure', line: 'Ember Hollow. Act 1.', target: 'adventure' },

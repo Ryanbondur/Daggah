@@ -6,6 +6,7 @@ import { playSfx, unlockAudio } from '../game/audio';
 import { hudEnergyValues } from './hudEnergy';
 import { createHudDpsTracker } from './hudDps';
 import { clearCastSkillBar, patchCastSkillBar } from './hudCastBar';
+import { patchBattleSkillsControls, patchBattleSkillsPanel } from './battleSkillsPanel';
 import { battleControlKind, bindBattleControl } from './battleControl';
 import type { SkillId } from '../data/types';
 import type { ClanLeaderboardEntry } from '../game/clan';
@@ -328,6 +329,7 @@ export function mountUI(
       <button type="button" class="battle-btn" id="battle-btn" data-action="battle" aria-label="Battle" title="Battle">
         ${safeImg(asset('ui/battle-button.webp'), { className: 'frame-img', fallback: 'crest', width: 278, height: 320 })}
         <span class="skill-face">${safeImg(iconFallbackUri(), { id: 'battle-skill', width: 64, height: 64 })}</span>
+        <span class="auto-lock" hidden aria-hidden="true">${ICON.lock}</span>
         <span class="cost" id="battle-cost">Battle</span>
       </button>
     </nav>
@@ -879,10 +881,11 @@ export function mountUI(
     const bracing = !!(liveFight && b && b.bracing);
     const cleaning = !!(liveFight && b && b.cleanSecondsLeft > 0 && !bracing);
     const autoOn = game.autoCast;
+    const autoLocked = liveFight && !game.autoCastUnlocked;
     let battleLabel = 'Battle';
     if (inPvp) battleLabel = game.canSkipPvpPlayback ? 'Skip to end' : 'Watch fight';
     else if (bracing) battleLabel = 'Brace';
-    else if (liveFight) battleLabel = autoOn ? 'AUTO on' : 'AUTO off';
+    else if (liveFight) battleLabel = autoLocked ? 'AUTO locked' : autoOn ? 'AUTO on' : 'AUTO off';
     const pip = $('#stack-pip');
     const pipLabel = liveFight && b ? (b.stackLabel ?? '') : '';
     if (pip.textContent !== pipLabel) pip.textContent = pipLabel;
@@ -901,8 +904,12 @@ export function mountUI(
         btn.style.setProperty('--cd', value);
       });
     };
-    btn.classList.toggle('auto-on', liveFight && !bracing && autoOn);
-    btn.classList.toggle('auto-off', liveFight && !bracing && !autoOn);
+    btn.classList.toggle('auto-on', liveFight && !bracing && autoOn && !autoLocked);
+    btn.classList.toggle('auto-off', liveFight && !bracing && !autoOn && !autoLocked);
+    btn.classList.toggle('auto-locked', autoLocked && !bracing);
+    btn.setAttribute('aria-disabled', autoLocked && !bracing ? 'true' : 'false');
+    const navLock = btn.querySelector('.auto-lock');
+    if (navLock instanceof HTMLElement) navLock.hidden = !(autoLocked && !bracing);
     if (inPvp) {
       btn.classList.remove('ready', 'clean', 'brace', 'auto-on', 'auto-off');
       setCd('0%');
@@ -922,21 +929,38 @@ export function mountUI(
       btn.classList.remove('ready', 'clean');
       btn.classList.toggle('brace', bracing);
     } else {
-      btn.classList.remove('ready', 'clean', 'brace', 'auto-on', 'auto-off', 'fighting');
+      btn.classList.remove('ready', 'clean', 'brace', 'auto-on', 'auto-off', 'auto-locked', 'fighting');
+      btn.setAttribute('aria-disabled', 'false');
+      const idleLock = btn.querySelector('.auto-lock');
+      if (idleLock instanceof HTMLElement) idleLock.hidden = true;
       setCd('0%');
       const costEl = $('#battle-cost');
       if (costEl.textContent !== 'Battle') costEl.textContent = 'Battle';
     }
 
     // Equipped skills: patch cooldown/ready in place (never rebuild per tick).
+    // Camp fight pane already shows the castable row, so the HUD strip stays
+    // for Skill / Adventure / Clan tabs where that pane is covered.
     const skillBar = $('#cast-skillbar');
-    const showSkills = liveFight;
-    assignIfChanged(hudStyle, 'skillbar-hide', showSkills ? '0' : '1', () => {
-      skillBar.hidden = !showSkills;
+    const paneSkills = pane.querySelector('#battle-skills');
+    const paneHasSkills = paneSkills instanceof HTMLElement;
+    const showHudSkills = liveFight && !paneHasSkills;
+    assignIfChanged(hudStyle, 'skillbar-hide', showHudSkills ? '0' : '1', () => {
+      skillBar.hidden = !showHudSkills;
     });
-    if (showSkills && b) {
-      patchCastSkillBar(skillBar, loadout, b, prim, cleaning);
-    } else if (!showSkills) {
+    if (liveFight && b) {
+      if (showHudSkills) patchCastSkillBar(skillBar, loadout, b, prim, cleaning);
+      else clearCastSkillBar(skillBar);
+      if (paneHasSkills) {
+        patchBattleSkillsPanel(paneSkills, loadout, b, prim, cleaning, game.save.level);
+        patchBattleSkillsControls(pane, {
+          speed: game.speed,
+          speedLocked: game.clanFightSpeedLocked,
+          autoOn,
+          autoLocked,
+        });
+      }
+    } else {
       clearCastSkillBar(skillBar);
     }
     updateStageChrome();
@@ -1117,6 +1141,7 @@ export function mountUI(
       mode: game.mode === 'pvp' ? 'pvp' : game.inBattle ? 'battle' : 'idle',
       bracing: !!game.battle?.bracing,
       canSkipPvp: game.canSkipPvpPlayback,
+      autoLocked: game.inBattle && game.mode !== 'pvp' && !game.autoCastUnlocked,
     });
     switch (kind) {
       case 'pvp-skip':
@@ -1130,6 +1155,8 @@ export function mountUI(
         break;
       case 'toggle-auto':
         game.toggleAutoCast();
+        break;
+      case 'auto-locked':
         break;
       case 'start':
         void withStage(() => {
@@ -1205,6 +1232,9 @@ export function mountUI(
         break;
       case 'chat':
         showChat(ctx);
+        break;
+      case 'toggle-auto':
+        game.toggleAutoCast();
         break;
       case 'speed':
         if (game.clanFightSpeedLocked) {
