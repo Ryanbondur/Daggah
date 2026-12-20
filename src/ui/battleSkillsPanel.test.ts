@@ -98,7 +98,9 @@ describe('battle skills panel', () => {
     expect(html).toContain('locked');
     expect(html).toContain('AUTO locked');
     expect(html).toMatch(/battle-auto[^>]*disabled/);
+    expect(html).toContain('auto-lock');
     expect(html).toContain('<svg');
+    expect(html).not.toMatch(/battle-auto[^"]*off/);
   });
 
   it('keeps the AUTO padlock after a HUD patch', () => {
@@ -115,6 +117,8 @@ describe('battle skills panel', () => {
     expect(autoBtn).toBeInstanceOf(HTMLButtonElement);
     expect((autoBtn as HTMLButtonElement).disabled).toBe(true);
     expect(autoBtn?.querySelector('svg')).not.toBeNull();
+    expect(autoBtn?.querySelector('.auto-lock')).not.toBeNull();
+    expect(autoBtn?.classList.contains('off')).toBe(false);
     expect(autoBtn?.textContent).toContain('AUTO');
   });
 
@@ -150,5 +154,12 @@ describe('battle skills panel CSS', () => {
     expect(css).toMatch(
       /#frame\.landscape-phone\s+\.battle-skills\s+\.cast-skill:nth-child\(2\)\s*\{[^}]*margin-right:\s*0/s,
     );
+  });
+
+  it('makes locked AUTO grey with a large padlock on the pane and nav', () => {
+    expect(css).toMatch(/\.battle-auto\.locked\s*\{[^}]*background:\s*#2a2826/s);
+    expect(css).toMatch(/\.battle-auto\.locked\s+\.auto-lock\s*\{[^}]*width:\s*max\(22px,\s*1\.7em\)/s);
+    expect(css).toMatch(/\.battle-btn\.auto-locked\s+\.auto-lock\s*\{[^}]*display:\s*grid/s);
+    expect(css).toMatch(/\.battle-btn\.fighting\.auto-locked\s+\.frame-img\s*\{[^}]*grayscale\(1\)/s);
   });
 });

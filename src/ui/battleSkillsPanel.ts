@@ -13,7 +13,7 @@ import { safeImg } from './safeImage';
 import { ICON } from './svg';
 
 function autoButtonInner(autoLocked: boolean): string {
-  return `${autoLocked ? ICON.lock : ''}AUTO`;
+  return autoLocked ? `<span class="auto-lock">${ICON.lock}</span>AUTO` : 'AUTO';
 }
 
 export function battleSkillsStructureKey(
@@ -97,7 +97,7 @@ export function renderBattleSkillsPanel(ctx: UIContext): string {
     </div>
     <div class="battle-skills-controls">
       <button type="button" class="battle-speed${speedLocked ? ' locked' : ''}" data-action="speed" aria-label="${escapeHtml(speedLabel)}" title="${escapeHtml(speedLabel)}" aria-disabled="${speedLocked ? 'true' : 'false'}">${g.speed}x</button>
-      <button type="button" class="battle-auto${autoOn ? ' on' : ' off'}${autoLocked ? ' locked' : ''}" data-action="toggle-auto" aria-label="${autoLabel}" title="${autoLabel}" aria-disabled="${autoLocked ? 'true' : 'false'}" ${autoLocked ? 'disabled' : ''}>${autoButtonInner(autoLocked)}</button>
+      <button type="button" class="battle-auto${autoLocked ? ' locked' : autoOn ? ' on' : ' off'}" data-action="toggle-auto" aria-label="${autoLabel}" title="${autoLabel}" aria-disabled="${autoLocked ? 'true' : 'false'}" ${autoLocked ? 'disabled' : ''}>${autoButtonInner(autoLocked)}</button>
     </div>
   </div>`;
 }
@@ -162,7 +162,7 @@ export function patchBattleSkillsControls(
   const autoBtn = pane.querySelector('.battle-auto');
   if (autoBtn instanceof HTMLButtonElement) {
     autoBtn.classList.toggle('on', opts.autoOn && !opts.autoLocked);
-    autoBtn.classList.toggle('off', !opts.autoOn || opts.autoLocked);
+    autoBtn.classList.toggle('off', !opts.autoOn && !opts.autoLocked);
     autoBtn.classList.toggle('locked', opts.autoLocked);
     autoBtn.disabled = opts.autoLocked;
     autoBtn.setAttribute('aria-disabled', opts.autoLocked ? 'true' : 'false');

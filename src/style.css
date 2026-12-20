@@ -1114,9 +1114,7 @@ button {
   background: radial-gradient(circle at 35% 28%, #6a2a24, #301410 72%);
   box-shadow: 0 0 0 0.28cqw rgba(220, 60, 40, 0.65);
 }
-.battle-auto.locked,
-.battle-speed.locked,
-.battle-btn.auto-locked {
+.battle-speed.locked {
   opacity: 0.62;
   cursor: default;
 }
@@ -1124,11 +1122,74 @@ button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.6cqw;
+  gap: 0.7cqw;
+  opacity: 1;
+  cursor: default;
+  pointer-events: none;
+  color: #8d877c;
+  background: #2a2826;
+  border-color: #4a453c;
+  box-shadow: none;
+  filter: grayscale(1);
+}
+.battle-auto.locked .auto-lock {
+  display: grid;
+  place-items: center;
+  width: max(22px, 1.7em);
+  height: max(22px, 1.7em);
+  flex: 0 0 auto;
 }
 .battle-auto.locked svg {
-  width: 0.9em;
-  height: 0.9em;
+  width: 100%;
+  height: 100%;
+}
+.battle-auto.locked svg rect {
+  fill: #d8d0c0;
+}
+.battle-auto.locked svg path {
+  stroke: #f0e6d0;
+}
+.battle-btn .auto-lock {
+  display: none;
+  position: absolute;
+  left: 50%;
+  top: 30%;
+  transform: translate(-50%, -50%);
+  width: clamp(22px, 7cqw, 32px);
+  height: clamp(22px, 7cqw, 32px);
+  z-index: 3;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 2px #000);
+}
+.battle-btn.auto-locked .auto-lock {
+  display: grid;
+  place-items: center;
+}
+.battle-btn.auto-locked .auto-lock svg {
+  width: 100%;
+  height: 100%;
+}
+.battle-btn.auto-locked .auto-lock svg rect {
+  fill: #d8d0c0;
+}
+.battle-btn.auto-locked .auto-lock svg path {
+  stroke: #f0e6d0;
+}
+.battle-btn.auto-locked {
+  cursor: default;
+}
+.battle-btn.fighting.auto-locked .frame-img {
+  filter:
+    grayscale(1)
+    brightness(0.7)
+    drop-shadow(0 0.6cqw 0.6cqw rgba(0, 0, 0, 0.7));
+}
+.battle-btn.fighting.auto-locked::before {
+  content: none;
+}
+.battle-btn.auto-locked .cost {
+  color: #8a847a;
+  opacity: 0.85;
 }
 .slot.empty-slot {
   /* Empty gear cells (esp. Boots after legs collapse) must stay readable on parchment. */
@@ -6219,6 +6280,7 @@ img.safe-img:not([data-ok]) {
   /* Keep the AUTO / Brace label under the tinted orb in landscape. */
   #frame.landscape-phone .battle-btn.auto-on .cost,
   #frame.landscape-phone .battle-btn.auto-off .cost,
+  #frame.landscape-phone .battle-btn.auto-locked .cost,
   #frame.landscape-phone .battle-btn.brace .cost {
     display: flex !important;
     font-size: clamp(10px, 2.6cqh, 12px);
@@ -6525,6 +6587,14 @@ img.safe-img:not([data-ok]) {
     min-width: max(48px, 12cqw);
     min-height: var(--ls-touch);
     font-size: max(12px, 2.6cqw);
+  }
+  #frame.landscape-phone .battle-auto.locked .auto-lock {
+    width: 20px;
+    height: 20px;
+  }
+  #frame.landscape-phone .battle-btn .auto-lock {
+    width: 20px;
+    height: 20px;
   }
   #frame.landscape-phone .gear-combat-readout {
     width: 100%;

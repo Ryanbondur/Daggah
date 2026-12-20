@@ -329,6 +329,7 @@ export function mountUI(
       <button type="button" class="battle-btn" id="battle-btn" data-action="battle" aria-label="Battle" title="Battle">
         ${safeImg(asset('ui/battle-button.webp'), { className: 'frame-img', fallback: 'crest', width: 278, height: 320 })}
         <span class="skill-face">${safeImg(iconFallbackUri(), { id: 'battle-skill', width: 64, height: 64 })}</span>
+        <span class="auto-lock" hidden aria-hidden="true">${ICON.lock}</span>
         <span class="cost" id="battle-cost">Battle</span>
       </button>
     </nav>
@@ -903,10 +904,12 @@ export function mountUI(
         btn.style.setProperty('--cd', value);
       });
     };
-    btn.classList.toggle('auto-on', liveFight && !bracing && autoOn);
-    btn.classList.toggle('auto-off', liveFight && !bracing && !autoOn);
+    btn.classList.toggle('auto-on', liveFight && !bracing && autoOn && !autoLocked);
+    btn.classList.toggle('auto-off', liveFight && !bracing && !autoOn && !autoLocked);
     btn.classList.toggle('auto-locked', autoLocked && !bracing);
     btn.setAttribute('aria-disabled', autoLocked && !bracing ? 'true' : 'false');
+    const navLock = btn.querySelector('.auto-lock');
+    if (navLock instanceof HTMLElement) navLock.hidden = !(autoLocked && !bracing);
     if (inPvp) {
       btn.classList.remove('ready', 'clean', 'brace', 'auto-on', 'auto-off');
       setCd('0%');
@@ -928,6 +931,8 @@ export function mountUI(
     } else {
       btn.classList.remove('ready', 'clean', 'brace', 'auto-on', 'auto-off', 'auto-locked', 'fighting');
       btn.setAttribute('aria-disabled', 'false');
+      const idleLock = btn.querySelector('.auto-lock');
+      if (idleLock instanceof HTMLElement) idleLock.hidden = true;
       setCd('0%');
       const costEl = $('#battle-cost');
       if (costEl.textContent !== 'Battle') costEl.textContent = 'Battle';
