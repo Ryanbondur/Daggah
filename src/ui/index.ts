@@ -301,7 +301,7 @@ export function mountUI(
       <div class="stage-vignette"></div>
       <div class="stage-chrome">
         <div class="plate">
-          <div class="avatar" data-action="hero" role="button" tabindex="0" aria-label="Hero stats" title="Hero stats" style="${portraitFallbackStyle(game.save.heroClass)}">${portraitImg(game.save.heroClass, { id: 'hero-avatar' })}</div>
+          <button type="button" class="avatar" data-action="hero" aria-label="Hero stats" title="Hero stats" style="${portraitFallbackStyle(game.save.heroClass)}">${portraitImg(game.save.heroClass, { id: 'hero-avatar' })}</button>
           ${safeImg(asset('ui/medallion.webp'), { className: 'avatar-ring', width: 112, height: 112 })}
           <div class="name">${safeImg(asset('ui/ribbon.webp'), { className: 'name-ribbon', width: 112, height: 40 })}<span>Adventurer I</span></div>
           <div class="power">${ICON.swords}<span id="cp">0</span></div>

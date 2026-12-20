@@ -159,6 +159,26 @@ for (const vp of VIEWPORTS) {
 
   await page.close();
 
+  // Joined clan: Hall sections (the create/join form is the first Clan shot).
+  const hall = await browser.newPage({ viewport: { width: vp.w, height: vp.h }, deviceScaleFactor: 2 });
+  await boot(hall);
+  await hall.evaluate(async () => {
+    const g = window.__daggahGame;
+    g.save.crystals = 2000;
+    g.save.stagesCleared = 15;
+    await g.createClan('Nightscar Wolves');
+    g.fillAiClanRoster();
+  });
+  await hall.locator('.nav-btn[data-tab="clan"]').click();
+  await hall.waitForTimeout(400);
+  for (const section of ['overview', 'battle', 'roster', 'season']) {
+    await hall.locator(`.clan-sec[data-section="${section}"]`).click();
+    await hall.waitForTimeout(500);
+    await hall.screenshot({ path: `${dir}/clan-hall-${section}.png` });
+    console.log(vp.dir, `clan-hall-${section}`);
+  }
+  await hall.close();
+
   // Boss fight: name and HP bar replace the stage title and track.
   const boss = await browser.newPage({ viewport: { width: vp.w, height: vp.h }, deviceScaleFactor: 2 });
   await boot(boss);

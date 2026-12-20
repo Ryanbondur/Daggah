@@ -118,6 +118,11 @@ describe('menu layout pass', () => {
     expect(css).toMatch(/#frame\.idle\s*\{[^}]*--band-hud:\s*0%/s);
   });
 
+  it('gives Skill, Adventure, and Clan a taller sheet than Camp', () => {
+    expect(css).toMatch(/@media \(orientation: portrait\)\s*\{\s*#frame\.idle:has\(#pane\.wide\)\s*\{[^}]*--band-stage:\s*40%/s);
+    expect(css).toMatch(/@media \(orientation: portrait\)\s*\{\s*#frame\.idle:has\(#pane\.wide\)\s*\{[^}]*--band-pane:\s*49%/s);
+  });
+
   it('moves quests and the camp chest onto the Camp sheet', () => {
     const game = new Game(memoryStorage(), mulberry32(3));
     game.pickClass('Warrior');

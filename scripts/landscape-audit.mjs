@@ -208,7 +208,7 @@ async function dismiss(page) {
     const open = await page.locator('#modal-root .dim').count();
     if (!open) break;
     const btn = page.locator(
-      '#modal-root [data-action="close"], #modal-root [data-action="res-ok"], #modal-root [data-action="ceremony-continue"], #modal-root [data-action="cmp-keep"], #modal-root [data-action="guest"]',
+      '#modal-root [data-action="close"]:visible, #modal-root [data-action="bag-close"]:visible, #modal-root [data-action="res-ok"], #modal-root [data-action="ceremony-continue"], #modal-root [data-action="cmp-keep"], #modal-root [data-action="guest"]',
     );
     if (await btn.count()) {
       await btn.first().click().catch(() => {});

@@ -49,7 +49,7 @@ describe('gear round buttons', () => {
 
   it('puts Hero on the portrait and Settings on the HUD cog', () => {
     const ui = readFileSync(resolve(import.meta.dirname, './index.ts'), 'utf8');
-    expect(ui).toMatch(/class="avatar" data-action="hero"/);
+    expect(ui).toMatch(/type="button" class="avatar" data-action="hero"/);
     expect(ui).toMatch(/class="hud-cog" data-action="settings"/);
   });
 

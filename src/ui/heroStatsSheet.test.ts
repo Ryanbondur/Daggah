@@ -40,7 +40,7 @@ function ctx(game: Game, modalRoot: HTMLElement): UIContext {
 describe('Hero stats button and full sheet', () => {
   it('opens Hero from the portrait and keeps Combat Power on the Gear pane', () => {
     const ui = readFileSync(resolve(import.meta.dirname, './index.ts'), 'utf8');
-    expect(ui).toMatch(/class="avatar" data-action="hero"/);
+    expect(ui).toMatch(/type="button" class="avatar" data-action="hero"/);
     const html = renderCamp(ctx(new Game(memoryStorage()), document.createElement('div')));
     expect(html).toContain('gear-combat-readout');
     expect(html).toContain('>Combat Power</span>');

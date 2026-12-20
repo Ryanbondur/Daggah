@@ -8153,7 +8153,7 @@ img.safe-img:not([data-ok]) {
   #frame.landscape-phone .loadout-btn {
     font-size: 12px !important;
     padding: 6px 4px !important;
-    min-height: 36px;
+    min-height: 40px;
   }
   #frame.landscape-phone .loadout-row-filled {
     gap: 4px;
@@ -8208,5 +8208,19 @@ img.safe-img:not([data-ok]) {
   #frame.landscape-phone .qh-card.daily .qh-actions .btn {
     min-height: 40px;
     font-size: 13px;
+  }
+}
+.plate button.avatar {
+  padding: 0;
+  display: block;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+/* Skill, Adventure, and Clan need the room: their sheet takes more of the column and the stage keeps the upper band. */
+@media (orientation: portrait) {
+  #frame.idle:has(#pane.wide) {
+    --band-stage: 40%;
+    --band-pane: 49%;
   }
 }
