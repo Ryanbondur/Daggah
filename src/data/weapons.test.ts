@@ -159,6 +159,7 @@ describe('class weapon icons', () => {
         const game = new Game(memoryStorage(), mulberry32(99));
         game.pickClass(heroClass);
         expectWeaponArt(game.save.gear.weapon!, heroClass);
+        game.save.settings.autoSalvageRarityMax = null;
         game.devRollLoot(200);
         const weapons = game.save.pending.filter((it) => it.slot === 'weapon');
         expect(weapons.length).toBeGreaterThan(5);

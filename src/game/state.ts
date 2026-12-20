@@ -264,6 +264,14 @@ export interface SaveData {
   clanRaidWeekKey: string;
   /** Clan Raid attempts used in the current week. */
   clanRaidAttemptsUsed: number;
+  /** Clan Dungeon Raid attempts used on clanDungeonRaidDayKey. */
+  clanDungeonRaidsToday: number;
+  clanDungeonRaidDayKey: string;
+  /**
+   * Consecutive dry Clan Dungeon Raid clears (pre-dice loot with no Epic/Legendary).
+   * Separate from Apex / Ascended pity. Cap 8.
+   */
+  clanDungeonPity: number;
   /**
    * Named gear loadout presets (2–3 slots). Null entries are empty.
    * Stores item ids by slot; apply swaps from bag without salvaging.
@@ -379,6 +387,9 @@ export function defaultSave(now = Date.now()): SaveData {
     ascendedSealFragments: 0,
     clanRaidWeekKey: clanRaidWeekKey(now),
     clanRaidAttemptsUsed: 0,
+    clanDungeonRaidsToday: 0,
+    clanDungeonRaidDayKey: new Date(now).toISOString().slice(0, 10),
+    clanDungeonPity: 0,
     gearPresets: [null, null, null],
     queueSeats: {},
     campChestMs: 0,
@@ -677,6 +688,9 @@ function migrateClanFields(parsed: Partial<SaveData>, fresh: SaveData, now: numb
   | 'ascendedSealFragments'
   | 'clanRaidWeekKey'
   | 'clanRaidAttemptsUsed'
+  | 'clanDungeonRaidsToday'
+  | 'clanDungeonRaidDayKey'
+  | 'clanDungeonPity'
   | 'gearPresets'
   | 'queueSeats'
   | 'campChestMs'
@@ -783,6 +797,12 @@ function migrateClanFields(parsed: Partial<SaveData>, fresh: SaveData, now: numb
         ? parsed.clanRaidWeekKey
         : clanRaidWeekKey(now),
     clanRaidAttemptsUsed: normalizeNonNegInt(parsed.clanRaidAttemptsUsed, 99),
+    clanDungeonRaidsToday: normalizeNonNegInt(parsed.clanDungeonRaidsToday, 1),
+    clanDungeonRaidDayKey:
+      typeof parsed.clanDungeonRaidDayKey === 'string' && parsed.clanDungeonRaidDayKey
+        ? parsed.clanDungeonRaidDayKey
+        : day,
+    clanDungeonPity: normalizeNightscarPity(parsed.clanDungeonPity),
     gearPresets: sanitizeGearPresets(
       (parsed as Partial<SaveData> & { gearPresets?: unknown }).gearPresets,
     ),

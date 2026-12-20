@@ -1362,6 +1362,15 @@ export function mountUI(
         });
         break;
       }
+      case 'clan-dungeon-raid': {
+        prefetchHeavyScene('raid');
+        void withStage(() => {
+          const err = game.startClanDungeonRaid();
+          if (err) game.toast(err, 'bad');
+          else ctx.setTab('camp');
+        });
+        break;
+      }
       case 'adventure-diff': {
         const diff = d.diff as AdventureDiff;
         if (diff === 'normal' || diff === 'ascended') {

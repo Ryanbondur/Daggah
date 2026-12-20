@@ -181,28 +181,48 @@ describe('Nightscar clearability without BiS', () => {
       8 * legShare('ascended-floor') +
       legShare('ascended-mini') +
       2 * legShare('ascended-boss');
-    // Regular raider: 2 Apex/day × 30 + ~6.5 Ascended from Clan Raid seals.
-    const eLegs = 2 * 30 * eApex + 6.5 * eAsc;
+    const eClanPre =
+      8 * legShare('clan-dungeon-floor') +
+      legShare('clan-dungeon-mini') +
+      2 * legShare('clan-dungeon-boss');
+    // Keep die: 51–100 is 50 of 100 faces.
+    const eClan = eClanPre * 0.5;
+    // Regular raider (locked): 1 solo Apex/day + 1 Clan Dungeon Raid/day + ~6.5 Ascended.
+    const eLegs = 30 * eApex + 30 * eClan + 6.5 * eAsc;
+    const eSoloOnly = 2 * 30 * eApex + 6.5 * eAsc;
     // Coupon: 11 slots, need ≥6 unique → ~42% when E[legs] ≈ 7.
-    expect(eApex).toBeGreaterThan(0.05);
-    expect(eApex).toBeLessThan(0.12);
-    expect(eAsc).toBeGreaterThan(eApex * 2);
+    expect(eApex).toBeGreaterThan(0.02);
+    expect(eApex).toBeLessThan(0.06);
+    expect(eClanPre).toBeGreaterThan(eApex * 2);
     expect(eLegs).toBeGreaterThan(6);
     expect(eLegs).toBeLessThan(8.5);
+    // Solo-only may fall below the day-30 target.
+    expect(eSoloOnly).toBeLessThan(4);
   });
 
   it('keeps effective Epic/Legendary set-piece odds after cape replacement (DG-96 + capes)', () => {
     const base = {
-      'nightscar-floor': { epic: 0.117, legendary: 0.003 },
-      'nightscar-mini': { epic: 0.19, legendary: 0.01 },
-      'nightscar-boss': { epic: 0.336, legendary: 0.024 },
-      'ascended-floor': { epic: 0.204, legendary: 0.016 },
-      'ascended-mini': { epic: 0.309, legendary: 0.031 },
-      'ascended-boss': { epic: 0.532, legendary: 0.088 },
+      'nightscar-floor': { epic: 0.117, legendary: 0.00135 },
+      'nightscar-mini': { epic: 0.19, legendary: 0.0045 },
+      'nightscar-boss': { epic: 0.336, legendary: 0.0108 },
+      'ascended-floor': { epic: 0.204, legendary: 0.0072 },
+      'ascended-mini': { epic: 0.309, legendary: 0.014 },
+      'ascended-boss': { epic: 0.532, legendary: 0.0396 },
+      'clan-dungeon-floor': { epic: 0.204, legendary: 0.016 },
+      'clan-dungeon-mini': { epic: 0.309, legendary: 0.031 },
+      'clan-dungeon-boss': { epic: 0.532, legendary: 0.088 },
     } as const;
     for (const [src, want] of Object.entries(base)) {
       expect(epicShare(src as DropSource)).toBeCloseTo(want.epic, 2);
       expect(legShare(src as DropSource)).toBeCloseTo(want.legendary, 2);
+    }
+  });
+
+  it('keeps Clan Dungeon Raid pre-dice Legendary above solo Ascended', () => {
+    for (const tier of ['floor', 'mini', 'boss'] as const) {
+      expect(dropWeightsFor(`clan-dungeon-${tier}`, 0).legendary).toBeGreaterThan(
+        dropWeightsFor(`ascended-${tier}`, 0).legendary,
+      );
     }
   });
 
@@ -281,6 +301,50 @@ describe('Clan Raid clear times (party of 4)', () => {
     expect(legendary.seconds).toBeLessThan(epic.seconds * 0.7);
     expect(legendary.seconds).toBeGreaterThan(80);
     expect(legendary.seconds).toBeLessThan(140);
+  });
+});
+
+describe('Clan Dungeon Raid clearability without BiS', () => {
+  function equipFull(game: Game, level: number, rarity: RarityId, seed: number) {
+    const rng = mulberry32(seed);
+    game.save.level = level;
+    game.save.xp = 0;
+    const gear: Gear = {};
+    for (const slot of SET_SLOTS) {
+      gear[slot] = rollItem(rng, {
+        slot,
+        rarity,
+        gearLevel: level,
+        setId: 'nightscar-regalia',
+      });
+    }
+    game.save.gear = gear;
+    game.save.loadout = [...DEFAULT_LOADOUT.Warrior];
+  }
+
+  async function clearClanDungeon(seed: number, rarity: RarityId, maxSec = 900) {
+    const game = new Game(memoryStorage(), mulberry32(seed));
+    game.pickClass('Warrior');
+    game.devUnlockThroughAct(10);
+    equipFull(game, 19, rarity, seed + 99);
+    game.save.crystals = 500;
+    game.save.keys = 8;
+    expect(await game.createClan('Dungeon Raid Time')).toBeNull();
+    expect(game.startClanDungeonRaid()).toBeNull();
+    expect(game.battle?.raidAllies).toHaveLength(4);
+    let t = 0;
+    const dt = 0.25;
+    while (t < maxSec && game.battle) {
+      game.tick(dt);
+      t += dt;
+    }
+    return { success: game.mode === 'camp' && !game.battle, seconds: t, timedOut: !!game.battle };
+  }
+
+  it('clears Clan Dungeon Raid on a full epic (non-BiS) set with 3 AI allies', async () => {
+    const runs = await Promise.all([11, 29, 47].map((seed) => clearClanDungeon(seed, 'epic')));
+    const wins = runs.filter((r) => r.success && !r.timedOut);
+    expect(wins.length).toBe(runs.length);
   });
 });
 
