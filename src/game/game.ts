@@ -2719,6 +2719,7 @@ export class Game {
     const bought = await buyShopClanChestApi(this.storage);
     if (!bought.ok) return bought.hint || bought.error;
     this.save.gold = bought.gold;
+    this.save.raidGoldSeq = bought.raidGoldSeq;
     this.save.shopClanChestsToday = bought.shopClanChestsToday;
     this.save.shopClanChestDayKey = dayKey();
     this.save.clanCapePity = bought.clanCapePity;
