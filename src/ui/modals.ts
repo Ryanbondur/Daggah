@@ -101,6 +101,7 @@ import {
 import { CLASS_ARMOR_TYPE } from '../data/armor';
 import { CLASS_WEAPON_TYPE } from '../data/weapons';
 import { escapeHtml } from './escape';
+import { raidDuelOpponentLabel } from '../game/raidDuelClient';
 import { ICON } from './svg';
 import { copyTextToClipboard } from './clipboard';
 import {
@@ -3608,8 +3609,12 @@ export function showRaidDuelQueue(ctx: UIContext): void {
   };
 
   const open = (html: string, onDismiss: () => void = leave) => {
-    ctx.openModal(html, { onDismiss });
+    ctx.openModal(html, { onDismiss, className: 'raid-duel-dim' });
   };
+
+  let opponentUserId = '';
+  const foe = (name?: string | null, userId?: string | null) =>
+    raidDuelOpponentLabel(name || opponentName, [matchId, userId || opponentUserId]);
 
   const showResult = (payload: Record<string, unknown>) => {
     stop();
@@ -3621,7 +3626,7 @@ export function showRaidDuelQueue(ctx: UIContext): void {
           winnerUserId?: string | null;
           yourScore?: number | null;
           opponentScore?: number | null;
-          opponent?: { name?: string };
+          opponent?: { name?: string; userId?: string };
           result?: {
             aRace?: number;
             bRace?: number;
@@ -3639,7 +3644,7 @@ export function showRaidDuelQueue(ctx: UIContext): void {
       : match?.winnerUserId
         ? 'Duel resolved'
         : 'Raid duel';
-    const vs = match?.opponent?.name || opponentName;
+    const vs = foe(match?.opponent?.name, match?.opponent?.userId);
     const lines = [
       `vs ${escapeHtml(vs)}`,
       `Race + Raid · ${fmt(match?.yourScore ?? 0)} – ${fmt(match?.opponentScore ?? 0)}`,
@@ -3669,7 +3674,7 @@ export function showRaidDuelQueue(ctx: UIContext): void {
     phase = 'race';
     open(
       paint(
-        `<p class="tagline"><b>Phase 1 · Race the boss gauntlet</b><br>Same three Ascended nodes as ${escapeHtml(opponentName)}. Your class kit, gear, and CP decide the clear.</p>`,
+        `<p class="tagline"><b>Phase 1 · Race the boss gauntlet</b><br>Same three Ascended nodes as ${escapeHtml(foe())}. Your class kit, gear, and CP decide the clear.</p>`,
         `<button type="button" class="btn tan" data-action="raid-duel-forfeit">Forfeit</button>`,
       ),
     );
@@ -3686,7 +3691,7 @@ export function showRaidDuelQueue(ctx: UIContext): void {
     phase = 'raid';
     open(
       paint(
-        `<p class="tagline"><b>Phase 2 · Raid their dungeon</b><br>Assault ${escapeHtml(opponentName)}’s locked kit (CP ${fmt(opponentCp)}) as the dungeon boss. Server verifies the finish.</p>`,
+        `<p class="tagline"><b>Phase 2 · Raid their dungeon</b><br>Assault ${escapeHtml(foe())}’s locked kit (CP ${fmt(opponentCp)}) as the dungeon boss. Server verifies the finish.</p>`,
         `<button type="button" class="btn tan" data-action="raid-duel-forfeit">Forfeit</button>`,
       ),
     );
@@ -3705,7 +3710,7 @@ export function showRaidDuelQueue(ctx: UIContext): void {
     }
     open(
       paint(
-        `<p class="tagline"><b>Waiting on ${escapeHtml(opponentName)}</b><br>Your race + raid are locked. Settle when they finish.</p>`,
+        `<p class="tagline"><b>Waiting on ${escapeHtml(foe())}</b><br>Your race + raid are locked. Settle when they finish.</p>`,
         `<button type="button" class="btn tan" data-action="raid-duel-forfeit">Forfeit</button>`,
       ),
     );
@@ -3720,13 +3725,14 @@ export function showRaidDuelQueue(ctx: UIContext): void {
     }, 2500);
   };
 
-  const showAccept = (name: string, cp: number, stake: number) => {
-    opponentName = name;
+  const showAccept = (name: string, cp: number, stake: number, userId = '') => {
+    opponentUserId = userId;
+    opponentName = raidDuelOpponentLabel(name, [matchId, userId]);
     opponentCp = cp;
     phase = 'accept';
     open(
       paint(
-        `<p class="tagline">Matched vs <b>${escapeHtml(name)}</b><br>CP ${fmt(cp)} · Stake ${fmt(stake)}<br><small>Race their gauntlet, then raid their dungeon.</small></p>`,
+        `<p class="tagline">Matched vs <b>${escapeHtml(opponentName)}</b><br>CP ${fmt(cp)} · Stake ${fmt(stake)}<br><small>Race their gauntlet, then raid their dungeon.</small></p>`,
         `<button type="button" class="btn gold" data-action="raid-duel-accept">Accept</button>
          <button type="button" class="btn tan" data-action="raid-duel-forfeit">Decline</button>`,
       ),
@@ -3765,7 +3771,7 @@ export function showRaidDuelQueue(ctx: UIContext): void {
         }
         open(
           paint(
-            `<p class="tagline">Accepted · waiting for ${escapeHtml(opponentName)}…</p>`,
+            `<p class="tagline">Accepted · waiting for ${escapeHtml(foe())}…</p>`,
             `<button type="button" class="btn tan" data-action="raid-duel-forfeit">Forfeit</button>`,
           ),
         );
@@ -3824,6 +3830,7 @@ export function showRaidDuelQueue(ctx: UIContext): void {
         queued.match.opponent.name,
         queued.match.opponent.cp,
         queued.match.yourEscrow || gate.stakePreview,
+        queued.match.opponent.userId,
       );
       return;
     }
@@ -3843,10 +3850,15 @@ export function showRaidDuelQueue(ctx: UIContext): void {
           matchId = (polled.match as { matchId: string }).matchId;
           const m = polled.match as {
             matchId: string;
-            opponent: { name: string; cp: number };
+            opponent: { name: string; cp: number; userId?: string };
             yourEscrow: number;
           };
-          showAccept(m.opponent.name, m.opponent.cp, m.yourEscrow || gate.stakePreview);
+          showAccept(
+            m.opponent.name,
+            m.opponent.cp,
+            m.yourEscrow || gate.stakePreview,
+            m.opponent.userId,
+          );
         }
       })();
     }, 1500);

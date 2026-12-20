@@ -1,4 +1,7 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { raidDuelOpponentLabel } from '../game/raidDuelClient';
 import { Game } from '../game/game';
 import { SHOP_CLAN_CHEST_DAY_CAP, SHOP_CLAN_CHEST_PRICE } from '../game/shop';
 import { renderAdventure, renderCamp } from './panes';
@@ -55,5 +58,21 @@ describe('Raid duel shop + Adventure entry', () => {
     expect(html).toContain('Raid duel');
     expect(html).toContain('data-action="raid-duel-queue"');
     expect(html).not.toContain('>Locked<');
+  });
+
+  it('shows an opponent name and hides raw match or user ids', () => {
+    expect(raidDuelOpponentLabel('Rowan')).toBe('Rowan');
+    expect(raidDuelOpponentLabel('')).toBe('your opponent');
+    expect(raidDuelOpponentLabel('rdm_303e89aee7de4659b3')).toBe('your opponent');
+    expect(raidDuelOpponentLabel('3a71aac4-cee4-4e0f-b787-1d22c19a1f87')).toBe('your opponent');
+    expect(raidDuelOpponentLabel('Mira', ['Mira'])).toBe('your opponent');
+  });
+
+  it('keeps raid duel sheets opaque with ink text on parchment', () => {
+    const css = readFileSync(resolve(import.meta.dirname, '../style.css'), 'utf8');
+    expect(css).toMatch(/\.dim\.raid-duel-dim\s*\{[^}]*animation:\s*none/s);
+    expect(css).toMatch(/\.dim\.raid-duel-dim\s*\{[^}]*opacity:\s*1/s);
+    expect(css).toMatch(/\.raid-duel-sheet[\s\S]*?color:\s*#1c1814/);
+    expect(css).toMatch(/\.raid-duel-sheet\s*\{[^}]*background-color:\s*#ead9b8/s);
   });
 });
