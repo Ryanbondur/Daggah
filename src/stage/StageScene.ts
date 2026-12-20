@@ -13,6 +13,14 @@ import { isBackdropSource, paintFallbackMedallion } from './textureFallback';
 import { retryImageUrl } from '../ui/safeImage';
 import { campHeroVisual, enemyFaceTowardX, enemyFlipX } from './visual';
 import {
+  heldWeaponArt,
+  heldWeaponCanvasSize,
+  heldWeaponDisplayHeight,
+  heldWeaponTextureKey,
+  paintHeldWeapon,
+  weaponTextureKey,
+} from './heldWeapon';
+import {
   BACKDROP_FILE,
   BG_FLOOR_ANCHOR,
   BG_GROUND_LINE,
@@ -72,6 +80,8 @@ export class StageScene extends Phaser.Scene {
   private unsub: (() => void) | null = null;
   private clock = 0;
   private heroKey = 'hero-warrior';
+  /** Composite key currently painted for the local player's equipped weapon. */
+  private heldKey = '';
   private textureUrls = new Map<string, string>();
   private textureTries = new Map<string, number>();
   /** Keys that failed the one retry. Do not queue them again every frame. */
@@ -173,6 +183,11 @@ export class StageScene extends Phaser.Scene {
     const plan = planStageTextures(this.planInput());
     const sig = texturePlanKey(plan);
     const keep = new Set([...plan.now, ...plan.soon]);
+    const art = heldWeaponArt(this.game_.save.gear.weapon);
+    if (art) {
+      keep.add(weaponTextureKey(art.rel));
+      keep.add(heldWeaponTextureKey(this.game_.save.heroClass, art.rel));
+    }
     this.keepKeys = keep;
     if (sig !== this.planSig) {
       this.planSig = sig;
@@ -187,6 +202,7 @@ export class StageScene extends Phaser.Scene {
     if (this.campProps?.texture?.key === key) return true;
     if (this.hero?.texture?.key === key) return true;
     if (this.heroSleep?.texture?.key === key) return true;
+    if (this.heldKey && key === this.heldKey) return true;
     for (const view of this.enemyViews.values()) if (view.sprite.texture.key === key) return true;
     for (const view of this.pvpViews.values()) if (view.sprite.texture.key === key) return true;
     for (const chip of this.chips) if (chip.img.texture.key === key) return true;
@@ -385,6 +401,67 @@ export class StageScene extends Phaser.Scene {
     if (this.textures.exists(wide)) this.textures.remove(wide);
   }
 
+  /**
+   * Local player texture: class sprite, or a composite with the equipped weapon
+   * when that weapon has dedicated art. Missing art keeps the class default.
+   */
+  private playerTextureKey(): string {
+    const heroClass = this.game_.save.heroClass;
+    const base = heroTextureKey(heroClass);
+    this.heroKey = base;
+    const art = heldWeaponArt(this.game_.save.gear.weapon);
+    if (!art) {
+      this.heldKey = '';
+      return base;
+    }
+    const weaponKey = weaponTextureKey(art.rel);
+    if (!this.textureUrls.has(weaponKey)) this.textureUrls.set(weaponKey, asset(art.rel));
+    this.ensureTextures([base, weaponKey]);
+    if (!this.textureReady(base) || !this.textureReady(weaponKey)) {
+      this.heldKey = '';
+      return base;
+    }
+    const heldKey = heldWeaponTextureKey(heroClass, art.rel);
+    if (this.heldKey !== heldKey || !this.textures.exists(heldKey)) {
+      this.paintHeldTexture(heldKey, heroClass, base, weaponKey);
+    }
+    if (this.textureReady(heldKey)) {
+      this.heldKey = heldKey;
+      return heldKey;
+    }
+    this.heldKey = '';
+    return base;
+  }
+
+  private paintHeldTexture(
+    heldKey: string,
+    heroClass: Game['save']['heroClass'],
+    heroKey: string,
+    weaponKey: string,
+  ): void {
+    const heroSrc = this.textures.get(heroKey).getSourceImage() as CanvasImageSource;
+    const weaponSrc = this.textures.get(weaponKey).getSourceImage() as CanvasImageSource;
+    const size = heldWeaponCanvasSize(heroClass);
+    let canvas = this.textures.exists(heldKey)
+      ? (this.textures.get(heldKey) as Phaser.Textures.CanvasTexture)
+      : this.textures.createCanvas(heldKey, size.w, size.h);
+    if (!canvas) return;
+    if (canvas.width !== size.w || canvas.height !== size.h) canvas.setSize(size.w, size.h);
+    const ctx = canvas.getContext();
+    paintHeldWeapon(ctx, heroClass, heroSrc, weaponSrc);
+    canvas.refresh();
+  }
+
+  private playerDisplaySize(bodyH: number): { w: number; h: number; key: string } {
+    const key = this.playerTextureKey();
+    const heroClass = this.game_.save.heroClass;
+    const h = key.startsWith('held-') ? heldWeaponDisplayHeight(heroClass, bodyH) : bodyH;
+    const aspect = key.startsWith('held-')
+      ? heldWeaponCanvasSize(heroClass).w / heldWeaponCanvasSize(heroClass).h
+      : heroSpriteAspect(heroClass);
+    return { w: h * aspect, h, key };
+  }
+
   /** Pick up a texture that finished after the sprite was created (retry after a failed decode). */
   private bindTexture(sprite: Phaser.GameObjects.Image, key: string): void {
     if (!key || sprite.texture.key === key) return;
@@ -521,10 +598,11 @@ export class StageScene extends Phaser.Scene {
     const sh = H * 0.34;
     const campHero = campHeroVisual(this.game_.save.heroClass);
     this.ensureTextures([campHero.key]);
-    this.bindTexture(this.heroSleep, campHero.key);
+    const shown = this.playerDisplaySize(sh);
+    this.bindTexture(this.heroSleep, shown.key);
     this.heroSleep.setOrigin(0.5, footOriginY(this.heroSleep.texture.key));
     this.heroSleep.setVisible(true);
-    this.heroSleep.setDisplaySize(sh * campHero.aspect, sh);
+    this.heroSleep.setDisplaySize(shown.w, shown.h);
     const hx = W * 0.28;
     this.heroSleep.setPosition(hx, groundY);
     this.heroSleep.y += Math.sin(this.clock * 1.6) * 0.8;
@@ -593,10 +671,11 @@ export class StageScene extends Phaser.Scene {
       this.ensureTextures([want]);
       if (this.textureReady(want)) this.heroKey = want;
     }
-    this.bindTexture(this.hero, this.heroKey);
+    const shown = this.playerDisplaySize(H * 0.34);
+    this.bindTexture(this.hero, shown.key);
 
-    const hH = H * 0.34;
-    const hW = hH * heroSpriteAspect(this.game_.save.heroClass);
+    const hH = shown.h;
+    const hW = shown.w;
     this.hero.setDisplaySize(hW, hH);
     let hx = HERO_X * W;
     let hy = groundY;
@@ -616,12 +695,12 @@ export class StageScene extends Phaser.Scene {
     if (b.buffs.spinT > 0) rot = this.clock * 18;
     this.hero.setPosition(hx, hy);
     this.hero.setRotation(b.buffs.spinT > 0 ? 0 : rot);
-    this.hero.setOrigin(0.5, footOriginY(this.heroKey));
+    this.hero.setOrigin(0.5, footOriginY(this.hero.texture.key));
     if (b.heroHitFlash > 0) this.hero.setTint(0xff7777);
     else this.hero.clearTint();
     this.hero.setAlpha(b.state === 'defeat' ? 0.5 : 1);
 
-    const heroTop = spriteTopY(hy, hH, this.heroKey);
+    const heroTop = spriteTopY(hy, hH, this.hero.texture.key);
     this.drawHeroBar(b, hx, heroTop, H);
     this.drawBuffs(b, hx, heroTop, H);
     this.drawHeroFx(b, hx, hy, hH, W, H);
@@ -705,8 +784,12 @@ export class StageScene extends Phaser.Scene {
     H: number,
     groundY: number,
   ): void {
-    const hH = H * 0.22;
-    const hW = hH * heroSpriteAspect(a.heroClass);
+    const bodyH = H * 0.22;
+    const shown = a.isPlayer
+      ? this.playerDisplaySize(bodyH)
+      : { w: bodyH * heroSpriteAspect(a.heroClass), h: bodyH, key: `hero-${a.heroClass.toLowerCase()}` };
+    const hH = shown.h;
+    const hW = shown.w;
     let x = a.x * W;
     let y = groundY;
     let rot = 0;
@@ -719,7 +802,7 @@ export class StageScene extends Phaser.Scene {
       }
     }
     const s = view.sprite;
-    this.bindTexture(s, `hero-${a.heroClass.toLowerCase()}`);
+    this.bindTexture(s, shown.key);
     s.setDisplaySize(hW, hH);
     s.setPosition(x, y);
     s.setRotation(rot);
@@ -743,7 +826,7 @@ export class StageScene extends Phaser.Scene {
     const bw = Math.max(H * 0.11, hW * 0.72);
     const bh = H * 0.018;
     const bx = x - bw / 2;
-    const by = spriteTopY(y, hH, `hero-${a.heroClass.toLowerCase()}`) - H * 0.015;
+    const by = spriteTopY(y, hH, s.texture.key) - H * 0.015;
     bar.fillStyle(0x120808, 0.92);
     bar.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
     bar.fillStyle(0xd23030, 1);
@@ -1091,8 +1174,12 @@ export class StageScene extends Phaser.Scene {
     H: number,
     groundY: number,
   ): void {
-    const hH = H * 0.22;
-    const hW = hH * heroSpriteAspect(f.heroClass);
+    const bodyH = H * 0.22;
+    const shown = f.isPlayer
+      ? this.playerDisplaySize(bodyH)
+      : { w: bodyH * heroSpriteAspect(f.heroClass), h: bodyH, key: `hero-${f.heroClass.toLowerCase()}` };
+    const hH = shown.h;
+    const hW = shown.w;
     let x = f.x * W;
     let y = groundY;
     let rot = 0;
@@ -1106,7 +1193,7 @@ export class StageScene extends Phaser.Scene {
       }
     }
     const s = view.sprite;
-    this.bindTexture(s, `hero-${f.heroClass.toLowerCase()}`);
+    this.bindTexture(s, shown.key);
     s.setDisplaySize(hW, hH);
     s.setPosition(x, y);
     s.setRotation(rot);
@@ -1131,7 +1218,7 @@ export class StageScene extends Phaser.Scene {
     const bw = Math.max(H * 0.11, hW * 0.72);
     const bh = H * 0.018;
     const bx = x - bw / 2;
-    const by = spriteTopY(y, hH, `hero-${f.heroClass.toLowerCase()}`) - H * 0.015;
+    const by = spriteTopY(y, hH, s.texture.key) - H * 0.015;
     bar.fillStyle(0x120808, 0.92);
     bar.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
     bar.fillStyle(f.team === 'ally' ? 0xd23030 : 0xe8742a, 1);
