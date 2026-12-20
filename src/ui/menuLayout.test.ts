@@ -67,6 +67,11 @@ describe('menu layout pass', () => {
     const shop = renderCamp(ctx(game, { campPane: 'shop' }));
     expect(shop).toContain('Daily Merchant');
     expect(shop).not.toContain('resets midnight');
+    expect(shop).toContain('shop-offer-name');
+    expect(shop).not.toMatch(/shop-offer-name" style="color:/);
+    expect(css).toMatch(/\.shop-offer-name\s*\{[^}]*color:\s*#1a1612/s);
+    expect(css).toMatch(/\.shop-offer-price\s*\{[^}]*color:\s*#2a1608/s);
+    expect(css).not.toMatch(/\.shop-offer\.is-dim\s*\{[^}]*opacity:\s*0\.55/s);
   });
 
   it('gives scrolling panes room above the raised battle control', () => {
@@ -77,6 +82,7 @@ describe('menu layout pass', () => {
     expect(css).toMatch(/\.adventure-tab\.pane-inner\.scroll\s*\{[^}]*padding-bottom:\s*max\(72px,\s*18cqw\)/s);
     expect(css).toMatch(/#frame\.landscape-phone\s+\.clan-secs\s*\{[^}]*repeat\(4,\s*minmax\(0,\s*1fr\)\)/s);
     expect(css).toMatch(/\.clan-join-actions\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(0,\s*1fr\)/s);
+    expect(css).toMatch(/\.clan-tab\.pane-inner\.scroll\s*\{[^}]*padding-bottom:\s*max\(72px,\s*18cqw\)/s);
   });
 
   it('keeps sheet footers from shrinking under the scrolling body', () => {

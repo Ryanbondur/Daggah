@@ -32,14 +32,16 @@ describe('gear round buttons', () => {
     expect(html).toContain('aria-label="Arsenal"');
     expect(html).toContain('title="Arsenal"');
     expect(html).not.toContain('round-cap');
-    expect(html).toContain(ICON.anvil);
+    expect(html).toContain('ui/anvil.webp');
     expect(html).toContain('aria-label="Bag"');
     expect(html).toContain('title="Bag"');
-    expect(html).toContain(ICON.bag);
+    expect(html).toContain('ui/bag.webp');
     expect(html).toContain('aria-label="Hero"');
-    expect(html).toContain(ICON.hero);
+    expect(html).toContain('ui/hero.webp');
     expect(html).toContain('aria-label="Settings"');
-    expect(html).toContain(ICON.settings);
+    expect(html).toContain('ui/settings.webp');
+    expect(html).toContain('ui/quest-hub.webp');
+    expect(html).toContain('ui/chest.webp');
     expect(html).not.toContain('aria-label="Last fight"');
   });
 
@@ -59,7 +61,7 @@ describe('gear round buttons', () => {
     expect(html).toContain('aria-label="Last fight"');
     expect(html).toContain('title="Last fight: Act 1-1 Hollow Road"');
     expect(html).not.toContain('>Recap<');
-    expect(html).toContain(ICON.swords);
+    expect(html).toContain('ui/swords.webp');
   });
 
   it('uses a swap glyph and Kits label when Arsenal is off', () => {
@@ -70,7 +72,7 @@ describe('gear round buttons', () => {
     expect(html).toContain('title="Gear kits"');
     expect(html).not.toContain('>Kits<');
     expect(html).toContain(ICON.swap);
-    expect(html).not.toContain(ICON.anvil);
+    expect(html).not.toContain('ui/anvil.webp');
   });
 });
 
@@ -97,6 +99,6 @@ describe('other icon buttons', () => {
     expect(skills).toContain('title="Empty skill slot"');
     const adventure = renderAdventure(ctx(game));
     expect(adventure).toContain('aria-label="Arsenal"');
-    expect(adventure).toContain(ICON.anvil);
+    expect(adventure).toContain('ui/anvil.webp');
   });
 });

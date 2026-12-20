@@ -1039,6 +1039,11 @@ button {
   padding-bottom: max(72px, 18cqw);
   scroll-padding-bottom: max(72px, 18cqw);
 }
+/* Last Services tiles, including the Quest Hub plate, must clear the nav after scroll. */
+.clan-tab.pane-inner.scroll {
+  padding-bottom: max(72px, 18cqw);
+  scroll-padding-bottom: max(72px, 18cqw);
+}
 .adventure-tab .act-head.act-head-btn {
   min-height: max(40px, 7cqw);
 }
@@ -1056,6 +1061,17 @@ button {
 .pane-inner.pane-shop {
   overflow: hidden;
   padding-bottom: max(10px, 2cqw);
+}
+.pane-shop .shop-offer {
+  padding: 4px 4px 5px;
+  gap: 1px;
+}
+.pane-shop .shop-offer-icon {
+  width: 24px;
+  height: 24px;
+}
+.pane-shop .shop-list {
+  padding-bottom: max(12px, 3cqw);
 }
 .gear-grid {
   position: relative;
@@ -1496,9 +1512,11 @@ button {
   display: grid;
   place-items: center;
 }
-.round-btn svg {
+.round-btn svg,
+.round-btn img {
   width: 62%;
   height: 62%;
+  object-fit: contain;
 }
 .round-btn.bag {
   box-shadow: 0 0 0 0.45cqw #e8962f, inset 0 0 1cqw rgba(0, 0, 0, 0.6);
@@ -3050,8 +3068,8 @@ button {
   font: inherit;
   box-sizing: border-box;
 }
-.shop-offer.is-dim {
-  opacity: 0.55;
+.shop-offer.is-dim .shop-offer-icon {
+  opacity: 0.72;
 }
 .shop-offer.sold-out,
 .shop-offer[aria-disabled='true'] {
@@ -3069,18 +3087,19 @@ button {
   display: block;
   width: 100%;
   font-family: var(--font-title);
-  font-size: 11px;
+  font-size: max(13px, min(3.2cqw, 15px));
   font-weight: 800;
-  line-height: 1.1;
+  line-height: 1.15;
   letter-spacing: 0.01em;
+  color: #1a1612;
 }
 .shop-offer-meta {
   display: block;
   width: 100%;
-  font-size: 9px;
+  font-size: max(10px, min(2.4cqw, 12px));
   line-height: 1.15;
-  color: #5a5348;
-  font-weight: 600;
+  color: #3a342c;
+  font-weight: 700;
 }
 .shop-offer-price {
   display: inline-flex;
@@ -3090,11 +3109,11 @@ button {
   margin-top: 2px;
   padding: 3px 7px;
   font-family: var(--font-num);
-  font-size: 12px;
-  font-weight: 400;
-  color: #6a3a12;
-  background: rgba(255, 248, 220, 0.7);
-  border: 1px solid #a87828;
+  font-size: max(13px, min(3cqw, 15px));
+  font-weight: 800;
+  color: #2a1608;
+  background: #fff6dc;
+  border: 1px solid #7a4e16;
   border-radius: 6px;
 }
 .shop-offer-price img {
@@ -5166,9 +5185,11 @@ button.lb-row.tap:focus-visible {
   align-items: center;
   gap: 0.6cqw;
 }
-.loadout-bar .chip svg {
+.loadout-bar .chip svg,
+.loadout-bar .chip img {
   width: 3.4cqw;
   height: 3.4cqw;
+  object-fit: contain;
 }
 .loadout-row {
   align-items: center;
@@ -6445,6 +6466,10 @@ img.safe-img:not([data-ok]) {
   #frame.landscape-phone .pane-inner.scroll {
     padding-bottom: max(28px, 7cqh);
   }
+  #frame.landscape-phone .clan-tab.pane-inner.scroll {
+    padding-bottom: max(48px, 12cqh);
+    scroll-padding-bottom: max(48px, 12cqh);
+  }
   #frame.landscape-phone .pane-inner.scroll:has(.gear-grid) {
     gap: 4px;
     padding-bottom: 6px;
@@ -6466,6 +6491,28 @@ img.safe-img:not([data-ok]) {
   }
   #frame.landscape-phone .pane-inner.pane-shop {
     padding-bottom: max(12px, 2.5cqh);
+  }
+  #frame.landscape-phone .camp-shop {
+    gap: 4px;
+  }
+  #frame.landscape-phone .shop-offer {
+    padding: 3px 3px 4px;
+    gap: 1px;
+  }
+  #frame.landscape-phone .shop-offer-icon {
+    width: 22px;
+    height: 22px;
+  }
+  #frame.landscape-phone .shop-offer-name {
+    font-size: 12px;
+  }
+  #frame.landscape-phone .shop-offer-meta {
+    font-size: 10px;
+  }
+  #frame.landscape-phone .shop-offer-price {
+    margin-top: 1px;
+    padding: 2px 6px;
+    font-size: 12px;
   }
   #frame.landscape-phone .camp-sub {
     font-size: max(13px, min(2.8cqw, 15px));

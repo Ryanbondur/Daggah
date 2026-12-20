@@ -199,6 +199,10 @@ describe('image diet', () => {
     walk('icons/weapons', 152);
     const quest = publicAssetSize('ui/quest-hub.webp');
     expect(Math.max(quest.w, quest.h)).toBeLessThanOrEqual(256);
+    for (const name of ['anvil', 'bag', 'chest', 'hero', 'settings', 'swords']) {
+      const icon = publicAssetSize(`ui/${name}.webp`);
+      expect(Math.max(icon.w, icon.h), name).toBeLessThanOrEqual(112);
+    }
     const token = publicAssetSize('ui/clan-token.webp');
     expect(Math.max(token.w, token.h)).toBeLessThanOrEqual(96);
     expect(tooBig, tooBig.join('\n')).toEqual([]);

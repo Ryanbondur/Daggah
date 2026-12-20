@@ -438,6 +438,13 @@ def main() -> None:
     slice_sheet("icons-skills-ranger", "icons/skills", SKILLS_RANGER, SKILL_ICON_MAX, dilate=6)
     slice_sheet("icons-skills-rogue", "icons/skills", SKILLS_ROGUE, SKILL_ICON_MAX, dilate=6)
     slice_sheet("icons-nav", "icons/nav", NAV, NAV_ICON_MAX)
+    single("ui-gold", "icons/nav/gold.webp", NAV_ICON_MAX, ICON_WEBP_QUALITY)
+    single("ui-anvil", "ui/anvil.webp", NAV_ICON_MAX, ICON_WEBP_QUALITY)
+    single("ui-bag", "ui/bag.webp", NAV_ICON_MAX, ICON_WEBP_QUALITY)
+    single("ui-chest", "ui/chest.webp", NAV_ICON_MAX, ICON_WEBP_QUALITY)
+    single("ui-hero", "ui/hero.webp", NAV_ICON_MAX, ICON_WEBP_QUALITY)
+    single("ui-settings", "ui/settings.webp", NAV_ICON_MAX, ICON_WEBP_QUALITY)
+    single("ui-swords", "ui/swords.webp", NAV_ICON_MAX, ICON_WEBP_QUALITY)
     process_capes()
     process_weapons()
     process_armor()
@@ -448,6 +455,7 @@ def main() -> None:
     single("ui-clan-token", "ui/clan-token.webp", TOKEN_ICON_MAX, ICON_WEBP_QUALITY)
     single("ui-clan-hall", "ui/clan-hall.webp", 220)
     single("ui-season-board", "ui/season-board.webp", 220)
+    single("ui-quest-hub", "ui/quest-hub.webp", 256)
 
     # Seamless UI textures (no chroma key). CSS imports src/assets/ui only.
     # public/assets/ui/tex-*.jpg was a duplicate nothing requested.

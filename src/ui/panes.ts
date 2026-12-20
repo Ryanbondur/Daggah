@@ -94,6 +94,11 @@ function campSubTabs(active: CampPane): string {
     .join('')}</div>`;
 }
 
+/** Painted Camp utility art. SVG glyphs stay for combat chrome. */
+function menuArt(name: 'anvil' | 'bag' | 'chest' | 'hero' | 'settings' | 'swords' | 'quest-hub'): string {
+  return safeImg(asset(`ui/${name}.webp`), { width: 64, height: 64 });
+}
+
 /** Round icon button. The name is the tooltip and the screen-reader label, not text on the disc. */
 function roundIconButton(opts: {
   action: string;
@@ -127,7 +132,7 @@ function renderCampGear(ctx: UIContext): string {
         className: 'last-fight-btn',
         label: 'Last fight',
         title: `Last fight: ${g.lastFight.title}`,
-        icon: ICON.swords,
+        icon: menuArt('swords'),
       })
     : '';
   const arsenal = g.simplifiedMenus
@@ -135,7 +140,7 @@ function renderCampGear(ctx: UIContext): string {
         action: 'gear-hub',
         label: 'Arsenal',
         title: 'Arsenal',
-        icon: ICON.anvil,
+        icon: menuArt('anvil'),
       })
     : roundIconButton({
         action: 'gear-loadouts',
@@ -152,25 +157,25 @@ function renderCampGear(ctx: UIContext): string {
       action: 'quest-hub',
       className: questPing ? 'ready' : '',
       label: 'Quests',
-      icon: ICON.quest,
+      icon: menuArt('quest-hub'),
       extra: questPing ? '<span class="badge">!</span>' : '',
     }),
     roundIconButton({
       action: 'camp-chest',
       className: chestReady ? 'ready' : '',
       label: 'Camp chest',
-      icon: ICON.chest,
+      icon: menuArt('chest'),
       extra: chestReady ? '<span class="badge">!</span>' : '',
     }),
     roundIconButton({
       action: 'bag',
       className: 'bag',
       label: 'Bag',
-      icon: ICON.bag,
+      icon: menuArt('bag'),
       extra: bagBadge,
     }),
-    roundIconButton({ action: 'hero', label: 'Hero', icon: ICON.hero }),
-    roundIconButton({ action: 'settings', label: 'Settings', icon: ICON.settings }),
+    roundIconButton({ action: 'hero', label: 'Hero', icon: menuArt('hero') }),
+    roundIconButton({ action: 'settings', label: 'Settings', icon: menuArt('settings') }),
   ].filter(Boolean);
   /* 6 buttons pack as 3×2; 7 (with Last fight) pack as 3 + 3 + 1. */
   const utilCols = 3;
@@ -206,7 +211,7 @@ function renderCampShop(ctx: UIContext): string {
         <div class="shop-offer${unaffordable ? ' is-dim' : ''}${sold ? ' sold-out' : ''}" role="button" tabindex="${sold ? '-1' : '0'}"
           data-action="shop-buy" data-i="${o.index}" ${sold ? 'aria-disabled="true"' : ''}>
           ${safeImg(itemIcon(o.item), { className: 'shop-offer-icon', width: 64, height: 64 })}
-          <b class="shop-offer-name" style="color:${rarity.color}">${escapeHtml(o.item.name)}</b>
+          <b class="shop-offer-name">${escapeHtml(o.item.name)}</b>
           <small class="shop-offer-meta">${escapeHtml(rarity.label)}${escapeHtml(setLabel)} · Lv.${o.item.gearLevel}</small>
           ${priceHtml}
         </div>
@@ -479,7 +484,7 @@ function gearLoadoutQuickBar(ctx: UIContext): string {
     .filter(Boolean)
     .join('');
   const manage = g.simplifiedMenus
-    ? `<button type="button" class="chip" data-action="gear-hub" aria-label="Arsenal" title="Arsenal">${ICON.anvil} Arsenal</button>`
+    ? `<button type="button" class="chip" data-action="gear-hub" aria-label="Arsenal" title="Arsenal">${menuArt('anvil')} Arsenal</button>`
     : `<button type="button" class="chip" data-action="gear-loadouts" aria-label="Gear kits" title="Gear kits">${ICON.swap} Loadouts</button>`;
   return `<div class="loadout-bar" role="group" aria-label="Gear loadouts">
     ${manage}

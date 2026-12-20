@@ -6,7 +6,6 @@ import type { Storage } from '../game/state';
 import type { UIContext } from './context';
 import { showHero } from './modals';
 import { renderCamp } from './panes';
-import { ICON } from './svg';
 import { CLASS_PLAYSTYLES } from '../data/skills';
 
 function memoryStorage(): Storage {
@@ -41,7 +40,7 @@ describe('Hero stats button and full sheet', () => {
     const html = renderCamp(ctx(new Game(memoryStorage()), document.createElement('div')));
     expect(html).toContain('data-action="hero"');
     expect(html).toContain('aria-label="Hero"');
-    expect(html).toContain(ICON.hero);
+    expect(html).toContain('ui/hero.webp');
     expect(html).toContain('gear-combat-readout');
     expect(html).toContain('>Combat Power</span>');
   });
