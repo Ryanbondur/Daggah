@@ -3714,7 +3714,7 @@ export function showRaidDuelQueue(ctx: UIContext): void {
           showResult(st as unknown as Record<string, unknown>);
         }
       })();
-    }, 1200);
+    }, 2500);
   };
 
   const showAccept = (name: string, cp: number, stake: number) => {
@@ -3785,7 +3785,7 @@ export function showRaidDuelQueue(ctx: UIContext): void {
               await runPhases(matchId);
             }
           })();
-        }, 1000);
+        }, 2000);
       })();
       return;
     }
@@ -3846,6 +3846,6 @@ export function showRaidDuelQueue(ctx: UIContext): void {
           showAccept(m.opponent.name, m.opponent.cp, m.yourEscrow || gate.stakePreview);
         }
       })();
-    }, 1000);
+    }, 1500);
   })();
 }
