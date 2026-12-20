@@ -260,17 +260,17 @@ export async function PUT(request: Request): Promise<Response> {
       const userId = owner.ownerKey.startsWith('user:') ? owner.ownerKey.slice('user:'.length) : null;
       let openEscrow = false;
       if (userId) {
+        // Hold gold until the match ledger is marked settled, even if status
+        // already flipped to void before the refund finished.
         const held = await q<{ match_id: string }>(
           `select l.match_id from raid_duel_ledger l
-           join raid_duel_matches m on m.id = l.match_id
            where l.user_id = $1 and l.kind = 'escrow'
-             and m.status = any($2::text[])
              and not exists (
                select 1 from raid_duel_ledger s
                where s.match_id = l.match_id and s.kind = 'settle_marker'
              )
            limit 1`,
-          [userId, ['pending_accept', 'active', 'settling']],
+          [userId],
         );
         openEscrow = !!held[0];
       }

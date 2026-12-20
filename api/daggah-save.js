@@ -2635,6 +2635,49 @@ function asInt(v, fallback = 0) {
 function asDay(v, fallback) {
   return typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : fallback;
 }
+function itemId(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const id = value.id;
+  return typeof id === "string" && id.length > 0 ? id : null;
+}
+function collectOwnedIds(save, into) {
+  const pending = Array.isArray(save.pending) ? save.pending : [];
+  const bag = Array.isArray(save.bag) ? save.bag : [];
+  for (const item of [...pending, ...bag]) {
+    const id = itemId(item);
+    if (id) into.add(id);
+  }
+  const gear = save.gear;
+  if (gear && typeof gear === "object" && !Array.isArray(gear)) {
+    for (const item of Object.values(gear)) {
+      const id = itemId(item);
+      if (id) into.add(id);
+    }
+  }
+}
+function keepServerGrantedLoot(out, existing) {
+  if (!existing) return;
+  const cloudPending = Array.isArray(existing.pending) ? existing.pending : [];
+  if (cloudPending.length === 0) {
+    if (existing.clanCapePity != null) {
+      out.clanCapePity = Math.max(asInt(out.clanCapePity), asInt(existing.clanCapePity));
+    }
+    return;
+  }
+  const owned = /* @__PURE__ */ new Set();
+  collectOwnedIds(out, owned);
+  const incomingPending = Array.isArray(out.pending) ? [...out.pending] : [];
+  for (const item of cloudPending) {
+    const id = itemId(item);
+    if (id && owned.has(id)) continue;
+    if (id) owned.add(id);
+    incomingPending.push(item);
+  }
+  out.pending = incomingPending;
+  if (existing.clanCapePity != null) {
+    out.clanCapePity = Math.max(asInt(out.clanCapePity), asInt(existing.clanCapePity));
+  }
+}
 function mergeRaidDuelAuthoritativeSave(incoming, existing, wallet, today, opts = {}) {
   const out = { ...incoming };
   const clientSeq = asInt(incoming.raidGoldSeq);
@@ -2657,6 +2700,7 @@ function mergeRaidDuelAuthoritativeSave(incoming, existing, wallet, today, opts 
     out.shopClanChestDayKey = wallet.dayKey || today;
     mergedGold = true;
     reason = "stale_raid_gold_seq";
+    keepServerGrantedLoot(out, existing);
     return { save: out, mergedGold, reason, ackGold: false };
   }
   out.raidGoldSeq = wallet.goldSeq;
@@ -2694,6 +2738,7 @@ function mergeRaidDuelAuthoritativeSave(incoming, existing, wallet, today, opts 
     out.shopClanChestsToday = wallet.shopChestsToday;
     out.shopClanChestDayKey = walletDay;
   }
+  if (holdGold) keepServerGrantedLoot(out, existing);
   return { save: out, mergedGold, reason, ackGold };
 }
 function clampSuspiciousGoldGain(incomingGold, existingGold, opts = {}) {
@@ -2961,15 +3006,13 @@ async function PUT(request) {
       if (userId) {
         const held = await q(
           `select l.match_id from raid_duel_ledger l
-           join raid_duel_matches m on m.id = l.match_id
            where l.user_id = $1 and l.kind = 'escrow'
-             and m.status = any($2::text[])
              and not exists (
                select 1 from raid_duel_ledger s
                where s.match_id = l.match_id and s.kind = 'settle_marker'
              )
            limit 1`,
-          [userId, ["pending_accept", "active", "settling"]]
+          [userId]
         );
         openEscrow = !!held[0];
       }

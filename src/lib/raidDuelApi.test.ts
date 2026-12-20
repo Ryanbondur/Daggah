@@ -6,6 +6,7 @@ import { SESSION_HEADER, ownerKeyForUser, resetRateLimitsForTests } from './auth
 import { dbMode, sql } from './db';
 import { resetPgliteForTests } from './dbPglite';
 import { upsertSave } from './saves';
+import { recordPairFight, rematchFightCount } from '../../api/_lib/raidDuelStore';
 import { csrfTestHeaders } from './csrfTest';
 import { starterGear } from '../data/gear';
 import { DEFAULT_LOADOUT } from '../data/skills';
@@ -90,6 +91,15 @@ async function readGold(userId: string): Promise<number> {
   );
   const save = JSON.parse(rows[0]!.payload) as { gold: number };
   return save.gold;
+}
+
+async function readPendingIds(userId: string): Promise<string[]> {
+  const rows = await sql<{ payload: string }>(
+    `select payload from saves where owner_key = $1`,
+    [ownerKeyForUser(userId)],
+  );
+  const save = JSON.parse(rows[0]!.payload) as { pending?: Array<{ id?: string }> };
+  return (save.pending ?? []).map((item) => item.id).filter((id): id is string => !!id);
 }
 
 describe('raid duel API (PGlite)', () => {
@@ -223,6 +233,9 @@ describe('raid duel API (PGlite)', () => {
     expect(againBody.match?.youAreA).toBe(sides[0]!.user_a === b.userId);
     expect(await readGold(a.userId)).toBe(goldA1);
     expect(await readGold(b.userId)).toBe(goldB1);
+    expect(await rematchFightCount(a.userId, b.userId)).toBe(1);
+    await recordPairFight(a.userId, b.userId, matchId);
+    expect(await rematchFightCount(a.userId, b.userId)).toBe(1);
 
     // Waiter who finished first polls status after the peer settled.
     const wait = await postRaid(a.token, { action: 'status', matchId });
@@ -462,9 +475,15 @@ describe('raid duel API (PGlite)', () => {
     await seedSave(a.userId, { gold: 50_000 });
     const buy = await postRaid(a.token, { action: 'buy-shop-clan-chest' });
     expect(buy.status).toBe(200);
-    const bought = (await buy.json()) as { gold: number; raidGoldSeq: number };
+    const bought = (await buy.json()) as {
+      gold: number;
+      raidGoldSeq: number;
+      item?: { id: string };
+    };
     expect(bought.gold).toBe(50_000 - RAID_DUEL_SHOP_CHEST_PRICE);
     expect(bought.raidGoldSeq).toBeGreaterThan(0);
+    expect(bought.item?.id).toBeTruthy();
+    expect(await readPendingIds(a.userId)).toContain(bought.item!.id);
 
     const put = await savePut(
       new Request('http://local/api/daggah-save?force=1', {
@@ -487,8 +506,10 @@ describe('raid duel API (PGlite)', () => {
     );
     expect([200, 204]).toContain(put.status);
     expect(await readGold(a.userId)).toBe(bought.gold);
+    expect(await readPendingIds(a.userId)).toContain(bought.item!.id);
 
-    // Honest ack, then PvE gain is allowed again.
+    // Honest ack, then PvE gain is allowed again. An ack that omits pending
+    // must not delete the chest the server already granted.
     const ack = await savePut(
       new Request('http://local/api/daggah-save?force=1', {
         method: 'PUT',
@@ -509,6 +530,7 @@ describe('raid duel API (PGlite)', () => {
       }),
     );
     expect([200, 204]).toContain(ack.status);
+    expect(await readPendingIds(a.userId)).toContain(bought.item!.id);
     const pve = await savePut(
       new Request('http://local/api/daggah-save?force=1', {
         method: 'PUT',
@@ -530,5 +552,90 @@ describe('raid duel API (PGlite)', () => {
     );
     expect([200, 204]).toContain(pve.status);
     expect(await readGold(a.userId)).toBe(bought.gold + 250);
+  });
+
+  it('bad kits refund escrow before the match is marked void', async () => {
+    const a = await register('raid_kit_a');
+    const b = await register('raid_kit_b');
+    await seedSave(a.userId, { gold: 40_000, clanCode: 'KIT001' });
+    await seedSave(b.userId, { gold: 40_000, clanCode: 'KIT002' });
+    await postRaid(a.token, { action: 'enqueue' });
+    const qb = await postRaid(b.token, { action: 'enqueue' });
+    const matched = (await qb.json()) as { match?: { matchId: string } };
+    const matchId = matched.match!.matchId;
+    await postRaid(a.token, { action: 'accept', matchId });
+    await postRaid(b.token, { action: 'accept', matchId });
+    const escrowedA = await readGold(a.userId);
+    const escrowedB = await readGold(b.userId);
+    expect(escrowedA).toBeLessThan(40_000);
+    expect(escrowedB).toBeLessThan(40_000);
+
+    await sql(`update raid_duel_matches set kit_a = '{}' where id = $1`, [matchId]);
+    for (const phase of ['race', 'raid'] as const) {
+      await postRaid(a.token, { action: 'report-phase', matchId, phase });
+      const res = await postRaid(b.token, { action: 'report-phase', matchId, phase });
+      if (phase === 'raid') {
+        const body = (await res.json()) as { status: string; gold?: number };
+        expect(body.status).toBe('void');
+        expect(body.gold).toBe(40_000);
+      }
+    }
+    expect(await readGold(a.userId)).toBe(40_000);
+    expect(await readGold(b.userId)).toBe(40_000);
+    const marker = await sql<{ kind: string }>(
+      `select kind from raid_duel_ledger where match_id = $1 and kind = 'settle_marker'`,
+      [matchId],
+    );
+    expect(marker.length).toBe(1);
+  });
+
+  it('recovers escrow when a match was voided before the refund', async () => {
+    const a = await register('raid_void_a');
+    const b = await register('raid_void_b');
+    await seedSave(a.userId, { gold: 40_000, clanCode: 'VOID01' });
+    await seedSave(b.userId, { gold: 40_000, clanCode: 'VOID02' });
+    await postRaid(a.token, { action: 'enqueue' });
+    const qb = await postRaid(b.token, { action: 'enqueue' });
+    const matched = (await qb.json()) as { match?: { matchId: string } };
+    const matchId = matched.match!.matchId;
+    await postRaid(a.token, { action: 'accept', matchId });
+    await postRaid(b.token, { action: 'accept', matchId });
+    expect(await readGold(a.userId)).toBeLessThan(40_000);
+
+    // Simulate the old crash: status flipped to void, refund never ran.
+    await sql(
+      `update raid_duel_matches set status = 'void', settled_at = now() where id = $1`,
+      [matchId],
+    );
+    const forged = await savePut(
+      new Request('http://local/api/daggah-save?force=1', {
+        method: 'PUT',
+        headers: {
+          'content-type': 'application/json',
+          ...csrfTestHeaders(),
+          [SESSION_HEADER]: a.token,
+        },
+        body: JSON.stringify({
+          version: 3,
+          heroClass: 'Warrior',
+          level: 18,
+          gold: 40_000,
+          raidGoldSeq: 99,
+          stagesCleared: 45,
+          savedAt: Date.now() + 90_000,
+        }),
+      }),
+    );
+    expect([200, 204]).toContain(forged.status);
+    // Escrow stays held until the unmarked void is refunded.
+    expect(await readGold(a.userId)).toBeLessThan(40_000);
+
+    const status = await postRaid(a.token, { action: 'status', matchId });
+    expect(status.status).toBe(200);
+    const body = (await status.json()) as { status: string; gold?: number };
+    expect(body.status).toBe('void');
+    expect(body.gold).toBe(40_000);
+    expect(await readGold(a.userId)).toBe(40_000);
+    expect(await readGold(b.userId)).toBe(40_000);
   });
 });

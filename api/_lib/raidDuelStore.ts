@@ -10,7 +10,7 @@ import {
 } from '../../src/game/raidDuel';
 import { matchBandTitle } from '../../src/game/clanBrackets';
 import { randomBytes, randomUUID } from './webCrypto';
-import { sql } from './db';
+import { sql, withTransaction } from './db';
 
 export type RaidQueueRow = {
   user_id: string;
@@ -441,37 +441,66 @@ export async function rematchFightCount(userA: string, userB: string): Promise<n
   return Math.max(0, Math.floor(Number(row.fight_count) || 0));
 }
 
+export async function matchHasSettleMarker(matchId: string): Promise<boolean> {
+  const rows = await sql<{ ok: number }>(
+    `select 1 as ok from raid_duel_ledger
+     where match_id = $1 and kind = 'settle_marker' limit 1`,
+    [matchId],
+  );
+  return !!rows[0];
+}
+
 export async function recordPairFight(
   userA: string,
   userB: string,
   matchId: string,
 ): Promise<number> {
   const [lo, hi] = pairKey(userA, userB);
-  const prior = await rematchFightCount(userA, userB);
-  const next = prior + 1;
-  if (prior === 0) {
-    await sql(
-      `insert into raid_duel_pair_history
-         (user_lo, user_hi, fight_count, window_started_at, last_match_id, updated_at)
-       values ($1,$2,$3, now(), $4, now())
-       on conflict (user_lo, user_hi) do update set
-         fight_count = $3,
-         window_started_at = now(),
-         last_match_id = $4,
-         updated_at = now()`,
-      [lo, hi, next, matchId],
+  return withTransaction(async (q) => {
+    const existing = await q<{
+      fight_count: number;
+      last_match_id: string | null;
+      window_started_at: string | Date;
+    }>(
+      `select fight_count, last_match_id, window_started_at from raid_duel_pair_history
+       where user_lo = $1 and user_hi = $2 limit 1 for update`,
+      [lo, hi],
     );
-  } else {
-    await sql(
-      `update raid_duel_pair_history set
-         fight_count = $3,
-         last_match_id = $4,
-         updated_at = now()
-       where user_lo = $1 and user_hi = $2`,
-      [lo, hi, next, matchId],
-    );
-  }
-  return next;
+    const row = existing[0];
+    // Settle reclaim can re-enter after the fight was already counted.
+    if (row?.last_match_id === matchId) {
+      return Math.max(0, Math.floor(Number(row.fight_count) || 0));
+    }
+    const age = row ? Date.now() - asTime(row.window_started_at) : Number.POSITIVE_INFINITY;
+    const prior =
+      !row || age > 24 * 60 * 60 * 1000
+        ? 0
+        : Math.max(0, Math.floor(Number(row.fight_count) || 0));
+    const next = prior + 1;
+    if (prior === 0) {
+      await q(
+        `insert into raid_duel_pair_history
+           (user_lo, user_hi, fight_count, window_started_at, last_match_id, updated_at)
+         values ($1,$2,$3, now(), $4, now())
+         on conflict (user_lo, user_hi) do update set
+           fight_count = $3,
+           window_started_at = now(),
+           last_match_id = $4,
+           updated_at = now()`,
+        [lo, hi, next, matchId],
+      );
+    } else {
+      await q(
+        `update raid_duel_pair_history set
+           fight_count = $3,
+           last_match_id = $4,
+           updated_at = now()
+         where user_lo = $1 and user_hi = $2`,
+        [lo, hi, next, matchId],
+      );
+    }
+    return next;
+  });
 }
 
 export function payoutMulForMatch(opts: {

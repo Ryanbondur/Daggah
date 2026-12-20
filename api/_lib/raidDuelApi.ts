@@ -36,6 +36,7 @@ import {
   getRaidMatch,
   getRaidQueue,
   markForfeit,
+  matchHasSettleMarker,
   matchTimedOut,
   payoutMulForMatch,
   pruneStaleRaidQueue,
@@ -105,20 +106,55 @@ async function viewerPurse(viewerUserId: string | null): Promise<{
   };
 }
 
+/**
+ * If a match is marked settled/void but gold never finished (crash or the old
+ * bad-kit order), finish the ledger before anyone reads the purse.
+ */
+async function recoverUnmarkedSettle(match: RaidMatchRow): Promise<RaidMatchRow> {
+  if (await matchHasSettleMarker(match.id)) return match;
+  const voidRefund = match.status === 'void' || !match.winner_user_id;
+  const winnerUserId = voidRefund ? null : match.winner_user_id;
+  const loserUserId =
+    winnerUserId == null
+      ? null
+      : winnerUserId === match.user_a
+        ? match.user_b
+        : match.user_a;
+  const winnerIsB = winnerUserId === match.user_b;
+  await settleMatchGold({
+    matchId: match.id,
+    winnerUserId,
+    loserUserId,
+    winnerOwnerKey: winnerUserId ? ownerKeyForUser(winnerUserId) : null,
+    loserOwnerKey: loserUserId ? ownerKeyForUser(loserUserId) : null,
+    escrowWinner: winnerIsB ? match.escrow_b : match.escrow_a,
+    escrowLoser: winnerIsB ? match.escrow_a : match.escrow_b,
+    payoutMul: match.payout_mul,
+    systemGoldWanted: match.system_gold,
+    voidRefund,
+    refundSides: refundSidesFor(match),
+  });
+  return (await getRaidMatch(match.id)) ?? match;
+}
+
 /** Settled/void payload the waiting peer can apply: viewer scores, gold, payout. */
 async function settledMatchResponse(
   match: RaidMatchRow,
   viewerUserId?: string | null,
 ): Promise<Response> {
-  const viewer = viewerForMatch(match, viewerUserId);
+  const recovered =
+    match.status === 'settled' || match.status === 'void'
+      ? await recoverUnmarkedSettle(match)
+      : match;
+  const viewer = viewerForMatch(recovered, viewerUserId);
   const purse = await viewerPurse(viewer);
   return json({
     ok: true,
-    status: match.status,
-    match: publicRaidMatch(match, viewer),
+    status: recovered.status,
+    match: publicRaidMatch(recovered, viewer),
     gold: purse.gold,
     raidGoldSeq: purse.raidGoldSeq,
-    payout: payoutFromMatch(match),
+    payout: payoutFromMatch(recovered),
   });
 }
 
@@ -319,7 +355,7 @@ async function settleRaidMatch(
   if (!claimed) {
     const again = await getRaidMatch(matchId);
     if (again && (again.status === 'settled' || again.status === 'void')) {
-      return json({ ok: true, status: again.status, match: publicRaidMatch(again, again.user_a) });
+      return settledMatchResponse(again, opts.viewerUserId);
     }
     // Another worker is settling — return current.
     return json({ ok: true, status: 'settling', matchId });
@@ -328,16 +364,8 @@ async function settleRaidMatch(
   const kitA = parseKitJson(match.kit_a);
   const kitB = parseKitJson(match.kit_b);
   if (!kitA || !kitB) {
-    await finalizeMatch(matchId, {
-      status: 'void',
-      winnerUserId: null,
-      aScore: 0,
-      bScore: 0,
-      systemGold: 0,
-      burnGold: 0,
-      payoutMul: 0,
-      resultJson: JSON.stringify({ error: 'bad_kit' }),
-    });
+    // Refund before flipping status to void. A void row is no longer active, so
+    // a crash between finalize and refund used to leave both stakes escrowed.
     await settleMatchGold({
       matchId,
       winnerUserId: null,
@@ -351,6 +379,18 @@ async function settleRaidMatch(
       voidRefund: true,
       refundSides: refundSidesFor(match),
     });
+    await finalizeMatch(matchId, {
+      status: 'void',
+      winnerUserId: null,
+      aScore: 0,
+      bScore: 0,
+      systemGold: 0,
+      burnGold: 0,
+      payoutMul: 0,
+      resultJson: JSON.stringify({ error: 'bad_kit', refunded: true }),
+    });
+    const voided = await getRaidMatch(matchId);
+    if (voided) return settledMatchResponse(voided, opts.viewerUserId);
     return json({ ok: true, status: 'void', hint: 'Invalid kits; escrow refunded.' });
   }
 

@@ -4374,33 +4374,53 @@ async function rematchFightCount(userA, userB) {
   if (age > 24 * 60 * 60 * 1e3) return 0;
   return Math.max(0, Math.floor(Number(row.fight_count) || 0));
 }
+async function matchHasSettleMarker(matchId) {
+  const rows = await sql(
+    `select 1 as ok from raid_duel_ledger
+     where match_id = $1 and kind = 'settle_marker' limit 1`,
+    [matchId]
+  );
+  return !!rows[0];
+}
 async function recordPairFight(userA, userB, matchId) {
   const [lo, hi] = pairKey(userA, userB);
-  const prior = await rematchFightCount(userA, userB);
-  const next = prior + 1;
-  if (prior === 0) {
-    await sql(
-      `insert into raid_duel_pair_history
-         (user_lo, user_hi, fight_count, window_started_at, last_match_id, updated_at)
-       values ($1,$2,$3, now(), $4, now())
-       on conflict (user_lo, user_hi) do update set
-         fight_count = $3,
-         window_started_at = now(),
-         last_match_id = $4,
-         updated_at = now()`,
-      [lo, hi, next, matchId]
+  return withTransaction(async (q) => {
+    const existing = await q(
+      `select fight_count, last_match_id, window_started_at from raid_duel_pair_history
+       where user_lo = $1 and user_hi = $2 limit 1 for update`,
+      [lo, hi]
     );
-  } else {
-    await sql(
-      `update raid_duel_pair_history set
-         fight_count = $3,
-         last_match_id = $4,
-         updated_at = now()
-       where user_lo = $1 and user_hi = $2`,
-      [lo, hi, next, matchId]
-    );
-  }
-  return next;
+    const row = existing[0];
+    if (row?.last_match_id === matchId) {
+      return Math.max(0, Math.floor(Number(row.fight_count) || 0));
+    }
+    const age = row ? Date.now() - asTime(row.window_started_at) : Number.POSITIVE_INFINITY;
+    const prior = !row || age > 24 * 60 * 60 * 1e3 ? 0 : Math.max(0, Math.floor(Number(row.fight_count) || 0));
+    const next = prior + 1;
+    if (prior === 0) {
+      await q(
+        `insert into raid_duel_pair_history
+           (user_lo, user_hi, fight_count, window_started_at, last_match_id, updated_at)
+         values ($1,$2,$3, now(), $4, now())
+         on conflict (user_lo, user_hi) do update set
+           fight_count = $3,
+           window_started_at = now(),
+           last_match_id = $4,
+           updated_at = now()`,
+        [lo, hi, next, matchId]
+      );
+    } else {
+      await q(
+        `update raid_duel_pair_history set
+           fight_count = $3,
+           last_match_id = $4,
+           updated_at = now()
+         where user_lo = $1 and user_hi = $2`,
+        [lo, hi, next, matchId]
+      );
+    }
+    return next;
+  });
 }
 function payoutMulForMatch(opts) {
   if (opts.sameClan) return 0;
@@ -4502,16 +4522,38 @@ async function viewerPurse(viewerUserId) {
     raidGoldSeq: typeof seq === "number" ? seq : null
   };
 }
+async function recoverUnmarkedSettle(match) {
+  if (await matchHasSettleMarker(match.id)) return match;
+  const voidRefund = match.status === "void" || !match.winner_user_id;
+  const winnerUserId = voidRefund ? null : match.winner_user_id;
+  const loserUserId = winnerUserId == null ? null : winnerUserId === match.user_a ? match.user_b : match.user_a;
+  const winnerIsB = winnerUserId === match.user_b;
+  await settleMatchGold({
+    matchId: match.id,
+    winnerUserId,
+    loserUserId,
+    winnerOwnerKey: winnerUserId ? ownerKeyForUser(winnerUserId) : null,
+    loserOwnerKey: loserUserId ? ownerKeyForUser(loserUserId) : null,
+    escrowWinner: winnerIsB ? match.escrow_b : match.escrow_a,
+    escrowLoser: winnerIsB ? match.escrow_a : match.escrow_b,
+    payoutMul: match.payout_mul,
+    systemGoldWanted: match.system_gold,
+    voidRefund,
+    refundSides: refundSidesFor(match)
+  });
+  return await getRaidMatch(match.id) ?? match;
+}
 async function settledMatchResponse(match, viewerUserId) {
-  const viewer = viewerForMatch(match, viewerUserId);
+  const recovered = match.status === "settled" || match.status === "void" ? await recoverUnmarkedSettle(match) : match;
+  const viewer = viewerForMatch(recovered, viewerUserId);
   const purse = await viewerPurse(viewer);
   return json({
     ok: true,
-    status: match.status,
-    match: publicRaidMatch(match, viewer),
+    status: recovered.status,
+    match: publicRaidMatch(recovered, viewer),
     gold: purse.gold,
     raidGoldSeq: purse.raidGoldSeq,
-    payout: payoutFromMatch(match)
+    payout: payoutFromMatch(recovered)
   });
 }
 function internalError(error, where) {
@@ -4653,23 +4695,13 @@ async function settleRaidMatch(matchId, opts = {}) {
   if (!claimed) {
     const again = await getRaidMatch(matchId);
     if (again && (again.status === "settled" || again.status === "void")) {
-      return json({ ok: true, status: again.status, match: publicRaidMatch(again, again.user_a) });
+      return settledMatchResponse(again, opts.viewerUserId);
     }
     return json({ ok: true, status: "settling", matchId });
   }
   const kitA = parseKitJson(match.kit_a);
   const kitB = parseKitJson(match.kit_b);
   if (!kitA || !kitB) {
-    await finalizeMatch(matchId, {
-      status: "void",
-      winnerUserId: null,
-      aScore: 0,
-      bScore: 0,
-      systemGold: 0,
-      burnGold: 0,
-      payoutMul: 0,
-      resultJson: JSON.stringify({ error: "bad_kit" })
-    });
     await settleMatchGold({
       matchId,
       winnerUserId: null,
@@ -4683,6 +4715,18 @@ async function settleRaidMatch(matchId, opts = {}) {
       voidRefund: true,
       refundSides: refundSidesFor(match)
     });
+    await finalizeMatch(matchId, {
+      status: "void",
+      winnerUserId: null,
+      aScore: 0,
+      bScore: 0,
+      systemGold: 0,
+      burnGold: 0,
+      payoutMul: 0,
+      resultJson: JSON.stringify({ error: "bad_kit", refunded: true })
+    });
+    const voided = await getRaidMatch(matchId);
+    if (voided) return settledMatchResponse(voided, opts.viewerUserId);
     return json({ ok: true, status: "void", hint: "Invalid kits; escrow refunded." });
   }
   const prior = await rematchFightCount(match.user_a, match.user_b);

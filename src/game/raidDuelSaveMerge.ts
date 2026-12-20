@@ -31,6 +31,61 @@ function asDay(v: unknown, fallback: string): string {
   return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : fallback;
 }
 
+function itemId(value: unknown): string | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const id = (value as { id?: unknown }).id;
+  return typeof id === 'string' && id.length > 0 ? id : null;
+}
+
+function collectOwnedIds(save: Record<string, unknown>, into: Set<string>): void {
+  const pending = Array.isArray(save.pending) ? save.pending : [];
+  const bag = Array.isArray(save.bag) ? save.bag : [];
+  for (const item of [...pending, ...bag]) {
+    const id = itemId(item);
+    if (id) into.add(id);
+  }
+  const gear = save.gear;
+  if (gear && typeof gear === 'object' && !Array.isArray(gear)) {
+    for (const item of Object.values(gear as Record<string, unknown>)) {
+      const id = itemId(item);
+      if (id) into.add(id);
+    }
+  }
+}
+
+/**
+ * While gold is server-held, an ack/stale PUT must not drop items the server
+ * already granted (shop Clan chest lands in cloud `pending` before the client
+ * writes its post-debit save). Keep those items unless the incoming save
+ * already owns them in pending, bag, or gear.
+ */
+function keepServerGrantedLoot(
+  out: Record<string, unknown>,
+  existing: Record<string, unknown> | null,
+): void {
+  if (!existing) return;
+  const cloudPending = Array.isArray(existing.pending) ? existing.pending : [];
+  if (cloudPending.length === 0) {
+    if (existing.clanCapePity != null) {
+      out.clanCapePity = Math.max(asInt(out.clanCapePity), asInt(existing.clanCapePity));
+    }
+    return;
+  }
+  const owned = new Set<string>();
+  collectOwnedIds(out, owned);
+  const incomingPending = Array.isArray(out.pending) ? [...out.pending] : [];
+  for (const item of cloudPending) {
+    const id = itemId(item);
+    if (id && owned.has(id)) continue;
+    if (id) owned.add(id);
+    incomingPending.push(item);
+  }
+  out.pending = incomingPending;
+  if (existing.clanCapePity != null) {
+    out.clanCapePity = Math.max(asInt(out.clanCapePity), asInt(existing.clanCapePity));
+  }
+}
+
 /**
  * Apply server wallet authority onto an incoming save blob.
  * - Stale/forged raidGoldSeq → keep server gold + counters from `existing` + wallet.
@@ -68,6 +123,7 @@ export function mergeRaidDuelAuthoritativeSave(
     out.shopClanChestDayKey = wallet.dayKey || today;
     mergedGold = true;
     reason = 'stale_raid_gold_seq';
+    keepServerGrantedLoot(out, existing);
     return { save: out, mergedGold, reason, ackGold: false };
   }
 
@@ -113,6 +169,8 @@ export function mergeRaidDuelAuthoritativeSave(
     out.shopClanChestsToday = wallet.shopChestsToday;
     out.shopClanChestDayKey = walletDay;
   }
+
+  if (holdGold) keepServerGrantedLoot(out, existing);
 
   return { save: out, mergedGold, reason, ackGold };
 }
