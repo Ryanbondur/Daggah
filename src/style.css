@@ -90,12 +90,12 @@ button {
   container-type: size;
   display: grid;
   /*
-    Portrait bands tuned for phone HUD fit (DG-55):
-    stage ~34%, HUD ~15% (chat row + orbs), parchment ~40%, nav ~11% (≥44px taps on SE).
+    Portrait bands: stage is the largest middle plane.
+    HUD stays a short chrome shelf; the parchment keeps one job.
   */
-  --band-stage: 34%;
-  --band-hud: 15%;
-  --band-pane: 40%;
+  --band-stage: 42%;
+  --band-hud: 13%;
+  --band-pane: 34%;
   --band-nav: 11%;
   /*
     Mid-chrome (DG-89): chat + fight float into the stage/HUD seam.
@@ -1311,6 +1311,12 @@ button {
   color: #2a2218;
   letter-spacing: 0.01em;
 }
+.gear-combat-readout.compact {
+  padding: 6px 10px;
+}
+.gear-combat-readout.compact .gcr-power .gcr-v {
+  font-size: clamp(20px, 5.4cqw, 26px);
+}
 .gear-combat-readout .gcr-stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1811,7 +1817,7 @@ button {
 .dim {
   position: absolute;
   inset: 0;
-  background: rgba(3, 3, 8, 0.82);
+  background: rgba(3, 3, 8, 0.92);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1835,8 +1841,11 @@ button {
 */
 #frame:has(#modal-root .dim) #pane,
 #frame:has(#modal-root .dim) #nav,
+#frame:has(#modal-root .dim) #hud,
+#frame:has(#modal-root .dim) .crystal-wallet,
 #frame:has(#modal-root .dim) .quest-fab,
-#frame:has(#modal-root .dim) .camp-chest-fab {
+#frame:has(#modal-root .dim) .camp-chest-fab,
+#frame:has(#modal-root .dim) .hud-dps {
   visibility: hidden;
 }
 .dim.top {
@@ -6045,9 +6054,9 @@ img.safe-img:not([data-ok]) {
   #frame.landscape-phone {
     width: 100%;
     max-width: none;
-    --ls-stage: 1.7fr;
+    --ls-stage: 1.95fr;
     --ls-pane: 1fr;
-    --ls-stage-pct: 63%; /* ≈ stage / (stage+pane) — keep in sync with frs */
+    --ls-stage-pct: 66%; /* ≈ stage / (stage+pane) — keep in sync with frs */
     --band-nav: max(46px, 12.5%);
     --mid-chrome-clearance: 0px;
     --z-mid-chrome: 12;
@@ -6802,7 +6811,7 @@ img.safe-img:not([data-ok]) {
     overflow-x: hidden;
     overflow-y: auto;
     flex: 1 1 auto;
-    padding-bottom: var(--ls-space-sm);
+    padding-bottom: var(--ls-space-md);
   }
   #frame.landscape-phone .sheet .btns,
   #frame.landscape-phone .sheet .qh-tabs,

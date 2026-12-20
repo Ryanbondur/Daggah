@@ -47,8 +47,10 @@ describe('sheet / modal overlay opacity (DG-220)', () => {
     expect(css).toMatch(/#frame:has\(#modal-root \.dim\)\s+#nav/);
     expect(css).toMatch(/#frame:has\(#modal-root \.dim\)\s+\.quest-fab/);
     expect(css).toMatch(/#frame:has\(#modal-root \.dim\)\s+\.camp-chest-fab/);
+    expect(css).toMatch(/#frame:has\(#modal-root \.dim\)\s+#hud/);
+    expect(css).toMatch(/#frame:has\(#modal-root \.dim\)\s+\.crystal-wallet/);
     expect(css).toMatch(
-      /#frame:has\(#modal-root \.dim\)\s+#pane,[\s\S]*?\.camp-chest-fab\s*\{[^}]*visibility:\s*hidden/s,
+      /#frame:has\(#modal-root \.dim\)\s+#pane,[\s\S]*?\.hud-dps\s*\{[^}]*visibility:\s*hidden/s,
     );
   });
 });

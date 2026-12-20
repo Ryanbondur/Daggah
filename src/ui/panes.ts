@@ -7,7 +7,6 @@ import {
   SKILL_BY_ID,
   defaultPrimary,
   isUnlocked,
-  playstyleCommitted,
   skillsForPlaystyle,
 } from '../data/skills';
 import type { PlaystyleId, SkillId } from '../data/types';
@@ -164,7 +163,7 @@ function renderCampGear(ctx: UIContext): string {
   return `<div class="gear-grid">${slots}</div>
     <div class="bottom-row">
       <div class="gear-readout-stack">
-        ${gearCombatReadoutHtml(g.totals, { gear: g.save.gear })}
+        ${gearCombatReadoutHtml(g.totals, { gear: g.save.gear, compact: true })}
       </div>
       <div class="gear-actions" data-utils="${utilButtons.length}" data-cols="${utilCols}">
         <div class="round-btns gear-utils">${utilButtons.join('')}</div>
@@ -257,8 +256,7 @@ export function renderSkill(ctx: UIContext): string {
       return `<div class="skill-card ${unlocked ? '' : 'locked'}${s.passive ? ' passive' : ''}">
         <div class="sicon">${safeImg(skillIcon(s.id))}${unlocked ? '' : `<div class="lk">${ICON.lock}</div>`}</div>
         <div class="info">
-          <div class="sn">${s.name}${s.ultimate ? '<small>ULTIMATE</small>' : ''}${s.passive ? '<small class="pas">PASSIVE</small>' : ''}</div>
-          <div class="sd">${s.desc}</div>
+          <div class="sn">${s.name}${s.ultimate ? '<small>ULTIMATE</small>' : ''}</div>
           <div class="sm">${unlocked ? meta : `Unlocks at Lv.${s.unlockLevel}`}</div>
         </div>
         <button type="button" class="eq ${equipped ? 'on' : ''} ${canSwap ? 'swap' : ''}" data-action="toggle-skill" data-id="${s.id}" ${unlocked ? '' : 'disabled style="opacity:.45"'}>${label}</button>
@@ -267,15 +265,10 @@ export function renderSkill(ctx: UIContext): string {
     .join('');
   const tab = (id: PlaystyleId) =>
     `<button type="button" class="tb ${style === id ? 'on' : ''}" data-action="style" data-id="${id}" title="${PLAYSTYLES[id].name}"><span class="tb-label">${PLAYSTYLES[id].name}</span></button>`;
-  const committed = playstyleCommitted(loadout, style);
-  const identity = committed
-    ? `<div class="note good">Playstyle locked. ${PLAYSTYLES[style].name} set bonuses at full power.</div>`
-    : '';
   const tabRow = styles.length > 2 ? 'tabs tabs-3' : 'tabs';
   return `<div class="pane-inner scroll">
     <div class="tab-title">Skills <small>${g.save.heroClass}  -  ${loadout.length}/${BAR_SIZE} equipped</small></div>
     <div class="skillbar">${slots.join('')}</div>
-    ${identity}
     <div class="${tabRow}">${styles.map(tab).join('')}</div>
     ${cards}
   </div>`;

@@ -44,6 +44,8 @@ describe('menu layout pass', () => {
     expect(skill).not.toContain('AoE cleave');
     expect(skill).not.toContain('retreat to camp to swap skills');
     expect(skill).not.toContain('modifies autos');
+    expect(skill).not.toContain('Playstyle locked');
+    expect(skill).not.toContain('class="sd"');
     expect(skill).toContain('Passive');
 
     const town = renderClan(ctx(game));
@@ -58,6 +60,10 @@ describe('menu layout pass', () => {
     const gear = renderCamp(ctx(game, { campPane: 'gear' }));
     expect(gear).toContain('>Gear<');
     expect(gear).toContain('>Shop<');
+    expect(gear).toContain('gear-combat-readout compact');
+    expect(gear).toContain('>Combat Power</span>');
+    expect(gear).not.toContain('gcr-secondary');
+    expect(gear).not.toContain('>Attack</span>');
     const shop = renderCamp(ctx(game, { campPane: 'shop' }));
     expect(shop).toContain('Daily Merchant');
     expect(shop).not.toContain('resets midnight');
@@ -81,6 +87,12 @@ describe('menu layout pass', () => {
     expect(css).toMatch(
       /#frame\.landscape-phone\s+\.quest-stack\s*\{[^}]*top:\s*max\(68px,\s*18cqh\)/s,
     );
+  });
+
+  it('gives the portrait stage the largest middle band', () => {
+    expect(css).toMatch(/--band-stage:\s*42%/);
+    expect(css).toMatch(/--band-hud:\s*13%/);
+    expect(css).toMatch(/--band-pane:\s*34%/);
   });
 
   it('does not treat Arsenal or Quest Hub sheet tabs as bottom-nav tabs', () => {

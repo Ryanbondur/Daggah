@@ -586,13 +586,13 @@ export function showBag(ctx: UIContext): void {
       <div class="body">
         <div class="bag-grid">${cells.join('')}</div>
         <h3>Quick clear</h3>
-        <p class="bag-yield">${escapeHtml(junkPreview)}</p>
+        ${junk.length > 0 ? `<p class="bag-yield">${escapeHtml(junkPreview)}</p>` : ''}
         <div class="btns bag-quick">
           <button class="btn gold ${junk.length ? '' : 'disabled'}" data-action="bag-salvage-junk"${junk.length ? '' : ' disabled'}>Salvage non-upgrades</button>
         </div>
         <h3>Clear by rarity</h3>
         <div class="chip-row bag-ceil-row">${ceilChips}</div>
-        <p class="bag-yield">${escapeHtml(salvagePreview)} · ${escapeHtml(sellPreview)}</p>
+        ${below.count > 0 ? `<p class="bag-yield">${escapeHtml(salvagePreview)} · ${escapeHtml(sellPreview)}</p>` : ''}
       </div>
       <div class="btns">
         <button class="btn stone ${below.count ? '' : 'disabled'}" data-action="bag-salvage-below"${below.count ? '' : ' disabled'}>Salvage all below</button>
