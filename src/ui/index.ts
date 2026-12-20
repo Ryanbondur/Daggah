@@ -857,12 +857,16 @@ export function mountUI(
     const dpsEl = $('#hud-dps');
     const liveDmg = liveHeroDamage();
     const dpsActive = !!liveDmg;
-    if (dpsActive !== hudDpsCombat) {
+    const dpsRun = liveDmg?.run ?? null;
+    // Reset when a run/match starts or ends. Wave walks keep the same run object.
+    if (dpsRun !== hudDpsRun || dpsActive !== hudDpsCombat) {
       hudDps.reset();
+      hudDpsRun = dpsRun;
       hudDpsCombat = dpsActive;
+      if (dpsRun) hudDpsRunSeq += 1;
     }
     const dpsView = liveDmg
-      ? hudDps.sample(liveDmg.t, liveDmg.dmg, true, liveDmg.encounterId)
+      ? hudDps.sample(liveDmg.t, liveDmg.dmg, true, hudDpsRunSeq)
       : hudDps.sample(0, 0, false);
     assignIfChanged(hudStyle, 'dps-text', dpsView.text, () => {
       dpsEl.textContent = dpsView.text;
@@ -946,6 +950,8 @@ export function mountUI(
   const textCache = new Map<string, string>();
   const hudDps = createHudDpsTracker();
   let hudDpsCombat = false;
+  let hudDpsRun: object | null = null;
+  let hudDpsRunSeq = 0;
   function setText(sel: string, v: string): void {
     if (textCache.get(sel) === v) return;
     textCache.set(sel, v);
@@ -953,14 +959,14 @@ export function mountUI(
   }
 
   /**
-   * Encounter-scoped damage for the HUD DPS meter (stage/dungeon room or 4v4).
-   * `t` / `dmg` are for the current encounter only — not the whole run.
+   * Run-scoped damage for the HUD DPS meter (stage/dungeon/raid or 4v4).
+   * `t` / `dmg` accumulate across waves; a new Battle or playback is a new run.
    */
-  function liveHeroDamage(): { t: number; dmg: number; encounterId: string | number } | null {
+  function liveHeroDamage(): { t: number; dmg: number; run: object } | null {
     if (game.mode === 'pvp' && game.pvpPlayback) {
       const pb = game.pvpPlayback;
       const me = pb.fighters.find((f) => f.isPlayer);
-      if (!me) return { t: pb.t, dmg: 0, encounterId: 'pvp' };
+      if (!me) return { t: pb.t, dmg: 0, run: pb };
       let dmg = 0;
       const end = Math.min(pb.nextIdx, pb.result.playback.length);
       for (let i = 0; i < end; i++) {
@@ -969,16 +975,16 @@ export function mountUI(
         if (ev.team !== me.team || ev.actor !== me.name) continue;
         dmg += ev.dmg;
       }
-      // One 4v4 playback = one encounter; a new match creates a new playback.
-      return { t: Math.max(0, pb.t), dmg, encounterId: 'pvp' };
+      // One 4v4 playback = one match; a new match creates a new playback.
+      return { t: Math.max(0, pb.t), dmg, run: pb };
     }
     const b = game.battle;
-    // Only meter during fight nodes (packs / rooms / bosses), not walk/rest.
-    if (game.inBattle && b && b.state === 'fight' && b.encounterId > 0) {
+    // Keep metering through walk/rest between waves until the run ends.
+    if (game.inBattle && b) {
       return {
-        t: b.encounterElapsed,
-        dmg: b.encounterDamage,
-        encounterId: b.encounterId,
+        t: b.runFightElapsed,
+        dmg: b.heroDamageDealt,
+        run: b,
       };
     }
     return null;
