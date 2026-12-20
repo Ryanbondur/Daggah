@@ -2546,6 +2546,39 @@ button {
   background: rgba(60, 54, 44, 0.18);
   border: 0.3cqw solid rgba(60, 54, 44, 0.22);
 }
+.keep-rolls {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8cqw;
+  margin: 1.2cqw 0;
+}
+.keep-roll {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 1.4cqw;
+  align-items: center;
+  padding: 0.8cqw 1.2cqw;
+  background: rgba(12, 10, 16, 0.55);
+  border: 0.25cqw solid #3a3544;
+  font-size: 2.6cqw;
+  color: #f0e6d2;
+}
+.keep-roll span {
+  color: #f0e6d2;
+}
+.keep-roll b {
+  min-width: 6cqw;
+  text-align: right;
+  color: #f4e6c4;
+}
+.keep-roll.kept em {
+  color: #8fdf8a;
+  font-style: normal;
+}
+.keep-roll.lost em {
+  color: #e08a8a;
+  font-style: normal;
+}
 .loot-row {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
@@ -3534,6 +3567,9 @@ button {
   padding: 2cqw;
   background: linear-gradient(135deg, rgba(58, 26, 40, 0.9), rgba(24, 20, 32, 0.92));
   border: 0.4cqw solid #5a2038;
+}
+.clan-raid-card .menu-note {
+  color: #e6d3b0;
 }
 .clan-raid-head {
   display: flex;

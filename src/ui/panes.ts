@@ -30,6 +30,7 @@ import {
 import type { ClanMember } from '../game/clan';
 import { BRACKET_TOKEN_LOSS, BRACKET_TOKEN_WIN, bracketRangeLabel } from '../game/clanBrackets';
 import { CLAN_RAID_WEEKLY_ATTEMPTS } from '../game/clanRaid';
+import { CLAN_DUNGEON_RAID_KEY_COST } from '../game/clanDungeonRaid';
 import { pityAdventureHint } from '../game/setProgress';
 import { DAILY_SHOP_SIZE } from '../game/shop';
 import { HERO_CLASSES } from '../data/types';
@@ -773,6 +774,28 @@ function renderClanHallPane(ctx: UIContext): string {
       ${raidLockNote ? `<p class="menu-note">${escapeHtml(raidLockNote)}</p>` : ''}
       <button type="button" class="btn red ${raidReady ? '' : 'disabled'}" data-action="clan-raid" ${raidReady ? '' : 'aria-disabled="true"'}>Start Clan Raid</button>
     </div>`;
+  const dungeonRaid = g.clanDungeonRaidStatus();
+  const dungeonRaidReady = dungeonRaid.unlocked && dungeonRaid.raidsLeft > 0 && g.save.keys >= dungeonRaid.keyCost;
+  const dungeonRaidLockNote = !dungeonRaid.unlocked
+    ? !g.save.clan
+      ? 'Join a clan first.'
+      : 'Clear Nightscar Depths (Act 10) to unlock Clan Dungeon Raid.'
+    : dungeonRaid.raidsLeft <= 0
+      ? 'Clan Dungeon Raid already used today (1/day).'
+      : g.save.keys < dungeonRaid.keyCost
+        ? `Need ${CLAN_DUNGEON_RAID_KEY_COST} Keys.`
+        : '';
+  const dungeonRaidCard = `<div class="clan-raid-card clan-dungeon-raid-card">
+      <div class="clan-raid-head">
+        <span class="seal-ico">${ICON.seal}</span>
+        <div>
+          <b>Clan Dungeon Raid</b>
+          <span>${dungeonRaid.raidsLeft}/${dungeonRaid.raidsMax} today · ${CLAN_DUNGEON_RAID_KEY_COST} Keys · party of 4</span>
+        </div>
+      </div>
+      ${dungeonRaidLockNote ? `<p class="menu-note">${escapeHtml(dungeonRaidLockNote)}</p>` : ''}
+      <button type="button" class="btn red ${dungeonRaidReady ? '' : 'disabled'}" data-action="clan-dungeon-raid" ${dungeonRaidReady ? '' : 'aria-disabled="true"'}>Start Clan Dungeon Raid</button>
+    </div>`;
   const rosterStatus = missing.length
     ? `<p class="clan-warn">Missing ${missing.map((c) => escapeHtml(c)).join(', ')}</p>`
     : `<p class="clan-ok">Roster ready</p>`;
@@ -797,6 +820,7 @@ function renderClanHallPane(ctx: UIContext): string {
           </div>
           <p class="clan-kicker">Raid</p>
           ${raidCard}
+          ${dungeonRaidCard}
           <p class="clan-kicker">Kits</p>
           ${gearLoadoutQuickBar(ctx)}
         </section>`

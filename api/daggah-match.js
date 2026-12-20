@@ -1969,6 +1969,40 @@ var RARITIES = {
     salvage: { dust: 100, crystals: 25 }
   }
 };
+var SOLO_LEGENDARY_KEEP = 0.45;
+function hardenSoloLegendary(w) {
+  const legendary = w.legendary * SOLO_LEGENDARY_KEEP;
+  return {
+    common: w.common + (w.legendary - legendary),
+    rare: w.rare,
+    epic: w.epic,
+    legendary
+  };
+}
+var DROP_WEIGHTS = {
+  "stage-boss": { common: 70, rare: 25, epic: 5, legendary: 0 },
+  "stage-elite": { common: 85, rare: 14, epic: 1, legendary: 0 },
+  "dungeon-floor": hardenSoloLegendary({ common: 55, rare: 30, epic: 13, legendary: 2 }),
+  "dungeon-mini": hardenSoloLegendary({ common: 45, rare: 35, epic: 16, legendary: 4 }),
+  "dungeon-boss": hardenSoloLegendary({ common: 35, rare: 40, epic: 20, legendary: 5 }),
+  // Floors lean Epic enough to assemble a full non-BiS clear set; Legendary stays
+  // a lucky seasonal BiS chase (speed + clan CP), not a clear gate. Solo Legendary
+  // is 0.45× the old weight so the mixed path (1 Apex + 1 Clan Dungeon Raid / day)
+  // still lands ~42% 6pc Legendary Regalia by day 30.
+  // Nightscar/Ascended Epic+Legendary weights are scaled by 1/(1 − capeDropChance) so
+  // cape drops (which replace a drop) leave effective set-piece odds unchanged.
+  "nightscar-floor": hardenSoloLegendary({ common: 59.3, rare: 27.67, epic: 12.7, legendary: 0.33 }),
+  "nightscar-mini": hardenSoloLegendary({ common: 44.4, rare: 32.86, epic: 21.6, legendary: 1.14 }),
+  "nightscar-boss": hardenSoloLegendary({ common: 19.3, rare: 36.77, epic: 41, legendary: 2.93 }),
+  // Solo Ascended: same 0.45 Legendary cut. Clan Dungeon Raid keeps the old Ascended table.
+  "ascended-floor": hardenSoloLegendary({ common: 46.8, rare: 29.26, epic: 22.2, legendary: 1.74 }),
+  "ascended-mini": hardenSoloLegendary({ common: 29.8, rare: 31.58, epic: 35.1, legendary: 3.52 }),
+  "ascended-boss": hardenSoloLegendary({ common: 6.4, rare: 17.97, epic: 64.9, legendary: 10.73 }),
+  // Clan Dungeon Raid pre-dice tables = Ascended weights from before the solo cut.
+  "clan-dungeon-floor": { common: 46.8, rare: 29.26, epic: 22.2, legendary: 1.74 },
+  "clan-dungeon-mini": { common: 29.8, rare: 31.58, epic: 35.1, legendary: 3.52 },
+  "clan-dungeon-boss": { common: 6.4, rare: 17.97, epic: 64.9, legendary: 10.73 }
+};
 var ARMOR_WEIGHT = {
   chest: 1.6,
   helmet: 1,

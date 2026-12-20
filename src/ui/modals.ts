@@ -3319,13 +3319,25 @@ export function showResult(ctx: UIContext, r: RunResult): void {
     chestPrize = showChest ? pickDungeonChestPrize(r.loot) : null;
     chestSweep = !!r.sweep;
     const chestBlock = chestPrize ? dungeonChestReelHtml(chestPrize, chestSweep) : '';
+    const rolls = r.lootRolls ?? [];
+    const rollBlock = rolls.length
+      ? `<div class="keep-rolls">${rolls
+          .map((row) => {
+            const verdict = row.kept ? 'Keep' : 'Lost';
+            return `<div class="keep-roll ${row.kept ? 'kept' : 'lost'}"><span>${escapeHtml(row.item.name)}</span><b>${row.roll}</b><em>${verdict}</em></div>`;
+          })
+          .join('')}</div>`
+      : '';
     body = `${chestBlock}
       <p>${r.success ? (r.loot.length ? 'Spoils:' : 'Boss defeated!') : escapeHtml(r.note ?? '')}</p>
+      ${r.success && r.note && rolls.length ? `<p>${escapeHtml(r.note)}</p>` : ''}
       <div class="row"><span>XP gained</span><b>${fmt(r.xp)}</b></div>
-      <div class="row"><span>Gear found</span><b>${r.loot.length}</b></div>
+      <div class="row"><span>Gear found</span><b>${rolls.length || r.loot.length}</b></div>
+      ${rolls.length ? `<div class="row"><span>Kept</span><b>${r.loot.length}</b></div>` : ''}
       ${upgrades ? `<div class="row"><span>BiS upgrades</span><b class="bis-count">${upgrades}</b></div>` : ''}
+      ${rollBlock}
       ${r.loot.length ? `<div class="loot-row">${cells}</div>` : ''}
-      ${r.success && r.note ? `<p>${escapeHtml(r.note)}</p>` : ''}
+      ${r.success && r.note && !rolls.length ? `<p>${escapeHtml(r.note)}</p>` : ''}
       ${fightBlock}`;
     buttons = r.loot.length
       ? `<button class="btn stone" data-action="res-salvage"${chestPrize ? ' disabled aria-disabled="true"' : ''}>Salvage Non-Upgrades</button>

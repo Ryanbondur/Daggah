@@ -722,9 +722,21 @@ export const CLAN_RAID_DEF: DungeonDef = {
   floors: 1,
 };
 
+/** Clan Dungeon Raid — 10-floor Nightscar party run. Gear, then a keep roll. */
+export const CLAN_DUNGEON_RAID_DEF: DungeonDef = {
+  id: 'clan-dungeon-raid',
+  name: 'Clan Dungeon Raid',
+  actId: 10,
+  glBand: [18, 20],
+  sets: ['nightscar-regalia'],
+  floors: 10,
+  endgame: true,
+};
+
 export function getDungeon(id: string): DungeonDef {
   if (id === ASCENDED_NIGHTSCAR_DEF.id) return ASCENDED_NIGHTSCAR_DEF;
   if (id === CLAN_RAID_DEF.id) return CLAN_RAID_DEF;
+  if (id === CLAN_DUNGEON_RAID_DEF.id) return CLAN_DUNGEON_RAID_DEF;
   for (const a of ACTS) if (a.dungeon?.id === id) return a.dungeon;
   throw new Error(`Unknown dungeon ${id}`);
 }

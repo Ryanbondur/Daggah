@@ -37,6 +37,21 @@ import {
   isClanRaidDungeon,
   rollClanRaidReward,
 } from './clanRaid';
+import {
+  CLAN_DUNGEON_ALLY_SWING_MUL,
+  CLAN_DUNGEON_BOSS_ATK_MUL,
+  CLAN_DUNGEON_BOSS_HP_MUL,
+  CLAN_DUNGEON_ENEMY_ATK_MUL,
+  CLAN_DUNGEON_ENEMY_HP_MUL,
+  CLAN_DUNGEON_RAID_DAY_CAP,
+  CLAN_DUNGEON_RAID_DUNGEON,
+  CLAN_DUNGEON_RAID_KEY_COST,
+  CLAN_DUNGEON_RAID_STAGE_FLOOR,
+  applyClanDungeonKeepRolls,
+  isClanDungeonRaidDungeon,
+  keptClanDungeonLoot,
+  type ClanDungeonLootRoll,
+} from './clanDungeonRaid';
 import { CAPES, dungeonAllowsCapes } from '../data/capes';
 import type { DropSource } from '../data/gear';
 import {
@@ -346,6 +361,8 @@ export interface RunResult {
   skipChestReveal?: boolean;
   /** Sweep path — Skip control is available immediately on the reel. */
   sweep?: boolean;
+  /** Clan Dungeon Raid keep/lose dice (pre-grant). `loot` is kept items only. */
+  lootRolls?: ClanDungeonLootRoll[];
 }
 
 /** Live fighter state while the Phaser stage replays a resolved 4v4. */
@@ -519,6 +536,8 @@ interface DungeonCtx {
   ascended?: boolean;
   /** Clan Raid boss — seals/fragments only, no gear drops. */
   clanRaid?: boolean;
+  /** Clan Dungeon Raid — party of 4, Ascended tables, then keep dice. */
+  clanDungeonRaid?: boolean;
 }
 
 export interface CompareInfo {
@@ -1112,6 +1131,11 @@ export class Game {
     if (this.mode === 'pvp') return 'Clan 4v4';
     if (this.mode === 'dungeon' && this.dungeonCtx) {
       if (this.dungeonCtx.clanRaid) return 'Clan Raid';
+      if (this.dungeonCtx.clanDungeonRaid) {
+        const floor = this.battle ? this.battle.nodeIndex + 1 : 1;
+        const maxF = this.dungeonCtx.dungeon.floors;
+        return `Clan Dungeon Raid F${Math.min(maxF, floor)}`;
+      }
       const floor = this.battle ? this.battle.nodeIndex + 1 : 1;
       const maxF = this.dungeonCtx.dungeon.floors;
       return `${this.dungeonCtx.dungeon.name} F${Math.min(maxF, floor)}`;
@@ -1223,7 +1247,13 @@ export class Game {
           ctx.loot.push(this.rollDungeonItem(ctx.dungeon, index + 1, source));
         }
       }
-      this.say(ctx.clanRaid ? 'Raid boss staggered…' : `Floor ${index + 1} cleared.`);
+      this.say(
+        ctx.clanRaid
+          ? 'Raid boss staggered…'
+          : ctx.clanDungeonRaid
+            ? `Clan Dungeon floor ${index + 1} cleared.`
+            : `Floor ${index + 1} cleared.`,
+      );
     }
   }
 
@@ -1244,14 +1274,19 @@ export class Game {
     if (this.mode === 'dungeon' && this.dungeonCtx) {
       const ctx = this.dungeonCtx;
       this.dungeonCtx = null;
+      const clanDice = ctx.clanDungeonRaid ? this.settleClanDungeonLoot(ctx.loot) : null;
+      const failLoot = ctx.clanRaid ? [] : clanDice ? clanDice.kept : ctx.loot;
+      const failNote = ctx.clanRaid
+        ? 'Out of lives. No seals this attempt.'
+        : ctx.clanDungeonRaid
+          ? 'You ran out of lives. Kept loot is yours. Lost rolls are destroyed.'
+          : 'You ran out of lives. Loot gathered so far is yours.';
       const fight = this.captureActFight({
         kind: ctx.clanRaid ? 'clanRaid' : 'dungeon',
         title: ctx.clanRaid ? 'Clan Raid - Failed' : `${ctx.dungeon.name} - Failed`,
         success: false,
-        loot: ctx.clanRaid ? [] : ctx.loot,
-        note: ctx.clanRaid
-          ? 'Out of lives. No seals this attempt.'
-          : 'You ran out of lives. Loot gathered so far is yours.',
+        loot: failLoot,
+        note: failNote,
       });
       this.endRun();
       if (ctx.clanRaid) {
@@ -1263,7 +1298,7 @@ export class Game {
             success: false,
             loot: [],
             xp: ctx.xp,
-            note: 'Out of lives. No seals this attempt.',
+            note: failNote,
             fight,
           },
         });
@@ -1274,10 +1309,11 @@ export class Game {
             kind: 'dungeon',
             title: `${ctx.dungeon.name} - Failed`,
             success: false,
-            loot: ctx.loot,
+            loot: failLoot,
             xp: ctx.xp,
-            note: 'You ran out of lives. Loot gathered so far is yours.',
+            note: failNote,
             fight,
+            lootRolls: clanDice?.rolls,
             // Failed runs never show the Dungeon chest reel.
             skipChestReveal: true,
           },
@@ -1416,8 +1452,11 @@ export class Game {
     this.resolveNightscarPity(ctx.dungeon, ctx.loot);
     this.bumpDaily('dungeons');
     this.advanceTutorial('adventure');
-    const note =
-      rec.clears === SWEEP_UNLOCK_CLEARS
+    const clanDice = ctx.clanDungeonRaid ? this.settleClanDungeonLoot(ctx.loot) : null;
+    const kept = clanDice ? clanDice.kept : ctx.loot;
+    const note = ctx.clanDungeonRaid
+      ? 'Each item rolled 1–100. 51+ kept. 50 and below destroyed.'
+      : rec.clears === SWEEP_UNLOCK_CLEARS
         ? `Sweep unlocked: loot instantly for ${
             isAscendedDungeon(ctx.dungeon)
               ? formatAscendedEntryCost()
@@ -1430,7 +1469,7 @@ export class Game {
       kind: 'dungeon',
       title: `${ctx.dungeon.name} - Cleared`,
       success: true,
-      loot: ctx.loot,
+      loot: kept,
       note,
     });
     this.dungeonCtx = null;
@@ -1442,10 +1481,11 @@ export class Game {
         kind: 'dungeon',
         title: `${ctx.dungeon.name} - Cleared`,
         success: true,
-        loot: ctx.loot,
+        loot: kept,
         xp: ctx.xp,
         note,
         fight,
+        lootRolls: clanDice?.rolls,
         skipChestReveal: this.quiet || undefined,
       },
     });
@@ -1600,6 +1640,7 @@ export class Game {
     const a = getAct(d.actId);
     const ascended = isAscendedDungeon(d);
     const raid = isClanRaidDungeon(d);
+    const clanDungeon = isClanDungeonRaidDungeon(d);
     const bump = ascended ? ASCENDED_TIER_BUMP : raid ? CLAN_RAID_TIER_BUMP : 0;
     const baseTier = stageTier(d.actId, 5) + 0.3 + bump;
     const rec = stageRecLevel(d.actId, 5);
@@ -1613,7 +1654,7 @@ export class Game {
     return {
       kind: 'dungeon',
       title: d.name,
-      bg: raid ? 'clan' : a.bg,
+      bg: raid || clanDungeon ? 'clan' : a.bg,
       actId: d.actId,
       nodes: [...nodes],
       trash: a.trash,
@@ -1837,6 +1878,7 @@ export class Game {
   startDungeon(id: string): boolean {
     if (id === ASCENDED_NIGHTSCAR.id) return this.startAscendedDungeon();
     if (isClanRaidDungeon({ id })) return this.startClanRaid() === null;
+    if (isClanDungeonRaidDungeon({ id })) return this.startClanDungeonRaid() === null;
     const d = getDungeon(id);
     if (!this.dungeonUnlocked(d)) {
       this.toast(`Clear Act ${d.actId} to unlock ${d.name}`, 'bad');
@@ -1886,6 +1928,10 @@ export class Game {
 
   sweepDungeon(id: string): boolean {
     if (id === ASCENDED_NIGHTSCAR.id) return this.sweepAscendedDungeon();
+    if (isClanDungeonRaidDungeon({ id }) || isClanRaidDungeon({ id })) {
+      this.toast('Clan Dungeon Raid has no Sweep', 'bad');
+      return false;
+    }
     const d = getDungeon(id);
     if (!this.dungeonSweepUnlocked(d)) {
       const n = this.dungeonClearCount(d);
@@ -2105,6 +2151,13 @@ export class Game {
   }
 
   private dungeonDropSource(d: DungeonDef, type: NodeType): DropSource {
+    if (isClanDungeonRaidDungeon(d)) {
+      return type === 'boss'
+        ? 'clan-dungeon-boss'
+        : type === 'miniboss'
+          ? 'clan-dungeon-mini'
+          : 'clan-dungeon-floor';
+    }
     if (isAscendedDungeon(d)) {
       return type === 'boss' ? 'ascended-boss' : type === 'miniboss' ? 'ascended-mini' : 'ascended-floor';
     }
@@ -2117,11 +2170,13 @@ export class Game {
   private rollDungeonItem(d: DungeonDef, floor: number, source: DropSource): Item {
     const [lo, hi] = d.glBand;
     const gl = Math.round(lo + ((hi - lo) * (floor - 1)) / Math.max(1, d.floors - 1));
-    const pity = isAscendedDungeon(d)
-      ? this.save.ascendedPity
-      : d.endgame
-        ? this.save.nightscarPity
-        : 0;
+    const pity = isClanDungeonRaidDungeon(d)
+      ? this.save.clanDungeonPity
+      : isAscendedDungeon(d)
+        ? this.save.ascendedPity
+        : d.endgame
+          ? this.save.nightscarPity
+          : 0;
     const rarity = rollRarity(this.rng, source, pity);
     // Late acts / Nightscar / Ascended: chance for a class-locked cape (not a set piece).
     if (dungeonAllowsCapes(d.actId, d.endgame) && this.rng.chance(capeDropChance(source))) {
@@ -2145,12 +2200,22 @@ export class Game {
 
   /** Soft pity tracks successful Nightscar / Ascended clears/sweeps separately. */
   private resolveNightscarPity(d: DungeonDef, loot: Item[]): void {
+    if (isClanDungeonRaidDungeon(d)) {
+      this.save.clanDungeonPity = nextNightscarPity(this.save.clanDungeonPity, loot);
+      return;
+    }
     if (isAscendedDungeon(d)) {
       this.save.ascendedPity = nextNightscarPity(this.save.ascendedPity, loot);
       return;
     }
     if (!d.endgame) return;
     this.save.nightscarPity = nextNightscarPity(this.save.nightscarPity, loot);
+  }
+
+  /** Keep dice after a Clan Dungeon Raid clear or wipe. Pity already used pre-dice loot. */
+  private settleClanDungeonLoot(loot: Item[]): { rolls: ClanDungeonLootRoll[]; kept: Item[] } {
+    const rolls = applyClanDungeonKeepRolls(this.rng, loot);
+    return { rolls, kept: keptClanDungeonLoot(rolls) };
   }
 
   isUpgrade(item: Item): boolean {
@@ -3089,6 +3154,15 @@ export class Game {
       this.save.clanChestDayKey = key;
       this.save.clanChestsToday = 0;
     }
+    this.refreshClanDungeonRaidDay(now);
+  }
+
+  refreshClanDungeonRaidDay(now = Date.now()): void {
+    const key = dayKey(now);
+    if (this.save.clanDungeonRaidDayKey !== key) {
+      this.save.clanDungeonRaidDayKey = key;
+      this.save.clanDungeonRaidsToday = 0;
+    }
   }
 
   refreshCrystalKeyDay(now = Date.now()): void {
@@ -3970,6 +4044,89 @@ export class Game {
     return null;
   }
 
+  clanDungeonRaidUnlocked(): boolean {
+    return !!this.save.clan && this.save.stagesCleared >= CLAN_DUNGEON_RAID_STAGE_FLOOR;
+  }
+
+  clanDungeonRaidsLeft(now = Date.now()): number {
+    this.refreshClanDungeonRaidDay(now);
+    return Math.max(0, CLAN_DUNGEON_RAID_DAY_CAP - this.save.clanDungeonRaidsToday);
+  }
+
+  clanDungeonRaidStatus(now = Date.now()): {
+    unlocked: boolean;
+    raidsLeft: number;
+    raidsMax: number;
+    keyCost: number;
+  } {
+    this.refreshClanDungeonRaidDay(now);
+    this.refreshKeys(now);
+    return {
+      unlocked: this.clanDungeonRaidUnlocked(),
+      raidsLeft: this.clanDungeonRaidsLeft(now),
+      raidsMax: CLAN_DUNGEON_RAID_DAY_CAP,
+      keyCost: CLAN_DUNGEON_RAID_KEY_COST,
+    };
+  }
+
+  /**
+   * Start Clan Dungeon Raid: 10 Nightscar floors, party of 4, 4 keys, 1/day.
+   * Gear uses Ascended tables, then each item rolls 1–100 (51+ keep).
+   */
+  startClanDungeonRaid(): string | null {
+    if (this.mode === 'pvp' || this.mode === 'dungeon') return 'Finish your current fight first.';
+    if (this.battle) return 'Retreat to camp before starting Clan Dungeon Raid.';
+    if (!this.save.clan) return 'Join a clan first.';
+    if (this.save.stagesCleared < CLAN_DUNGEON_RAID_STAGE_FLOOR) {
+      return 'Clear Nightscar Depths (Act 10) to unlock Clan Dungeon Raid.';
+    }
+    this.refreshClanDungeonRaidDay();
+    if (this.save.clanDungeonRaidsToday >= CLAN_DUNGEON_RAID_DAY_CAP) {
+      return 'Clan Dungeon Raid already used today (1/day).';
+    }
+    this.refreshKeys();
+    if (this.save.keys < CLAN_DUNGEON_RAID_KEY_COST) {
+      return `Need ${CLAN_DUNGEON_RAID_KEY_COST} Keys to enter Clan Dungeon Raid.`;
+    }
+    this.fillAiClanRoster();
+    const input = this.heroInput();
+    const allies = buildClanRaidAllies(
+      this.save.clan,
+      this.save.heroClass,
+      this.save.level,
+      {
+        atk: input.stats.atk,
+        def: input.stats.def,
+        hp: input.stats.hp,
+        haste: input.stats.haste,
+      },
+      this.rng,
+    );
+    this.save.keys -= CLAN_DUNGEON_RAID_KEY_COST;
+    this.save.clanDungeonRaidsToday += 1;
+    const d = CLAN_DUNGEON_RAID_DUNGEON;
+    this.resetFightTracking();
+    this.dungeonCtx = { dungeon: d, loot: [], xp: 0, clanDungeonRaid: true };
+    this.battle = new Battle(this.buildDungeonRun(d), input, this.rng, {
+      raidAllies: allies,
+      raidEnemyHpMul: CLAN_DUNGEON_ENEMY_HP_MUL,
+      raidEnemyAtkMul: CLAN_DUNGEON_ENEMY_ATK_MUL,
+      raidBossHpMul: CLAN_DUNGEON_BOSS_HP_MUL,
+      raidBossAtkMul: CLAN_DUNGEON_BOSS_ATK_MUL,
+      allySwingMul: CLAN_DUNGEON_ALLY_SWING_MUL,
+    });
+    this.battle.setAutoCast(this.save.settings.autoCast);
+    this.mode = 'dungeon';
+    this.lives = MAX_LIVES;
+    this.acc = 0;
+    this.say(
+      `Clan Dungeon Raid. Party of ${allies.length} (−${CLAN_DUNGEON_RAID_KEY_COST} Keys). ${this.clanDungeonRaidsLeft()}/${CLAN_DUNGEON_RAID_DAY_CAP} left today.`,
+    );
+    this.emit({ t: 'run' });
+    this.changed();
+    return null;
+  }
+
   /** Craft Ascended Seals from fragments (inventory). Returns seals crafted or error. */
   craftAscendedSeals(count = 1): string | null {
     const n = Math.max(1, Math.floor(count));
@@ -4706,6 +4863,9 @@ export class Game {
     this.save.ascendedSealFragments = 0;
     this.save.clanRaidAttemptsUsed = 0;
     this.save.clanRaidWeekKey = clanRaidWeekKey();
+    this.save.clanDungeonRaidsToday = 0;
+    this.save.clanDungeonRaidDayKey = dayKey();
+    this.save.clanDungeonPity = 0;
   }
 
   // ---- settings & dev -----------------------------------------------------
