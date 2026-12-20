@@ -2561,10 +2561,15 @@ button {
   background: rgba(12, 10, 16, 0.55);
   border: 0.25cqw solid #3a3544;
   font-size: 2.6cqw;
+  color: #f0e6d2;
+}
+.keep-roll span {
+  color: #f0e6d2;
 }
 .keep-roll b {
   min-width: 6cqw;
   text-align: right;
+  color: #f4e6c4;
 }
 .keep-roll.kept em {
   color: #8fdf8a;

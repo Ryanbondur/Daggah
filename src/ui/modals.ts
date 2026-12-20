@@ -3330,13 +3330,14 @@ export function showResult(ctx: UIContext, r: RunResult): void {
       : '';
     body = `${chestBlock}
       <p>${r.success ? (r.loot.length ? 'Spoils:' : 'Boss defeated!') : escapeHtml(r.note ?? '')}</p>
+      ${r.success && r.note && rolls.length ? `<p>${escapeHtml(r.note)}</p>` : ''}
       <div class="row"><span>XP gained</span><b>${fmt(r.xp)}</b></div>
       <div class="row"><span>Gear found</span><b>${rolls.length || r.loot.length}</b></div>
       ${rolls.length ? `<div class="row"><span>Kept</span><b>${r.loot.length}</b></div>` : ''}
       ${upgrades ? `<div class="row"><span>BiS upgrades</span><b class="bis-count">${upgrades}</b></div>` : ''}
       ${rollBlock}
       ${r.loot.length ? `<div class="loot-row">${cells}</div>` : ''}
-      ${r.success && r.note ? `<p>${escapeHtml(r.note)}</p>` : ''}
+      ${r.success && r.note && !rolls.length ? `<p>${escapeHtml(r.note)}</p>` : ''}
       ${fightBlock}`;
     buttons = r.loot.length
       ? `<button class="btn stone" data-action="res-salvage"${chestPrize ? ' disabled aria-disabled="true"' : ''}>Salvage Non-Upgrades</button>
