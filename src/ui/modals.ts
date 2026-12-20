@@ -3633,7 +3633,8 @@ export function showRaidDuelQueue(ctx: UIContext): void {
     const payout = payload.payout as
       | { stakeToWinner?: number; systemPaid?: number; burn?: number; refunded?: boolean }
       | undefined;
-    const title = payout?.refunded
+    const voided = payload.status === 'void' || (!match?.winnerUserId && !!payout?.refunded);
+    const title = voided
       ? 'Duel void'
       : match?.winnerUserId
         ? 'Duel resolved'
@@ -3643,7 +3644,9 @@ export function showRaidDuelQueue(ctx: UIContext): void {
       `vs ${escapeHtml(vs)}`,
       `Race + Raid · ${fmt(match?.yourScore ?? 0)} – ${fmt(match?.opponentScore ?? 0)}`,
       payout?.refunded
-        ? 'Escrow refunded'
+        ? voided
+          ? 'Escrow refunded'
+          : 'Escrow refunded · no stake transfer'
         : `Stake +${fmt(payout?.stakeToWinner ?? 0)} · Purse +${fmt(payout?.systemPaid ?? 0)} · Burn ${fmt(payout?.burn ?? 0)}`,
       `Purse ${fmt(g.save.gold)}`,
     ]
