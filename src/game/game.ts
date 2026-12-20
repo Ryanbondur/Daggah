@@ -38,6 +38,7 @@ import {
   rollClanRaidReward,
 } from './clanRaid';
 import { CAPES, dungeonAllowsCapes } from '../data/capes';
+import { pickBestFloorDrop } from './floorLoot';
 import type { DropSource } from '../data/gear';
 import {
   DROP_SET_IDS,
@@ -1131,6 +1132,28 @@ export class Game {
 
   get inBattle(): boolean {
     return (this.mode !== 'camp' && !!this.battle) || this.mode === 'pvp';
+  }
+
+  /**
+   * Best unresolved weapon/gear drop to show on the battlefield floor.
+   * Dungeon: best of loot gathered this run. Stage: best pending piece from this fight.
+   * Clears when the drop is resolved, the player leaves, or the run ends.
+   */
+  get floorDrop(): Item | null {
+    if (this.quiet) return null;
+    const ctx = {
+      level: this.save.level,
+      gear: this.save.gear,
+      heroClass: this.save.heroClass,
+      loadout: this.save.loadout,
+    };
+    if (this.mode === 'dungeon' && this.dungeonCtx && !this.dungeonCtx.clanRaid) {
+      return pickBestFloorDrop(this.dungeonCtx.loot, ctx);
+    }
+    if (this.mode === 'stage' && this.battle) {
+      return pickBestFloorDrop(this.save.pending, ctx);
+    }
+    return null;
   }
 
   get bg() {

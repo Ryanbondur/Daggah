@@ -274,6 +274,7 @@ export function mountUI(
     <section id="stage">
       <div id="phaser"></div>
       <div class="stage-vignette"></div>
+      <div id="floor-drop" class="floor-drop" hidden aria-hidden="true"></div>
       <div class="stage-chrome">
         <div class="plate">
           <div class="avatar" style="${portraitFallbackStyle(game.save.heroClass)}">${portraitImg(game.save.heroClass, { id: 'hero-avatar' })}</div>
@@ -940,6 +941,36 @@ export function mountUI(
       clearCastSkillBar(skillBar);
     }
     updateStageChrome();
+    syncFloorDrop();
+  }
+
+  let floorDropId: string | null = null;
+  function syncFloorDrop(): void {
+    const host = $('#floor-drop');
+    const item = game.floorDrop;
+    if (!item) {
+      if (floorDropId) {
+        host.hidden = true;
+        host.setAttribute('aria-hidden', 'true');
+        host.replaceChildren();
+        host.className = 'floor-drop';
+        floorDropId = null;
+      }
+      return;
+    }
+    if (floorDropId === item.id && !host.hidden) return;
+    floorDropId = item.id;
+    host.hidden = false;
+    host.setAttribute('aria-hidden', 'false');
+    host.className = `floor-drop r-${item.rarity}`;
+    host.dataset.itemId = item.id;
+    host.innerHTML = safeImg(itemIcon(item), {
+      className: 'floor-drop-art',
+      fallback: 'icon',
+      width: 96,
+      height: 96,
+      alt: item.name,
+    });
   }
 
   const hudStyle = new Map<string, string>();

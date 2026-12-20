@@ -143,6 +143,53 @@ button {
   inset: 0;
   pointer-events: none;
 }
+/*
+  Standout drop sits on the battlefield floor, using the same item art as
+  inventory slots. Soft white halo, no label or CP, pointer-events none so it
+  never steals skill / HUD taps. Portrait: rest on the stage ground line.
+  Landscape: sit on the visible lane above the overlaid HUD strip.
+*/
+.floor-drop {
+  position: absolute;
+  left: 54%;
+  bottom: 6.7%;
+  width: min(16%, 50px);
+  height: min(16%, 50px);
+  transform: translateX(-50%);
+  z-index: 3;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+}
+.floor-drop[hidden] {
+  display: none !important;
+}
+.floor-drop::before {
+  content: '';
+  position: absolute;
+  inset: -50%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.72) 0%, rgba(236, 236, 240, 0.28) 38%, transparent 72%);
+  z-index: 0;
+}
+.floor-drop-art {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  animation: floor-drop-bob 1.8s ease-in-out infinite;
+}
+@keyframes floor-drop-bob {
+  50% {
+    transform: translateY(-4%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .floor-drop-art {
+    animation: none;
+  }
+}
 .plate {
   position: absolute;
   left: 0;
@@ -6169,6 +6216,13 @@ img.safe-img:not([data-ok]) {
     bottom: max(20%, 58px);
     min-height: 44px;
     font-size: max(13px, 2.6cqh);
+  }
+  /* Floor loot sits on the visible lane, above the overlaid orbs / skill bar. */
+  #frame.landscape-phone .floor-drop {
+    left: 46%;
+    bottom: max(18%, 62px);
+    width: min(13%, 52px);
+    height: min(13%, 52px);
   }
 
   /* Slim plate — avatar + CP only */
