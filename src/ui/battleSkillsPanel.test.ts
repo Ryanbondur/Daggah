@@ -10,6 +10,7 @@ import type { UIContext } from './context';
 import { renderCamp } from './panes';
 import {
   battleSkillsHtml,
+  patchBattleSkillsControls,
   patchBattleSkillsPanel,
   renderBattleSkillsPanel,
 } from './battleSkillsPanel';
@@ -98,6 +99,23 @@ describe('battle skills panel', () => {
     expect(html).toContain('AUTO locked');
     expect(html).toMatch(/battle-auto[^>]*disabled/);
     expect(html).toContain('<svg');
+  });
+
+  it('keeps the AUTO padlock after a HUD patch', () => {
+    const pane = document.createElement('div');
+    pane.innerHTML =
+      '<button type="button" class="battle-auto off" data-action="toggle-auto">AUTO</button>';
+    patchBattleSkillsControls(pane, {
+      speed: 1,
+      speedLocked: false,
+      autoOn: false,
+      autoLocked: true,
+    });
+    const autoBtn = pane.querySelector('.battle-auto');
+    expect(autoBtn).toBeInstanceOf(HTMLButtonElement);
+    expect((autoBtn as HTMLButtonElement).disabled).toBe(true);
+    expect(autoBtn?.querySelector('svg')).not.toBeNull();
+    expect(autoBtn?.textContent).toContain('AUTO');
   });
 
   it('patches cooldown in place without replacing skill buttons', () => {
