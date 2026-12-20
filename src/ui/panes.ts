@@ -202,7 +202,7 @@ function renderCampShop(ctx: UIContext): string {
     ${currencyStrip(ctx, { dust: false, keyTimer: false })}
     <div class="shop-hero">
       <b>Daily Merchant</b>
-      <span>${left}/${DAILY_SHOP_SIZE} left · gold · resets midnight</span>
+      <span>${left}/${DAILY_SHOP_SIZE} left</span>
     </div>
     <div class="shop-list" role="list">${cards}</div>
   </div>`;
@@ -251,7 +251,7 @@ export function renderSkill(ctx: UIContext): string {
     .map((s) => {
       const unlocked = isUnlocked(s.id, lvl);
       const equipped = loadout.includes(s.id);
-      const meta = s.passive ? 'Passive · modifies autos' : `${s.energy} Energy  -  ${s.cd}s CD`;
+      const meta = s.passive ? 'Passive' : `${s.energy} Energy  -  ${s.cd}s CD`;
       const canSwap = !equipped && barFull && focus !== null;
       const label = equipped ? 'Unequip' : canSwap ? 'Swap' : 'Equip';
       return `<div class="skill-card ${unlocked ? '' : 'locked'}${s.passive ? ' passive' : ''}">
@@ -267,7 +267,6 @@ export function renderSkill(ctx: UIContext): string {
     .join('');
   const tab = (id: PlaystyleId) =>
     `<button type="button" class="tb ${style === id ? 'on' : ''}" data-action="style" data-id="${id}" title="${PLAYSTYLES[id].name}"><span class="tb-label">${PLAYSTYLES[id].name}</span></button>`;
-  const locked = g.mode !== 'camp' ? '<div class="note">In battle: retreat to camp to swap skills.</div>' : '';
   const committed = playstyleCommitted(loadout, style);
   const identity = committed
     ? `<div class="note good">Playstyle locked. ${PLAYSTYLES[style].name} set bonuses at full power.</div>`
@@ -277,9 +276,7 @@ export function renderSkill(ctx: UIContext): string {
     <div class="tab-title">Skills <small>${g.save.heroClass}  -  ${loadout.length}/${BAR_SIZE} equipped</small></div>
     <div class="skillbar">${slots.join('')}</div>
     ${identity}
-    ${locked}
     <div class="${tabRow}">${styles.map(tab).join('')}</div>
-    <div class="tagline">${PLAYSTYLES[style].tagline}</div>
     ${cards}
   </div>`;
 }
@@ -1053,11 +1050,9 @@ function renderClanTownPane(ctx: UIContext): string {
     : '';
 
   return `<div class="clan-panel">
-    ${currencyStrip(ctx, { dust: false, keyTimer: false })}
     ${serviceGrid(tiles)}
     ${boardBlock}
     <button type="button" class="chip" data-action="settings" style="align-self:flex-start">Settings</button>
-    <div class="tagline">Class locked: ${escapeHtml(g.save.heroClass)}</div>
   </div>`;
 }
 

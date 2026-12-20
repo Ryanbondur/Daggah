@@ -1,0 +1,85 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { Game } from '../game/game';
+import { mulberry32 } from '../game/rng';
+import type { Storage } from '../game/state';
+import type { UIContext } from './context';
+import { renderCamp, renderClan, renderSkill } from './panes';
+
+const css = readFileSync(resolve(import.meta.dirname, '../style.css'), 'utf8');
+
+function memoryStorage(): Storage {
+  const m = new Map<string, string>();
+  return {
+    getItem: (k) => m.get(k) ?? null,
+    setItem: (k, v) => void m.set(k, v),
+    removeItem: (k) => void m.delete(k),
+  };
+}
+
+function ctx(game: Game, extra: Partial<UIContext> = {}): UIContext {
+  return {
+    game,
+    campPane: 'gear',
+    skillStyle: 'bladestorm',
+    skillBarFocus: null,
+    clanPane: 'town',
+    clanBoardLive: null,
+    clanBoardSource: 'local',
+    clanBoardSeasonId: null,
+    clanBoardError: null,
+    refreshClanBoard() {},
+    ...extra,
+  } as UIContext;
+}
+
+describe('menu layout pass', () => {
+  it('drops italic how-to blurbs from Skill and Clan Services', () => {
+    const game = new Game(memoryStorage(), mulberry32(9));
+    game.pickClass('Warrior');
+    const skill = renderSkill(ctx(game));
+    expect(skill).toContain('Skills');
+    expect(skill).toContain('Cleave');
+    expect(skill).not.toContain('AoE cleave');
+    expect(skill).not.toContain('retreat to camp to swap skills');
+    expect(skill).not.toContain('modifies autos');
+    expect(skill).toContain('Passive');
+
+    const town = renderClan(ctx(game));
+    expect(town).toContain('Daily Shop');
+    expect(town).not.toContain('Class locked:');
+    expect(town).not.toContain('class="tagline"');
+  });
+
+  it('keeps Camp Gear/Shop labels and Daily Merchant', () => {
+    const game = new Game(memoryStorage(), mulberry32(3));
+    game.pickClass('Warrior');
+    const gear = renderCamp(ctx(game, { campPane: 'gear' }));
+    expect(gear).toContain('>Gear<');
+    expect(gear).toContain('>Shop<');
+    const shop = renderCamp(ctx(game, { campPane: 'shop' }));
+    expect(shop).toContain('Daily Merchant');
+    expect(shop).not.toContain('resets midnight');
+  });
+
+  it('gives scrolling panes room above the raised battle control', () => {
+    expect(css).toMatch(/\.pane-inner\.scroll\s*\{[^}]*padding-bottom:\s*max\(56px,\s*14cqw\)/s);
+    expect(css).toMatch(
+      /#frame\.landscape-phone\s+\.pane-inner\.scroll\s*\{[^}]*padding-bottom:\s*max\(28px,\s*7cqh\)/s,
+    );
+  });
+
+  it('keeps sheet footers from shrinking under the scrolling body', () => {
+    expect(css).toMatch(/\.sheet h2\s*\{[^}]*flex:\s*none/s);
+    expect(css).toMatch(/\.sheet \.btns\s*\{[^}]*flex:\s*none/s);
+    expect(css).toMatch(/#frame\.landscape-phone\s+\.sheet\s*\{[^}]*overflow:\s*hidden/s);
+  });
+
+  it('keeps landscape camp utilities in a 2×2 and the quest disc on the stage', () => {
+    expect(css).toMatch(/#frame\.landscape-phone\s+\.gear-actions\s*\{[^}]*--gear-btn:\s*40px/s);
+    expect(css).toMatch(
+      /#frame\.landscape-phone\s+\.quest-stack\s*\{[^}]*top:\s*max\(68px,\s*18cqh\)/s,
+    );
+  });
+});
