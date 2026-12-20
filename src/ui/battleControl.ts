@@ -3,18 +3,30 @@
  * swallow taps between pointerdown and click (esp. touch / iOS).
  */
 
-export type BattleControlKind = 'start' | 'toggle-auto' | 'brace' | 'pvp-skip' | 'pvp-locked';
+export type BattleControlKind =
+  | 'start'
+  | 'toggle-auto'
+  | 'auto-locked'
+  | 'brace'
+  | 'pvp-skip'
+  | 'pvp-locked';
 
 export interface BattleControlState {
   mode: 'pvp' | 'battle' | 'idle';
   bracing: boolean;
   canSkipPvp: boolean;
+  /** Early-stage lock: AUTO cannot be turned on. */
+  autoLocked?: boolean;
 }
 
 /** Decide what a tap on the center battle control should do. */
 export function battleControlKind(state: BattleControlState): BattleControlKind {
   if (state.mode === 'pvp') return state.canSkipPvp ? 'pvp-skip' : 'pvp-locked';
-  if (state.mode === 'battle') return state.bracing ? 'brace' : 'toggle-auto';
+  if (state.mode === 'battle') {
+    if (state.bracing) return 'brace';
+    if (state.autoLocked) return 'auto-locked';
+    return 'toggle-auto';
+  }
   return 'start';
 }
 

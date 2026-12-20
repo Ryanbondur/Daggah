@@ -103,6 +103,17 @@ export function formatKeyRegenLabel(keys: number, remainingMs: number): string {
 }
 export const STAGES_PER_ACT = 5;
 export const PLAYABLE_STAGES = 50;
+/**
+ * AUTO skill-cast unlocks after Act 1 is cleared.
+ * No earlier unlock existed in data, so the cutoff is the start of the game
+ * through Act 1 (`stagesCleared < STAGES_PER_ACT`).
+ */
+export const AUTO_CAST_UNLOCK_CLEARS = STAGES_PER_ACT;
+
+/** True once AUTO may be turned on (Act 1 cleared). */
+export function autoCastUnlocked(stagesCleared: number): boolean {
+  return stagesCleared >= AUTO_CAST_UNLOCK_CLEARS;
+}
 
 export interface Settings {
   autoSalvageReplaced: boolean;

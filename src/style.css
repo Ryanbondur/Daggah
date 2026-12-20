@@ -1041,6 +1041,95 @@ button {
   padding-bottom: 6px;
   justify-content: flex-start;
 }
+/* In-fight Camp pane: skills replace the gear grid. Stay inside the parchment
+   so HP/EN orbs and the nav rail stay clear. Extra bottom pad clears the
+   battle orb that overhangs the pane. */
+.pane-inner.battle-skills-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 1.4cqw;
+  padding-bottom: max(52px, 14cqw);
+  justify-content: center;
+  min-height: 0;
+}
+.battle-skills {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(8px, 2.4cqw, 14px);
+  flex: 0 0 auto;
+  min-height: 0;
+  padding: 1.2cqw 0.4cqw;
+}
+.battle-skills .cast-skill {
+  width: max(56px, min(16cqw, 72px));
+  height: max(56px, min(16cqw, 72px));
+  min-width: 56px;
+  min-height: 56px;
+}
+.battle-skills .cast-skill.empty.locked {
+  opacity: 0.72;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  background: rgba(20, 16, 24, 0.55);
+  box-shadow: none;
+}
+.battle-skills .cast-skill .lk {
+  width: 46%;
+  height: 46%;
+  display: grid;
+  place-items: center;
+}
+.battle-skills .cast-skill .lk svg {
+  width: 100%;
+  height: 100%;
+}
+.battle-skills-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2.4cqw;
+  flex: 0 0 auto;
+  padding-bottom: 0.4cqw;
+}
+.battle-speed,
+.battle-auto {
+  min-width: max(52px, 14cqw);
+  min-height: max(44px, 10cqw);
+  padding: 0 2.4cqw;
+  border-radius: 999px;
+  border: 0.4cqw solid #1a1510;
+  background: radial-gradient(circle at 35% 28%, #3a342c, #16141d 72%);
+  color: #efe6d2;
+  font-family: var(--font-num);
+  font-size: max(13px, 3.2cqw);
+  box-shadow: 0 0 0 0.22cqw rgba(90, 78, 58, 0.55);
+}
+.battle-auto.on {
+  background: radial-gradient(circle at 35% 28%, #2f6a34, #143018 72%);
+  box-shadow: 0 0 0 0.28cqw rgba(70, 190, 70, 0.7);
+}
+.battle-auto.off {
+  background: radial-gradient(circle at 35% 28%, #6a2a24, #301410 72%);
+  box-shadow: 0 0 0 0.28cqw rgba(220, 60, 40, 0.65);
+}
+.battle-auto.locked,
+.battle-speed.locked,
+.battle-btn.auto-locked {
+  opacity: 0.62;
+  cursor: default;
+}
+.battle-auto.locked {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6cqw;
+}
+.battle-auto.locked svg {
+  width: 0.9em;
+  height: 0.9em;
+}
 .slot.empty-slot {
   /* Empty gear cells (esp. Boots after legs collapse) must stay readable on parchment. */
   opacity: 0.48;
@@ -6154,8 +6243,11 @@ img.safe-img:not([data-ok]) {
     4-slot bar: open a center well so #battle-btn (AUTO) is not covered by
     skill hit targets when the orb floats up into the HUD strip.
   */
-  #frame.landscape-phone .cast-skill:nth-child(2) {
+  #frame.landscape-phone .cast-skillbar .cast-skill:nth-child(2) {
     margin-right: clamp(56px, 11cqw, 76px);
+  }
+  #frame.landscape-phone .battle-skills .cast-skill:nth-child(2) {
+    margin-right: 0;
   }
   #frame.landscape-phone .cast-skill {
     width: var(--ls-touch);
@@ -6413,6 +6505,26 @@ img.safe-img:not([data-ok]) {
     gap: 0.4cqw;
     min-height: max(120px, 36cqh);
     flex: 1 1 auto;
+  }
+  #frame.landscape-phone .pane-inner.battle-skills-pane {
+    padding-bottom: max(10px, 2.4cqh);
+    gap: 1cqh;
+  }
+  #frame.landscape-phone .battle-skills {
+    gap: 0.8cqw;
+    padding: 0.6cqh 0;
+  }
+  #frame.landscape-phone .battle-skills .cast-skill {
+    width: max(var(--ls-touch), 48px);
+    height: max(var(--ls-touch), 48px);
+    min-width: var(--ls-touch);
+    min-height: var(--ls-touch);
+  }
+  #frame.landscape-phone .battle-speed,
+  #frame.landscape-phone .battle-auto {
+    min-width: max(48px, 12cqw);
+    min-height: var(--ls-touch);
+    font-size: max(12px, 2.6cqw);
   }
   #frame.landscape-phone .gear-combat-readout {
     width: 100%;

@@ -305,6 +305,7 @@ import {
   PLAYABLE_STAGES,
   STAGES_PER_ACT,
   SWEEP_UNLOCK_CLEARS,
+  autoCastUnlocked,
   canonicalSave,
   clearSave,
   defaultSave,
@@ -1023,7 +1024,7 @@ export class Game {
     if (!b) return;
     b.setSimSpeed(this.speed);
     b.setHandsOff(this.quiet);
-    b.setAutoCast(this.save.settings.autoCast);
+    b.setAutoCast(this.autoCast);
     b.update(dt);
     const events = b.drain();
     // Skip per-hit FX during AFK catch-up — resume would flood the scene.
@@ -1159,7 +1160,7 @@ export class Game {
       if (!b) break;
       b.setSimSpeed(this.speed);
       b.setHandsOff(this.quiet);
-      b.setAutoCast(this.save.settings.autoCast);
+      b.setAutoCast(this.autoCast);
       b.update(STEP);
       const events = b.drain();
       for (const ev of events) this.emit({ t: 'battle', ev });
@@ -1632,7 +1633,7 @@ export class Game {
     const run = this.buildStageRun(idx, start);
     this.resetFightTracking();
     this.battle = new Battle(run, this.heroInput(), this.rng);
-    this.battle.setAutoCast(this.save.settings.autoCast);
+    this.battle.setAutoCast(this.autoCast);
     this.mode = 'stage';
     this.lives = MAX_LIVES;
     this.acc = 0;
@@ -1682,17 +1683,24 @@ export class Game {
     return this.battle?.tryBrace() ?? false;
   }
 
-  /** Persist and apply the AUTO skill-cast toggle (default ON). */
+  /** True once Act 1 is cleared and the AUTO control may be used. */
+  get autoCastUnlocked(): boolean {
+    return autoCastUnlocked(this.save.stagesCleared);
+  }
+
+  /** Persist and apply the AUTO skill-cast toggle (default ON after unlock). */
   toggleAutoCast(): void {
+    if (!this.autoCastUnlocked) return;
     this.save.settings.autoCast = !this.save.settings.autoCast;
-    this.battle?.setAutoCast(this.save.settings.autoCast);
+    this.battle?.setAutoCast(this.autoCast);
     // Persist without a full pane rebuild — updateHud already mirrors auto-on/off
     // every frame, and a mid-tap render was eating touch clicks.
     this.persist();
   }
 
+  /** Effective AUTO: saved preference after Act 1, otherwise forced off. */
   get autoCast(): boolean {
-    return this.save.settings.autoCast;
+    return this.autoCastUnlocked && this.save.settings.autoCast;
   }
 
   toggleRepeatStage(): void {
@@ -1847,7 +1855,7 @@ export class Game {
     this.resetFightTracking();
     this.dungeonCtx = { dungeon: d, loot: [], xp: 0 };
     this.battle = new Battle(this.buildDungeonRun(d), this.heroInput(), this.rng);
-    this.battle.setAutoCast(this.save.settings.autoCast);
+    this.battle.setAutoCast(this.autoCast);
     this.mode = 'dungeon';
     this.lives = MAX_LIVES;
     this.acc = 0;
@@ -1874,7 +1882,7 @@ export class Game {
     this.resetFightTracking();
     this.dungeonCtx = { dungeon: d, loot: [], xp: 0, ascended: true };
     this.battle = new Battle(this.buildDungeonRun(d), this.heroInput(), this.rng);
-    this.battle.setAutoCast(this.save.settings.autoCast);
+    this.battle.setAutoCast(this.autoCast);
     this.mode = 'dungeon';
     this.lives = MAX_LIVES;
     this.acc = 0;
@@ -3958,7 +3966,7 @@ export class Game {
       raidBossAtkMul: CLAN_RAID_BOSS_ATK_MUL,
       allySwingMul: CLAN_RAID_ALLY_SWING_MUL,
     });
-    this.battle.setAutoCast(this.save.settings.autoCast);
+    this.battle.setAutoCast(this.autoCast);
     this.mode = 'dungeon';
     this.lives = MAX_LIVES;
     this.acc = 0;

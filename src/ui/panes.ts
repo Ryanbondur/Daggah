@@ -49,6 +49,7 @@ import { escapeHtml } from './escape';
 import { gearCombatReadoutHtml } from './gearCombatReadout';
 import { slotHtml } from './items';
 import { ICON } from './svg';
+import { renderBattleSkillsPanel } from './battleSkillsPanel';
 
 /** Shared Gold + Keys + Crystals (+ optional Ascended Seals) strip. */
 export function currencyStrip(
@@ -209,6 +210,10 @@ function renderCampShop(ctx: UIContext): string {
 }
 
 export function renderCamp(ctx: UIContext): string {
+  // Live adventure / dungeon fights swap the gear grid for castable skills.
+  if (ctx.game.inBattle && ctx.game.mode !== 'pvp') {
+    return renderBattleSkillsPanel(ctx);
+  }
   const shop = ctx.campPane === 'shop';
   // Shop scrolls inside .shop-list so Gear/Shop tabs stay pinned; gear keeps pane scroll.
   return `<div class="pane-inner${shop ? ' pane-shop' : ' scroll'}">

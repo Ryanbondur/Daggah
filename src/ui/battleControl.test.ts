@@ -24,6 +24,12 @@ describe('battleControlKind', () => {
     ).toBe('toggle-auto');
   });
 
+  it('does not toggle AUTO while the early-stage lock is on', () => {
+    expect(
+      battleControlKind({ mode: 'battle', bracing: false, canSkipPvp: false, autoLocked: true }),
+    ).toBe('auto-locked');
+  });
+
   it('braces when the brace window is open', () => {
     expect(
       battleControlKind({ mode: 'battle', bracing: true, canSkipPvp: false }),
