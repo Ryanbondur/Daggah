@@ -282,6 +282,27 @@ import { applyOfflineProgress, type OfflineSummary } from './offline';
 import type { DailyShopOffer } from './shop';
 import { buildDailyOffers, hashDayKey } from './shop';
 import {
+  RAID_DUEL_SHOP_CHEST_DAY_CAP,
+  RAID_DUEL_SHOP_CHEST_PRICE,
+  canQueueRaidDuel,
+  raidDuelEscrowAmount,
+  raidDuelUnlocked,
+  refreshRaidDuelDay,
+} from './raidDuel';
+import {
+  buyShopClanChest as buyShopClanChestApi,
+  canUseRaidDuel,
+  raidDuelAccept,
+  raidDuelCancel,
+  raidDuelEnqueue,
+  raidDuelForfeit,
+  raidDuelPoll,
+  raidDuelReportPhase,
+  raidDuelStatus,
+  type RaidDuelMatchView,
+} from './raidDuelClient';
+import { simulateRaidDuelMatch, type RaidDuelKit } from './raidDuelSim';
+import {
   GEAR_PRESET_COUNT,
   GEAR_PRESET_NAME_MAX,
   applyGearPreset as resolveGearPresetSwap,
@@ -2647,6 +2668,185 @@ export class Game {
     this.toast(`Bought ${offer.item.name} (−${offer.price} gold)`, 'good');
     this.changed();
     return null;
+  }
+
+  /** Shop Clan chest availability (separate 2/day from 4v4). */
+  shopClanChestStatus(now = Date.now()): {
+    price: number;
+    boughtToday: number;
+    cap: number;
+    remaining: number;
+    unlocked: boolean;
+    canBuy: boolean;
+  } {
+    const today = dayKey(now);
+    const refreshed = refreshRaidDuelDay(
+      {
+        raidDuelMatchesToday: this.save.raidDuelMatchesToday,
+        raidDuelSystemGoldToday: this.save.raidDuelSystemGoldToday,
+        raidDuelDayKey: this.save.raidDuelDayKey,
+        shopClanChestsToday: this.save.shopClanChestsToday,
+        shopClanChestDayKey: this.save.shopClanChestDayKey,
+      },
+      today,
+    );
+    this.save.shopClanChestsToday = refreshed.shopClanChestsToday;
+    this.save.shopClanChestDayKey = refreshed.shopClanChestDayKey;
+    const remaining = Math.max(0, RAID_DUEL_SHOP_CHEST_DAY_CAP - refreshed.shopClanChestsToday);
+    const unlocked = raidDuelUnlocked(this.save.stagesCleared);
+    return {
+      price: RAID_DUEL_SHOP_CHEST_PRICE,
+      boughtToday: refreshed.shopClanChestsToday,
+      cap: RAID_DUEL_SHOP_CHEST_DAY_CAP,
+      remaining,
+      unlocked,
+      canBuy:
+        unlocked &&
+        remaining > 0 &&
+        this.save.gold >= RAID_DUEL_SHOP_CHEST_PRICE &&
+        canUseRaidDuel(this.storage),
+    };
+  }
+
+  /** Server-authoritative Clan chest purchase from the daily shop. */
+  async buyShopClanChest(): Promise<string | null> {
+    const status = this.shopClanChestStatus();
+    if (!status.unlocked) return 'Clear Act 9 to unlock Clan chests in the shop.';
+    if (status.remaining <= 0) return `Shop Clan chest day cap (${status.cap}) reached.`;
+    if (!canUseRaidDuel(this.storage)) return 'Sign in to buy the Clan chest.';
+    if (this.save.gold < status.price) return `Need ${status.price} gold.`;
+    flushCloudPush(this.storage, this.save);
+    const bought = await buyShopClanChestApi(this.storage);
+    if (!bought.ok) return bought.hint || bought.error;
+    this.save.gold = bought.gold;
+    this.save.raidGoldSeq = bought.raidGoldSeq;
+    this.save.shopClanChestsToday = bought.shopClanChestsToday;
+    this.save.shopClanChestDayKey = dayKey();
+    this.save.clanCapePity = bought.clanCapePity;
+    this.queueLoot([bought.item], false);
+    this.toast(`Clan chest (−${status.price} gold)`, 'good');
+    this.changed();
+    // Ack the post-debit purse so pending_gold_ack does not pin later PvE gold.
+    await pushCloudSave(this.save, this.storage).catch(() => undefined);
+    return null;
+  }
+
+  raidDuelGate(now = Date.now()): ReturnType<typeof canQueueRaidDuel> & {
+    stakePreview: number;
+    unlocked: boolean;
+  } {
+    const today = dayKey(now);
+    const refreshed = refreshRaidDuelDay(
+      {
+        raidDuelMatchesToday: this.save.raidDuelMatchesToday,
+        raidDuelSystemGoldToday: this.save.raidDuelSystemGoldToday,
+        raidDuelDayKey: this.save.raidDuelDayKey,
+        shopClanChestsToday: this.save.shopClanChestsToday,
+        shopClanChestDayKey: this.save.shopClanChestDayKey,
+      },
+      today,
+    );
+    this.save.raidDuelMatchesToday = refreshed.raidDuelMatchesToday;
+    this.save.raidDuelSystemGoldToday = refreshed.raidDuelSystemGoldToday;
+    this.save.raidDuelDayKey = refreshed.raidDuelDayKey;
+    const gate = canQueueRaidDuel({
+      stagesCleared: this.save.stagesCleared,
+      gold: this.save.gold,
+      matchesToday: refreshed.raidDuelMatchesToday,
+    });
+    return {
+      ...gate,
+      unlocked: raidDuelUnlocked(this.save.stagesCleared),
+      stakePreview: raidDuelEscrowAmount(this.save.gold),
+    };
+  }
+
+  async queueRaidDuel(): Promise<
+    | { ok: true; status: string; match?: RaidDuelMatchView; stakePreview?: number }
+    | { ok: false; error: string }
+  > {
+    const gate = this.raidDuelGate();
+    if (!gate.ok) return { ok: false, error: gate.hint };
+    if (!canUseRaidDuel(this.storage)) return { ok: false, error: 'Sign in to queue Raid duel.' };
+    flushCloudPush(this.storage, this.save);
+    const res = await raidDuelEnqueue(this.storage);
+    if (!res.ok) return { ok: false, error: res.hint || res.error };
+    return {
+      ok: true,
+      status: res.status,
+      match: res.match as RaidDuelMatchView | undefined,
+      stakePreview: typeof res.stakePreview === 'number' ? res.stakePreview : gate.stakePreview,
+    };
+  }
+
+  async pollRaidDuel() {
+    return raidDuelPoll(this.storage);
+  }
+
+  async cancelRaidDuel() {
+    return raidDuelCancel(this.storage);
+  }
+
+  /** Apply server-authoritative gold / raidGoldSeq from a raid-duel response. */
+  applyRaidDuelEconomy(res: Record<string, unknown>): void {
+    let changed = false;
+    const gold = res.gold;
+    const seq = res.raidGoldSeq;
+    if (typeof gold === 'number' && Number.isFinite(gold)) {
+      this.save.gold = Math.max(0, Math.floor(gold));
+      changed = true;
+    }
+    if (typeof seq === 'number' && Number.isFinite(seq)) {
+      this.save.raidGoldSeq = Math.max(0, Math.floor(seq));
+      changed = true;
+    }
+    if (changed) this.changed();
+  }
+
+  async acceptRaidDuel(matchId: string) {
+    flushCloudPush(this.storage, this.save);
+    const res = await raidDuelAccept(this.storage, matchId);
+    if (res.ok) {
+      this.applyRaidDuelEconomy(res as Record<string, unknown>);
+      await pushCloudSave(this.save, this.storage).catch(() => undefined);
+    }
+    return res;
+  }
+
+  async reportRaidDuelPhase(matchId: string, phase: 'race' | 'raid' | 'forfeit') {
+    const res = await raidDuelReportPhase(this.storage, matchId, phase);
+    if (res.ok) {
+      this.applyRaidDuelEconomy(res as Record<string, unknown>);
+      if (res.status === 'settled' || res.status === 'void') {
+        await pushCloudSave(this.save, this.storage).catch(() => undefined);
+      }
+    }
+    return res;
+  }
+
+  async forfeitRaidDuel(matchId: string) {
+    const res = await raidDuelForfeit(this.storage, matchId);
+    if (res.ok) {
+      this.applyRaidDuelEconomy(res as Record<string, unknown>);
+      await pushCloudSave(this.save, this.storage).catch(() => undefined);
+    }
+    return res;
+  }
+
+  async raidDuelStatus(matchId?: string) {
+    const res = await raidDuelStatus(this.storage, matchId);
+    if (res.ok) this.applyRaidDuelEconomy(res as Record<string, unknown>);
+    return res;
+  }
+
+  /** Persist server purse after settle so the next PvE save is not pinned. */
+  async ackRaidDuelPurse(): Promise<void> {
+    await pushCloudSave(this.save, this.storage).catch(() => undefined);
+  }
+
+  /** Local playback of the locked match (server still settles). */
+  previewRaidDuel(kitA: RaidDuelKit, kitB: RaidDuelKit, seed: number) {
+    return simulateRaidDuelMatch(kitA, kitB, seed);
   }
 
   /** Highest act the hero has unlocked (1–10) from stage clears. */

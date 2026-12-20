@@ -31,7 +31,7 @@ import type { ClanMember } from '../game/clan';
 import { BRACKET_TOKEN_LOSS, BRACKET_TOKEN_WIN, bracketRangeLabel } from '../game/clanBrackets';
 import { CLAN_RAID_WEEKLY_ATTEMPTS } from '../game/clanRaid';
 import { pityAdventureHint } from '../game/setProgress';
-import { DAILY_SHOP_SIZE } from '../game/shop';
+import { DAILY_SHOP_SIZE, SHOP_CLAN_CHEST_DAY_CAP, SHOP_CLAN_CHEST_PRICE } from '../game/shop';
 import { HERO_CLASSES } from '../data/types';
 import {
   KEY_CAP,
@@ -176,6 +176,24 @@ function renderCampShop(ctx: UIContext): string {
   const g = ctx.game;
   const offers = g.dailyShopOffers();
   const left = offers.filter((o) => !o.purchased).length;
+  const chest = g.shopClanChestStatus();
+  const chestSold = chest.remaining <= 0;
+  const chestLocked = !chest.unlocked;
+  const chestUnaffordable = chestSold || chestLocked || g.save.gold < chest.price;
+  const chestPrice = chestSold
+    ? '<span class="sold">Sold out</span>'
+    : chestLocked
+      ? '<span class="sold">Act 9</span>'
+      : `<span class="shop-offer-price">${safeImg(navIcon('gold'), { width: 160, height: 118 })}${fmt(SHOP_CLAN_CHEST_PRICE)}</span>`;
+  const chestCard = `<div class="shop-offer-cell" role="listitem">
+        <div class="shop-offer${chestUnaffordable ? ' is-dim' : ''}${chestSold ? ' sold-out' : ''}" role="button" tabindex="${chestSold || chestLocked ? '-1' : '0'}"
+          data-action="shop-clan-chest" ${chestSold || chestLocked ? 'aria-disabled="true"' : ''}>
+          ${safeImg(asset('icons/gear-a/chest.webp'), { className: 'shop-offer-icon', width: 64, height: 64, fallback: 'crest' })}
+          <b class="shop-offer-name">Clan chest</b>
+          <small class="shop-offer-meta">${chest.boughtToday}/${SHOP_CLAN_CHEST_DAY_CAP} today · War spoils</small>
+          ${chestPrice}
+        </div>
+      </div>`;
   const cards = offers
     .map((o) => {
       const rarity = RARITIES[o.item.rarity];
@@ -204,7 +222,7 @@ function renderCampShop(ctx: UIContext): string {
       <b>Daily Merchant</b>
       <span>${left}/${DAILY_SHOP_SIZE} left · gold · resets midnight</span>
     </div>
-    <div class="shop-list" role="list">${cards}</div>
+    <div class="shop-list" role="list">${chestCard}${cards}</div>
   </div>`;
 }
 
@@ -481,6 +499,28 @@ function gearLoadoutQuickBar(ctx: UIContext): string {
   </div>`;
 }
 
+function renderRaidDuelCard(ctx: UIContext): string {
+  const g = ctx.game;
+  const gate = g.raidDuelGate();
+  if (!gate.unlocked) {
+    return `<div class="raid-duel-card is-locked">
+      <div class="raid-duel-head"><b>Raid duel</b><small>Act 9</small></div>
+      <button type="button" class="btn ghost" disabled>Locked</button>
+    </div>`;
+  }
+  const stake = gate.stakePreview;
+  const status = !gate.ok
+    ? escapeHtml(gate.hint)
+    : `Stake ${fmt(stake)} · ${g.save.raidDuelMatchesToday}/5 today`;
+  return `<div class="raid-duel-card">
+    <div class="raid-duel-head"><b>Raid duel</b><small>1v1 live</small></div>
+    <div class="raid-duel-status">${status}</div>
+    <div class="raid-duel-actions">
+      <button type="button" class="btn gold" data-action="raid-duel-queue" ${gate.ok ? '' : 'disabled'}>Queue</button>
+    </div>
+  </div>`;
+}
+
 export function renderAdventure(ctx: UIContext): string {
   const g = ctx.game;
   const s = g.save;
@@ -504,6 +544,7 @@ export function renderAdventure(ctx: UIContext): string {
     <div class="tab-title">Adventure <small>[${titleLabel}]</small></div>
     ${res}
     ${gearLoadoutQuickBar(ctx)}
+    ${renderRaidDuelCard(ctx)}
     ${seals}
     <div class="cp-vs-stage ${powerCls}">
       <span>Your CP <b>${fmt(power.yourCp)}</b></span>

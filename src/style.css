@@ -2909,6 +2909,72 @@ button {
     inset 0 0 0 0.2cqw rgba(255, 248, 220, 0.35),
     0 0.35cqw 0 rgba(0, 0, 0, 0.2);
 }
+.raid-duel-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: max(6px, 1.2cqw);
+  padding: max(8px, 1.6cqw) max(10px, 2cqw);
+  background: rgba(40, 34, 28, 0.28);
+  border: 0.35cqw solid rgba(60, 54, 44, 0.55);
+  border-radius: 1.2cqw;
+  margin: max(4px, 0.8cqw) 0;
+  box-sizing: border-box;
+  width: 100%;
+}
+.raid-duel-card.is-locked {
+  opacity: 0.72;
+}
+.raid-duel-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2cqw;
+  min-width: 0;
+}
+.raid-duel-head b {
+  font-family: var(--font-title);
+  font-size: max(14px, 3.5cqw);
+  font-weight: 800;
+  color: #14110e;
+}
+.raid-duel-head small,
+.raid-duel-status {
+  font-size: max(10px, 2.3cqw);
+  color: #3a342c;
+  font-weight: 600;
+}
+.raid-duel-actions {
+  display: flex;
+  gap: max(4px, 1cqw);
+  flex: 0 0 auto;
+}
+.dim.raid-duel-dim {
+  animation: none;
+  opacity: 1;
+}
+.raid-duel-sheet,
+.raid-duel-sheet h2,
+.raid-duel-sheet p,
+.raid-duel-sheet .tagline,
+.raid-duel-sheet .tagline b,
+.raid-duel-sheet small {
+  color: #1c1814;
+}
+.raid-duel-sheet {
+  background-color: #ead9b8;
+  opacity: 1;
+}
+.raid-duel-sheet .tagline {
+  line-height: 1.35;
+  font-size: 3.4cqw;
+}
+.raid-duel-sheet .tagline b {
+  font-weight: 800;
+}
+.raid-duel-sheet .btn.tan {
+  color: #1c1814;
+}
 .camp-shop {
   display: flex;
   flex-direction: column;
@@ -3187,6 +3253,13 @@ button {
   font-style: italic;
   line-height: 1.35;
   padding-inline: 0.4cqw;
+}
+.raid-duel-sheet .tagline,
+.raid-duel-sheet .tagline b,
+.raid-duel-sheet p,
+.raid-duel-sheet h2,
+.raid-duel-sheet small {
+  color: #1c1814;
 }
 /* Short menu notes — readable, not italic fine-print dumps. */
 .menu-note {

@@ -268,6 +268,18 @@ export async function pushCloudSave(
       body: JSON.stringify(toPersistedSave(save)),
     });
     if (res.status === 204 || res.status === 200) {
+      if (res.status === 200) {
+        const body = (await res.json().catch(() => null)) as {
+          gold?: unknown;
+          raidGoldSeq?: unknown;
+        } | null;
+        if (body && typeof body.gold === 'number' && Number.isFinite(body.gold)) {
+          save.gold = Math.max(0, Math.floor(body.gold));
+        }
+        if (body && typeof body.raidGoldSeq === 'number' && Number.isFinite(body.raidGoldSeq)) {
+          save.raidGoldSeq = Math.max(0, Math.floor(body.raidGoldSeq));
+        }
+      }
       const result: CloudSyncResult = { status: 'pushed' };
       lastResult = result;
       lastError = null;
