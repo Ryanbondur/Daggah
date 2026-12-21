@@ -261,6 +261,31 @@ export function commitPaneHtml(
   return 'replaced';
 }
 
+/**
+ * Reference popups close with one corner X. A "Close" footer button or a back chevron that only
+ * closes is redundant once the X exists, so it is hidden (kept in the DOM for existing handlers).
+ */
+function addSheetCloseX(dim: HTMLElement): void {
+  const sheet = dim.querySelector<HTMLElement>(':scope > .sheet');
+  if (!sheet || sheet.querySelector('.close-x')) return;
+  const closers = [...sheet.querySelectorAll<HTMLElement>('[data-action="close"], [data-action="bag-close"]')].filter(
+    (el) => el.classList.contains('sheet-back') || el.textContent?.trim() === 'Close',
+  );
+  if (!closers.length) return;
+  for (const el of closers) {
+    el.classList.add('redundant-close');
+    const btns = el.parentElement;
+    if (btns?.classList.contains('btns') && btns.children.length === 1) btns.classList.add('solo-close');
+  }
+  const x = document.createElement('button');
+  x.type = 'button';
+  x.className = 'close-x';
+  x.setAttribute('data-action', closers[0]!.getAttribute('data-action') ?? 'close');
+  x.setAttribute('aria-label', 'Close');
+  x.textContent = '×';
+  sheet.appendChild(x);
+}
+
 export function mountUI(
   game: Game,
   root: HTMLElement,
@@ -276,13 +301,19 @@ export function mountUI(
       <div class="stage-vignette"></div>
       <div class="stage-chrome">
         <div class="plate">
-          <div class="avatar" style="${portraitFallbackStyle(game.save.heroClass)}">${portraitImg(game.save.heroClass, { id: 'hero-avatar' })}</div>
-          <div class="name">Adventurer I</div>
-          <div class="power">${ICON.star}<span id="cp">0</span></div>
+          <button type="button" class="avatar" data-action="hero" aria-label="Hero stats" title="Hero stats" style="${portraitFallbackStyle(game.save.heroClass)}">${portraitImg(game.save.heroClass, { id: 'hero-avatar' })}</button>
+          ${safeImg(asset('ui/medallion.webp'), { className: 'avatar-ring', width: 112, height: 112 })}
+          <div class="name">${safeImg(asset('ui/ribbon.webp'), { className: 'name-ribbon', width: 112, height: 40 })}<span>Adventurer I</span></div>
+          <div class="power">${ICON.swords}<span id="cp">0</span></div>
           <div class="cp-rec" id="cp-rec"></div>
         </div>
         <div class="stage-title" id="stage-title"></div>
         <div class="track" id="track"></div>
+        <div class="boss-bar" id="boss-bar" aria-hidden="true">
+          <b class="boss-name" id="boss-name"></b>
+          <div class="boss-hp"><span class="boss-skull">${ICON.boss}</span><i id="boss-fill"></i><em id="boss-pct"></em></div>
+        </div>
+        <button type="button" class="hud-cog" data-action="settings" aria-label="Settings" title="Settings">${safeImg(asset('ui/settings.webp'), { width: 64, height: 64 })}</button>
       </div>
       <button type="button" id="pvp-skip" class="pvp-skip" data-action="pvp-skip" hidden aria-label="Skip to end">Skip to end</button>
     </section>
@@ -297,9 +328,9 @@ export function mountUI(
       <div class="xpbar"><div class="fill" id="xp-fill"></div><i class="notch" style="left:33%"></i><i class="notch" style="left:66%"></i><div class="txt" id="xp-txt"></div></div>
       <button type="button" class="speed-btn" id="speed" data-action="speed" aria-label="Battle speed" title="Battle speed">1x</button>
     </section>
-    <div class="crystal-wallet" id="crystal-wallet" aria-live="polite" title="Crystals">
-      ${safeImg(navIcon('crystal'), { width: 160, height: 118 })}
-      <b id="crystal-val">0</b>
+    <div class="crystal-wallet" id="crystal-wallet" aria-live="polite">
+      <span class="wallet-pill" title="Crystals">${safeImg(navIcon('crystal'), { width: 160, height: 118 })}<b id="crystal-val">0</b><button type="button" class="wallet-plus" data-action="wallet-crystals" aria-label="Earn crystals in Quests" title="Earn crystals">${safeImg(asset('ui/plus.webp'), { width: 48, height: 48 })}</button></span>
+      <span class="wallet-pill" title="Gold">${safeImg(navIcon('gold'), { width: 160, height: 118 })}<b id="gold-val">0</b><button type="button" class="wallet-plus" data-action="wallet-gold" aria-label="Spend gold in the Shop" title="Spend gold in the Shop">${safeImg(asset('ui/plus.webp'), { width: 48, height: 48 })}</button></span>
     </div>
     <div class="quest-stack" id="quest-stack">
       <button type="button" class="quest-fab" id="quest-fab" data-action="quest-hub" aria-label="Quests" title="Quests">
@@ -367,6 +398,9 @@ export function mountUI(
     adventureFocusAct: null,
     skillStyle: CLASS_PLAYSTYLES[game.save.heroClass][0],
     skillBarFocus: null,
+    skillSelected: null,
+    skillStyleOpen: false,
+    clanCreateOpen: false,
     get clanBoardLive() {
       return clanBoardLive;
     },
@@ -478,6 +512,7 @@ export function mountUI(
       const dim = document.createElement('div');
       dim.className = `dim ${opts.className ?? ''}`;
       dim.innerHTML = html;
+      addSheetCloseX(dim);
       dim.addEventListener('click', (ev) => {
         if (ev.target === dim || (ev.target as HTMLElement).classList.contains('cmp') || (ev.target as HTMLElement).classList.contains('cmp-wrap')) {
           opts.onDismiss?.();
@@ -756,6 +791,8 @@ export function mountUI(
     const b = game.battle;
     const inPvp = game.mode === 'pvp';
     const inBattle = (game.inBattle && !!b) || inPvp;
+    frame.classList.toggle('idle', !inBattle);
+    frame.classList.toggle('fighting', inBattle);
     const totals = game.totals;
     const playerF = inPvp ? game.pvpPlayback?.fighters.find((f) => f.isPlayer) : null;
     const hpMax = inBattle && b ? b.hero.maxHp : playerF ? playerF.maxHp : totals.stats.hp;
@@ -786,6 +823,16 @@ export function mountUI(
     assignIfChanged(hudStyle, 'xp', xpPct, () => {
       xpFill.style.width = xpPct;
     });
+    const bossFoe = inBattle && !inPvp && b ? b.alive.find((e) => e.def.role === 'boss' && e.maxHp > 0) : undefined;
+    frame.classList.toggle('boss-fight', !!bossFoe);
+    if (bossFoe) {
+      const bossPct = Math.max(0, Math.min(100, (bossFoe.hp / bossFoe.maxHp) * 100));
+      setText('#boss-name', bossFoe.def.name);
+      setText('#boss-pct', `${bossPct.toFixed(1)}%`);
+      assignIfChanged(hudStyle, 'boss-fill', bossPct.toFixed(2), () => {
+        $('#boss-fill').style.width = `${bossPct}%`;
+      });
+    }
     const fightBtn = $('#fight-toggle');
     fightBtn.classList.toggle('on', inBattle);
     let fightLabel = 'Battle';
@@ -817,12 +864,14 @@ export function mountUI(
       speedBtn.setAttribute('aria-disabled', speedDisabled);
     });
     setText('#crystal-val', fmt(game.save.crystals));
+    setText('#gold-val', fmt(game.save.gold));
     const newSkills = !game.newSkillsAvailable;
     assignIfChanged(hudStyle, 'new-badge', newSkills ? '1' : '0', () => {
       $('#new-badge').hidden = newSkills;
     });
     const questFab = $('#quest-fab');
-    const hideQuestFab = inBattle || ctx.modalOpen;
+    /* Stage discs stay off. Quests live on Camp and Clan Services; chest lives on Camp. */
+    const hideQuestFab = true;
     assignIfChanged(hudStyle, 'quest-hide', hideQuestFab ? '1' : '0', () => {
       questFab.hidden = hideQuestFab;
       questFab.setAttribute('aria-hidden', hideQuestFab ? 'true' : 'false');
@@ -835,7 +884,7 @@ export function mountUI(
     questFab.classList.toggle('ready', questPing);
 
     const chestFab = $('#camp-chest-fab');
-    const hideChestFab = inBattle || ctx.modalOpen;
+    const hideChestFab = true;
     assignIfChanged(hudStyle, 'chest-hide', hideChestFab ? '1' : '0', () => {
       chestFab.hidden = hideChestFab;
       chestFab.setAttribute('aria-hidden', hideChestFab ? 'true' : 'false');
@@ -1158,7 +1207,10 @@ export function mountUI(
     if (target.closest('#modal-root')) return;
     // Battle control is handled by bindBattleControl (pointerup + click capture).
     if (target.closest('#battle-btn, [data-action="battle"]')) return;
-    const tabBtn = target.closest('[data-tab]') as HTMLElement | null;
+    // Sheet tabs (Arsenal Craft/Sets, Quest Hub Daily/Season) also use data-tab.
+    // After those sheets replace themselves, the clicked node is detached, so
+    // closest('#modal-root') misses and a bare [data-tab] would call setTab('craft').
+    const tabBtn = target.closest('.nav-btn[data-tab]') as HTMLElement | null;
     if (tabBtn) {
       ctx.setTab(tabBtn.dataset.tab as Tab);
       return;
@@ -1237,7 +1289,13 @@ export function mountUI(
         showSettings(ctx);
         break;
       case 'quest-hub':
+      case 'wallet-crystals':
         showQuestHub(ctx);
+        break;
+      case 'wallet-gold':
+        ctx.campPane = 'shop';
+        if (ctx.tab !== 'camp') ctx.setTab('camp');
+        else ctx.render();
         break;
       case 'quest':
         showQuestHub(ctx, 'season');
@@ -1278,6 +1336,16 @@ export function mountUI(
         break;
       case 'style':
         ctx.skillStyle = d.id as PlaystyleId;
+        ctx.skillStyleOpen = false;
+        ctx.skillSelected = null;
+        ctx.render();
+        break;
+      case 'style-toggle':
+        ctx.skillStyleOpen = !ctx.skillStyleOpen;
+        ctx.render();
+        break;
+      case 'skill-select':
+        ctx.skillSelected = d.id as SkillId;
         ctx.render();
         break;
       case 'skill-slot': {
@@ -1405,6 +1473,7 @@ export function mountUI(
         const paneId = d.pane as ClanPane;
         if (paneId === 'hall' || paneId === 'board' || paneId === 'town') {
           ctx.clanPane = paneId;
+          ctx.clanHallEnter = true;
           if (paneId === 'board' || (game.simplifiedMenus && paneId === 'town')) {
             ctx.refreshClanBoard();
           }
@@ -1418,7 +1487,8 @@ export function mountUI(
           section === 'overview' ||
           section === 'battle' ||
           section === 'roster' ||
-          section === 'season'
+          section === 'season' ||
+          section === 'manage'
         ) {
           if (ctx.clanHallSection !== section) {
             ctx.clanHallSection = section;
@@ -1429,6 +1499,19 @@ export function mountUI(
         }
         break;
       }
+      case 'clan-back':
+        ctx.clanPane = 'hall';
+        ctx.clanHallSection = 'overview';
+        ctx.clanHallEnter = true;
+        ctx.render();
+        break;
+      case 'clan-create-toggle':
+        ctx.clanCreateOpen = !ctx.clanCreateOpen;
+        ctx.render();
+        if (ctx.clanCreateOpen) {
+          setTimeout(() => pane.querySelector('.clan-create-form')?.scrollIntoView({ block: 'nearest' }), 80);
+        }
+        break;
       case 'clan-hall':
         ctx.clanPane = 'hall';
         ctx.setTab('clan');

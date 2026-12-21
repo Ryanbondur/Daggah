@@ -531,6 +531,7 @@ export function showItemInfo(ctx: UIContext, slot: string): void {
 
 const BAG_BULK_CEILINGS: RarityId[] = ['rare', 'epic', 'legendary'];
 let bagBulkCeiling: RarityId = 'rare';
+let bagToolsOpen = false;
 
 function bagBelowTotals(bag: Item[], ceiling: RarityId): { count: number; dust: number; crystals: number; gold: number } {
   let dust = 0;
@@ -580,25 +581,29 @@ export function showBag(ctx: UIContext): void {
     junk.length > 0
       ? `Salvage ${junk.length} non-upgrades: +${junkDust} dust${junkCrystals ? `, +${junkCrystals}✦` : ''}`
       : 'No non-upgrades in bag';
+  const toolsBlock = bagToolsOpen
+    ? `<div class="bag-tools">
+        <div class="chip-row bag-ceil-row">${ceilChips}</div>
+        ${below.count > 0 ? `<p class="bag-yield">${escapeHtml(salvagePreview)} · ${escapeHtml(sellPreview)}</p>` : ''}
+        <div class="btns">
+          <button class="btn stone ${below.count ? '' : 'disabled'}" data-action="bag-salvage-below"${below.count ? '' : ' disabled'}>Salvage all below</button>
+          <button class="btn stone ${below.count ? '' : 'disabled'}" data-action="bag-sell-below"${below.count ? '' : ' disabled'}>Sell all below</button>
+        </div>
+      </div>`
+    : '';
   const el = ctx.openModal(
     `<div class="sheet">
       <h2>Bag <small style="font-size:3.2cqw;font-family:var(--font-ui)">${bag.length}/${BAG_CAP}</small></h2>
       <div class="body">
         <div class="bag-grid">${cells.join('')}</div>
-        <h3>Quick clear</h3>
-        <p class="bag-yield">${escapeHtml(junkPreview)}</p>
-        <div class="btns bag-quick">
-          <button class="btn gold ${junk.length ? '' : 'disabled'}" data-action="bag-salvage-junk"${junk.length ? '' : ' disabled'}>Salvage non-upgrades</button>
-        </div>
-        <h3>Clear by rarity</h3>
-        <div class="chip-row bag-ceil-row">${ceilChips}</div>
-        <p class="bag-yield">${escapeHtml(salvagePreview)} · ${escapeHtml(sellPreview)}</p>
       </div>
-      <div class="btns">
-        <button class="btn stone ${below.count ? '' : 'disabled'}" data-action="bag-salvage-below"${below.count ? '' : ' disabled'}>Salvage all below</button>
-        <button class="btn stone ${below.count ? '' : 'disabled'}" data-action="bag-sell-below"${below.count ? '' : ' disabled'}>Sell all below</button>
-        <button class="btn gold" data-action="bag-close">Close</button>
+      ${junk.length > 0 ? `<p class="bag-yield">${escapeHtml(junkPreview)}</p>` : ''}
+      <div class="btns bag-quick">
+        <button class="btn gold sheet-primary ${junk.length ? '' : 'disabled'}" data-action="bag-salvage-junk"${junk.length ? '' : ' disabled'}>Salvage non-upgrades</button>
       </div>
+      <button type="button" class="pick-row bag-tools-toggle" data-action="bag-tools" aria-expanded="${bagToolsOpen}"><span>Clear by rarity</span><b>Below ${RARITIES[ceil].label}</b><span class="pick-go${bagToolsOpen ? ' open' : ''}" aria-hidden="true">${ICON.chevron}</span></button>
+      ${toolsBlock}
+      <div class="btns"><button class="btn gold" data-action="bag-close">Close</button></div>
     </div>`,
     { onDismiss: () => ctx.closeModal() },
   );
@@ -610,6 +615,10 @@ export function showBag(ctx: UIContext): void {
       ctx.showCompare(t.dataset.id!, 'bag');
     } else if (t.dataset.action === 'bag-close') {
       ctx.closeModal();
+    } else if (t.dataset.action === 'bag-tools') {
+      bagToolsOpen = !bagToolsOpen;
+      ctx.closeModal();
+      showBag(ctx);
     } else if (t.dataset.action === 'bag-ceil') {
       bagBulkCeiling = t.dataset.r as RarityId;
       ctx.closeModal();

@@ -90,12 +90,12 @@ button {
   container-type: size;
   display: grid;
   /*
-    Portrait bands tuned for phone HUD fit (DG-55):
-    stage ~34%, HUD ~15% (chat row + orbs), parchment ~40%, nav ~11% (≥44px taps on SE).
+    Portrait bands: stage is the largest middle plane.
+    HUD stays a short chrome shelf; the parchment keeps one job.
   */
-  --band-stage: 34%;
-  --band-hud: 15%;
-  --band-pane: 40%;
+  --band-stage: 42%;
+  --band-hud: 13%;
+  --band-pane: 34%;
   --band-nav: 11%;
   /*
     Mid-chrome (DG-89): chat + fight float into the stage/HUD seam.
@@ -112,6 +112,13 @@ button {
   background: var(--stone-0);
   overflow: hidden;
   box-shadow: 0 0 60px rgba(0, 0, 0, 0.8);
+}
+#frame.idle {
+  /* Menus: combat shelf collapses into the stage. */
+  --band-stage: 48%;
+  --band-hud: 0%;
+  --band-pane: 41%;
+  --mid-chrome-clearance: 0px;
 }
 
 /* ------------------------------------------------------------------ stage */
@@ -742,8 +749,8 @@ button {
   z-index: var(--z-mid-chrome);
   display: inline-flex;
   align-items: center;
-  gap: 1.2cqw;
-  padding: 0.85cqw 3cqw 0.85cqw 1cqw;
+  gap: 0.8cqw;
+  padding: 0.55cqw 2.2cqw 0.55cqw 0.8cqw;
   background:
     linear-gradient(180deg, rgba(62, 58, 74, 0.96), rgba(18, 16, 26, 0.97)),
     var(--tex-stone);
@@ -757,14 +764,14 @@ button {
   pointer-events: none;
 }
 .crystal-wallet img {
-  width: 6.8cqw;
-  height: 6.8cqw;
+  width: 5.4cqw;
+  height: 5.4cqw;
   object-fit: contain;
   filter: drop-shadow(0 0.3cqw 0.45cqw rgba(0, 0, 0, 0.75));
 }
 .crystal-wallet b {
   font-family: var(--font-num);
-  font-size: 4.8cqw;
+  font-size: 3.8cqw;
   font-weight: 400;
   color: #dff0ff;
   -webkit-text-stroke: 0.48cqw #0a1420;
@@ -963,6 +970,20 @@ button {
   bottom: var(--band-nav);
   z-index: 7;
 }
+#frame.idle #hud {
+  overflow: hidden;
+  border: 0;
+  visibility: hidden;
+}
+#frame.idle .quest-stack,
+#frame.idle .camp-chest-fab,
+#frame.idle .hud-dps,
+#frame.idle .plate .cp-rec {
+  visibility: hidden;
+}
+#frame.fighting .hud-dps {
+  visibility: visible;
+}
 /*
   Skill / Adventure / Clan cover the HUD from --mid-chrome-clearance down.
   On short bands (360×640 and similar) the orb stone rims, speed disc, XP bar,
@@ -1008,8 +1029,30 @@ button {
 .pane-inner.scroll {
   overflow-y: auto;
   scrollbar-width: none;
-  /* Torn clip-path + battle-orb overhang — keep footer controls/copy clear. */
-  padding-bottom: max(36px, 9cqw);
+  /* Torn clip-path + raised AUTO overhang — last row must clear the stone nav. */
+  padding-bottom: max(56px, 14cqw);
+  scroll-padding-bottom: max(56px, 14cqw);
+}
+/* Keep Repeat this stage above the nav and the raised AUTO orb on first paint. */
+.adventure-tab.pane-inner.scroll {
+  gap: 1cqw;
+  padding-bottom: max(72px, 18cqw);
+  scroll-padding-bottom: max(72px, 18cqw);
+}
+/* Last Services tiles, including the Quest Hub plate, must clear the nav after scroll. */
+.clan-tab.pane-inner.scroll {
+  padding-bottom: max(72px, 18cqw);
+  scroll-padding-bottom: max(72px, 18cqw);
+}
+.adventure-tab .act-head.act-head-btn {
+  min-height: max(40px, 7cqw);
+}
+.adventure-tab .stg {
+  padding: 1.1cqw 0;
+}
+.adventure-tab .repeat-switch {
+  margin-top: 0.8cqw;
+  scroll-margin-bottom: max(72px, 18cqw);
 }
 .pane-inner.scroll::-webkit-scrollbar {
   display: none;
@@ -1018,6 +1061,17 @@ button {
 .pane-inner.pane-shop {
   overflow: hidden;
   padding-bottom: max(10px, 2cqw);
+}
+.pane-shop .shop-offer {
+  padding: 4px 4px 5px;
+  gap: 1px;
+}
+.pane-shop .shop-offer-icon {
+  width: 24px;
+  height: 24px;
+}
+.pane-shop .shop-list {
+  padding-bottom: max(12px, 3cqw);
 }
 .gear-grid {
   position: relative;
@@ -1311,6 +1365,12 @@ button {
   color: #2a2218;
   letter-spacing: 0.01em;
 }
+.gear-combat-readout.compact {
+  padding: 6px 10px;
+}
+.gear-combat-readout.compact .gcr-power .gcr-v {
+  font-size: clamp(20px, 5.4cqw, 26px);
+}
 .gear-combat-readout .gcr-stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1452,9 +1512,11 @@ button {
   display: grid;
   place-items: center;
 }
-.round-btn svg {
+.round-btn svg,
+.round-btn img {
   width: 62%;
   height: 62%;
+  object-fit: contain;
 }
 .round-btn.bag {
   box-shadow: 0 0 0 0.45cqw #e8962f, inset 0 0 1cqw rgba(0, 0, 0, 0.6);
@@ -1512,9 +1574,9 @@ button {
   letter-spacing: 0.02em;
 }
 .nav-btn img {
-  height: clamp(22px, 6.2cqw, 30px);
+  height: clamp(30px, 8.4cqw, 40px);
   width: auto;
-  max-width: 9.5cqw;
+  max-width: 12cqw;
   object-fit: contain;
   filter: drop-shadow(0 0.35cqw 0.25cqw rgba(0, 0, 0, 0.65)) brightness(1.05) contrast(1.05);
 }
@@ -1610,43 +1672,24 @@ button {
 .battle-btn.fighting .frame-img {
   filter: drop-shadow(0 0.6cqw 0.6cqw rgba(0, 0, 0, 0.7));
 }
+/* The frame art itself shifts hue, so the transparent corners stay clear. */
 .battle-btn.fighting.auto-on .frame-img {
   filter:
+    sepia(0.55) hue-rotate(62deg) saturate(1.7) brightness(1.02)
     drop-shadow(0 0 1.4cqw rgba(70, 190, 70, 0.7))
     drop-shadow(0 0.6cqw 0.6cqw rgba(0, 0, 0, 0.7));
 }
 .battle-btn.fighting.auto-off .frame-img {
   filter:
+    sepia(0.6) hue-rotate(-35deg) saturate(2.2) brightness(0.95)
     drop-shadow(0 0 1.4cqw rgba(220, 60, 40, 0.75))
     drop-shadow(0 0.6cqw 0.6cqw rgba(0, 0, 0, 0.7));
 }
 .battle-btn.fighting.brace .frame-img {
   filter:
+    sepia(0.7) saturate(1.8) brightness(1)
     drop-shadow(0 0 1.2cqw rgba(220, 140, 60, 0.55))
     drop-shadow(0 0.6cqw 0.6cqw rgba(0, 0, 0, 0.7));
-}
-/* Recolor the original battle-button.webp art (no separate orb). */
-.battle-btn.fighting.auto-on::before,
-.battle-btn.fighting.auto-off::before,
-.battle-btn.fighting.brace::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 100%;
-  height: 82%;
-  pointer-events: none;
-  z-index: 1;
-  mix-blend-mode: color;
-}
-.battle-btn.fighting.auto-on::before {
-  background: #2fbf3a;
-}
-.battle-btn.fighting.auto-off::before {
-  background: #e03a28;
-}
-.battle-btn.fighting.brace::before {
-  background: #e08a40;
 }
 .battle-btn.ready .frame-img,
 .battle-btn.ready .skill-face,
@@ -1811,7 +1854,7 @@ button {
 .dim {
   position: absolute;
   inset: 0;
-  background: rgba(3, 3, 8, 0.82);
+  background: rgba(3, 3, 8, 0.92);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1835,8 +1878,11 @@ button {
 */
 #frame:has(#modal-root .dim) #pane,
 #frame:has(#modal-root .dim) #nav,
+#frame:has(#modal-root .dim) #hud,
+#frame:has(#modal-root .dim) .crystal-wallet,
 #frame:has(#modal-root .dim) .quest-fab,
-#frame:has(#modal-root .dim) .camp-chest-fab {
+#frame:has(#modal-root .dim) .camp-chest-fab,
+#frame:has(#modal-root .dim) .hud-dps {
   visibility: hidden;
 }
 .dim.top {
@@ -2319,6 +2365,7 @@ button {
   position: relative;
   width: 86cqw;
   max-height: 84%;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   padding: 3.5cqw 3.5cqw 3cqw;
@@ -2344,6 +2391,7 @@ button {
   font-size: 5.4cqw;
   text-align: center;
   color: #2a2420;
+  flex: none;
 }
 .sheet-head {
   display: grid;
@@ -2352,6 +2400,7 @@ button {
   gap: 0.6cqw;
   margin: 0 0 1.5cqw;
   min-height: max(44px, 9cqw);
+  flex: none;
 }
 .sheet-head h2 {
   margin: 0;
@@ -2476,6 +2525,7 @@ button {
   display: flex;
   gap: 2cqw;
   margin-top: 2.4cqw;
+  flex: none;
 }
 .sheet .btns .btn {
   min-height: max(44px, 10cqw);
@@ -2834,12 +2884,17 @@ button {
 }
 .res-bar {
   display: flex;
-  gap: 2.4cqw;
+  gap: 1.2cqw;
   font-size: 3cqw;
   font-weight: 700;
   color: #3a342c;
   align-items: center;
   flex-wrap: wrap;
+}
+.currency-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  gap: 1cqw;
 }
 .res-bar .res {
   display: inline-flex;
@@ -2877,37 +2932,6 @@ button {
   font-weight: 400;
   font-size: 3.2cqw;
   color: #3a2a12;
-}
-/* Camp Gear | Shop chips */
-.camp-subs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1cqw;
-  margin: 0 0 1.4cqw;
-  flex: none;
-}
-.camp-sub {
-  font-family: var(--font-title);
-  font-weight: 800;
-  font-size: max(13px, 3.4cqw);
-  padding: max(8px, 1.6cqw) 0.6cqw;
-  color: #2a241c;
-  background: rgba(255, 252, 245, 0.72);
-  border: 0.35cqw solid rgba(60, 54, 44, 0.55);
-  border-radius: 1cqw;
-  box-shadow:
-    inset 0 0.35cqw 0 rgba(255, 255, 255, 0.35),
-    0 0.35cqw 0 rgba(0, 0, 0, 0.18);
-  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
-}
-.camp-sub.on {
-  color: #14110e;
-  background: linear-gradient(180deg, #f4e6c4, #e2cfa0);
-  border-color: #a87828;
-  box-shadow:
-    inset 0 0.35cqw 0 rgba(255, 248, 220, 0.55),
-    inset 0 0 0 0.2cqw rgba(255, 248, 220, 0.35),
-    0 0.35cqw 0 rgba(0, 0, 0, 0.2);
 }
 .camp-shop {
   display: flex;
@@ -2993,8 +3017,8 @@ button {
   font: inherit;
   box-sizing: border-box;
 }
-.shop-offer.is-dim {
-  opacity: 0.55;
+.shop-offer.is-dim .shop-offer-icon {
+  opacity: 0.72;
 }
 .shop-offer.sold-out,
 .shop-offer[aria-disabled='true'] {
@@ -3012,18 +3036,19 @@ button {
   display: block;
   width: 100%;
   font-family: var(--font-title);
-  font-size: 11px;
+  font-size: max(13px, min(3.2cqw, 15px));
   font-weight: 800;
-  line-height: 1.1;
+  line-height: 1.15;
   letter-spacing: 0.01em;
+  color: #1a1612;
 }
 .shop-offer-meta {
   display: block;
   width: 100%;
-  font-size: 9px;
+  font-size: max(10px, min(2.4cqw, 12px));
   line-height: 1.15;
-  color: #5a5348;
-  font-weight: 600;
+  color: #3a342c;
+  font-weight: 700;
 }
 .shop-offer-price {
   display: inline-flex;
@@ -3033,11 +3058,11 @@ button {
   margin-top: 2px;
   padding: 3px 7px;
   font-family: var(--font-num);
-  font-size: 12px;
-  font-weight: 400;
-  color: #6a3a12;
-  background: rgba(255, 248, 220, 0.7);
-  border: 1px solid #a87828;
+  font-size: max(13px, min(3cqw, 15px));
+  font-weight: 800;
+  color: #2a1608;
+  background: #fff6dc;
+  border: 1px solid #7a4e16;
   border-radius: 6px;
 }
 .shop-offer-price img {
@@ -3058,8 +3083,12 @@ button {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: clamp(4px, 2cqw, 12px);
-  /* Room for absolute energy chips / primary stars that hang outside the circle */
-  padding: clamp(6px, 1.6cqw, 10px) clamp(4px, 1cqw, 8px) clamp(10px, 2.8cqw, 16px);
+  /* Recessed tray. Extra bottom pad keeps energy chips / stars inside the well. */
+  padding: clamp(8px, 1.8cqw, 12px) clamp(6px, 1.4cqw, 10px) clamp(12px, 3cqw, 18px);
+  background: rgba(40, 34, 28, 0.16);
+  border: 0.35cqw solid rgba(60, 54, 44, 0.4);
+  border-radius: 1.2cqw;
+  box-shadow: inset 0 0.4cqw 0.8cqw rgba(40, 32, 18, 0.18);
 }
 .sb-slot {
   position: relative;
@@ -3145,6 +3174,7 @@ button {
 .tabs .tb {
   flex: 1 1 0;
   min-width: 0;
+  min-height: max(44px, 9cqw);
   padding: clamp(6px, 1.6cqw, 12px) clamp(4px, 1cqw, 8px);
   font-family: var(--font-title);
   font-weight: 800;
@@ -3172,19 +3202,18 @@ button {
   letter-spacing: 0;
 }
 .tabs .tb.on {
-  background: linear-gradient(180deg, #6a6576, #5b5667 42%, #3a3644);
-  color: #ffe9a8;
-  border-color: #15121a;
+  color: #2a2420;
+  background: linear-gradient(180deg, #f4e6c4, #e2cfa0);
+  border-color: #a87828;
   box-shadow:
-    inset 0 0.45cqw 0 rgba(255, 255, 255, 0.22),
-    inset 0 -0.3cqw 0.5cqw rgba(0, 0, 0, 0.28),
-    0 0 0 0.22cqw rgba(90, 85, 100, 0.4),
-    0 0.45cqw 0 rgba(0, 0, 0, 0.3);
+    inset 0 0.35cqw 0 rgba(255, 248, 220, 0.55),
+    inset 0 0 0 0.2cqw rgba(255, 248, 220, 0.35),
+    0 0.35cqw 0 rgba(0, 0, 0, 0.2);
 }
 .tagline {
   font-size: clamp(10px, 2.9cqw, 13px);
   color: #5d574d;
-  font-style: italic;
+  font-style: normal;
   line-height: 1.35;
   padding-inline: 0.4cqw;
 }
@@ -3549,6 +3578,9 @@ button {
 .diff-row .chip {
   flex: 1;
   text-align: center;
+  min-height: max(44px, 9cqw);
+  font-family: var(--font-title);
+  font-weight: 800;
 }
 .act-card.ascended-only .dg.ascended {
   margin-top: 0.6cqw;
@@ -3567,7 +3599,8 @@ button {
   font-family: var(--font-title);
   font-weight: 800;
   font-size: 3.2cqw;
-  padding: 1.4cqw 0.6cqw;
+  padding: 1.2cqw 0.6cqw;
+  min-height: max(44px, 9cqw);
   color: #5a5348;
   background: rgba(255, 255, 255, 0.22);
   border: 0.35cqw solid rgba(60, 54, 44, 0.35);
@@ -3805,16 +3838,23 @@ button {
   gap: 1.4cqw;
 }
 .clan-forms {
-  display: flex;
-  flex-direction: column;
-  gap: 2cqw;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1.2cqw;
 }
 .clan-form {
-  padding: 2cqw;
+  min-width: 0;
+  padding: 1.4cqw;
   background: rgba(255, 255, 255, 0.28);
   border: 0.35cqw solid rgba(60, 54, 44, 0.35);
   border-radius: 1.2cqw;
   text-align: left;
+}
+.clan-form .field,
+.clan-form input {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
 }
 .clan-form h3,
 .pane-h {
@@ -3833,7 +3873,28 @@ button {
 .clan-form .btn,
 .clan-practice-cta {
   width: 100%;
-  margin-top: 0.6cqw;
+  margin-top: 0.4cqw;
+}
+.clan-tab.pane-inner.scroll {
+  padding-bottom: max(28px, 7cqw);
+}
+.clan-tab .clan-form {
+  padding: 1cqw;
+}
+.clan-tab .clan-form .btn {
+  min-height: 36px;
+  padding-top: 0.6cqw;
+  padding-bottom: 0.6cqw;
+}
+.clan-join-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 6px;
+  margin-top: 0.4cqw;
+}
+.clan-join-actions .btn {
+  width: 100%;
+  margin-top: 0;
 }
 .clan-banner-pane {
   padding: 1.6cqw;
@@ -4100,7 +4161,7 @@ button {
   margin: 0.6cqw 0 0;
   font-size: 2.5cqw;
   color: #6a6358;
-  font-style: italic;
+  font-style: normal;
 }
 .queue-found-sheet .btns {
   flex-wrap: wrap;
@@ -5066,16 +5127,18 @@ button.lb-row.tap:focus-visible {
   flex-wrap: wrap;
   gap: 1cqw;
   align-items: center;
-  margin: 0 0 1.4cqw;
+  margin: 0;
 }
 .loadout-bar .chip {
   display: inline-flex;
   align-items: center;
   gap: 0.6cqw;
 }
-.loadout-bar .chip svg {
+.loadout-bar .chip svg,
+.loadout-bar .chip img {
   width: 3.4cqw;
   height: 3.4cqw;
+  object-fit: contain;
 }
 .loadout-row {
   align-items: center;
@@ -5687,6 +5750,7 @@ img.safe-img:not([data-ok]) {
   grid-template-columns: 1fr 1fr;
   gap: 1.2cqw;
   margin: 0 0 2cqw;
+  flex: none;
 }
 .qh-tab {
   min-height: max(40px, 9cqw);
@@ -6026,9 +6090,9 @@ img.safe-img:not([data-ok]) {
   #frame.landscape-phone {
     width: 100%;
     max-width: none;
-    --ls-stage: 1.7fr;
+    --ls-stage: 1.95fr;
     --ls-pane: 1fr;
-    --ls-stage-pct: 63%; /* ≈ stage / (stage+pane) — keep in sync with frs */
+    --ls-stage-pct: 66%; /* ≈ stage / (stage+pane) — keep in sync with frs */
     --band-nav: max(46px, 12.5%);
     --mid-chrome-clearance: 0px;
     --z-mid-chrome: 12;
@@ -6066,7 +6130,7 @@ img.safe-img:not([data-ok]) {
     grid-column: 1;
     grid-row: 1;
     align-self: end;
-    height: max(54px, 17%);
+    height: max(62px, 20%);
     z-index: 5;
     border-top: 0;
     background:
@@ -6212,25 +6276,25 @@ img.safe-img:not([data-ok]) {
     border-radius: 3cqw;
   }
   /*
-    Landscape: keep the FAB on the same bottom row as chat/fight. There is no
-    safe strip under the button, so the DPS pip sits just above the FAB instead.
+    Landscape: park the quest disc on the stage, under the avatar.
+    The HUD shelf is already chat / HP / XP; the nav row is Camp.
   */
   #frame.landscape-phone .quest-stack {
-    top: auto;
-    bottom: max(1.2cqh, 6px);
-    left: calc(max(44px, min(8cqw, 46px)) + 2.4cqw);
+    top: max(68px, 18cqh);
+    bottom: auto;
+    left: max(0.6cqw, 4px);
     width: max(44px, min(8cqw, 46px));
     height: calc(max(44px, min(8cqw, 46px)) + 1.2em);
   }
   #frame.landscape-phone .quest-fab {
-    top: auto;
-    bottom: 0;
+    top: 0;
+    bottom: auto;
     width: max(44px, min(8cqw, 46px));
     height: max(44px, min(8cqw, 46px));
     border-width: 0.35cqw;
   }
   #frame.landscape-phone .hud-dps {
-    top: 0;
+    top: calc(max(44px, min(8cqw, 46px)) + 0.2cqw);
     bottom: auto;
     font-size: clamp(8px, 2.4cqh, 11px);
     -webkit-text-stroke-width: 0.18cqw;
@@ -6349,11 +6413,15 @@ img.safe-img:not([data-ok]) {
       inset 0 0 0 0.5cqw rgba(70, 58, 40, 0.35);
   }
   #frame.landscape-phone .pane-inner.scroll {
-    padding-bottom: max(22px, 5cqh);
+    padding-bottom: max(28px, 7cqh);
+  }
+  #frame.landscape-phone .clan-tab.pane-inner.scroll {
+    padding-bottom: max(48px, 12cqh);
+    scroll-padding-bottom: max(48px, 12cqh);
   }
   #frame.landscape-phone .pane-inner.scroll:has(.gear-grid) {
     gap: 4px;
-    padding-bottom: 4px;
+    padding-bottom: 6px;
   }
   #frame.landscape-phone .lb-list {
     max-height: min(48cqh, 280px);
@@ -6373,10 +6441,27 @@ img.safe-img:not([data-ok]) {
   #frame.landscape-phone .pane-inner.pane-shop {
     padding-bottom: max(12px, 2.5cqh);
   }
-  #frame.landscape-phone .camp-sub {
-    font-size: max(13px, min(2.8cqw, 15px));
-    min-height: max(40px, 7.5cqh);
-    padding: max(7px, 1cqh) 0.6cqw;
+  #frame.landscape-phone .camp-shop {
+    gap: 4px;
+  }
+  #frame.landscape-phone .shop-offer {
+    padding: 3px 3px 4px;
+    gap: 1px;
+  }
+  #frame.landscape-phone .shop-offer-icon {
+    width: 22px;
+    height: 22px;
+  }
+  #frame.landscape-phone .shop-offer-name {
+    font-size: 12px;
+  }
+  #frame.landscape-phone .shop-offer-meta {
+    font-size: 10px;
+  }
+  #frame.landscape-phone .shop-offer-price {
+    margin-top: 1px;
+    padding: 2px 6px;
+    font-size: 12px;
   }
   #frame.landscape-phone .tab-title {
     font-size: max(15px, min(3.6cqw, 18px));
@@ -6402,16 +6487,48 @@ img.safe-img:not([data-ok]) {
     padding: max(6px, 0.7cqh) 0.2cqw;
   }
   #frame.landscape-phone .gear-actions {
-    --gear-btn: max(34px, min(7.2cqw, 42px));
+    /* 3-col Camp utilities stay on the 40px landscape touch floor. */
+    --gear-btn: 40px;
     --gear-gap: 5px;
   }
+  #frame.landscape-phone.idle #hud,
+  #frame.landscape-phone.idle .quest-stack,
+  #frame.landscape-phone.idle .camp-chest-fab,
+  #frame.landscape-phone.idle .hud-dps,
+  #frame.landscape-phone.idle:has(#pane.wide) .orb,
+  #frame.landscape-phone.idle:has(#pane.wide) .xpbar,
+  #frame.landscape-phone.idle:has(#pane.wide) .lvl-badge,
+  #frame.landscape-phone.idle:has(#pane.wide) .speed-btn {
+    visibility: hidden;
+  }
+  #frame.landscape-phone .clan-tab.pane-inner.scroll {
+    padding-bottom: max(28px, 7cqh);
+    scroll-padding-bottom: max(28px, 7cqh);
+  }
+  #frame.landscape-phone .clan-forms {
+    gap: 6px;
+  }
+  #frame.landscape-phone .clan-form {
+    padding: 6px;
+  }
+  #frame.landscape-phone .clan-form h3 {
+    font-size: max(12px, 2.4cqw);
+    margin-bottom: 4px;
+  }
+  /* Cinema dock is under 320px, but hall labels still fit one row at this type. */
+  #frame.landscape-phone .clan-secs {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  #frame.landscape-phone .clan-form .btn[data-action="clan-request"] {
+    scroll-margin-bottom: max(28px, 7cqh);
+  }
   #frame.landscape-phone .round-btn {
-    width: var(--gear-btn, max(40px, min(8.5cqw, 46px)));
-    height: var(--gear-btn, max(40px, min(8.5cqw, 46px)));
+    width: var(--gear-btn, 40px);
+    height: var(--gear-btn, 40px);
   }
   #frame.landscape-phone .gear-grid {
     gap: 0.4cqw;
-    min-height: max(120px, 36cqh);
+    min-height: 0;
     flex: 1 1 auto;
   }
   #frame.landscape-phone .gear-combat-readout {
@@ -6705,6 +6822,10 @@ img.safe-img:not([data-ok]) {
     max-height: 100%;
     min-height: 0;
   }
+  #frame.landscape-phone .dim > .sheet {
+    height: auto;
+    max-height: 100%;
+  }
   /* Definite height so a tall compare can scroll instead of painting past the frame. */
   #frame.landscape-phone .dim > .cmp-wrap {
     height: 100%;
@@ -6778,11 +6899,29 @@ img.safe-img:not([data-ok]) {
     overflow-x: hidden;
     overflow-y: auto;
     flex: 1 1 auto;
+    padding-bottom: var(--ls-space-md);
+  }
+  #frame.landscape-phone .sheet .btns,
+  #frame.landscape-phone .sheet .qh-tabs,
+  #frame.landscape-phone .sheet .sheet-head,
+  #frame.landscape-phone .sheet h2 {
+    flex-shrink: 0;
   }
   #frame.landscape-phone .sheet .btns {
     flex-shrink: 0;
     margin-top: var(--ls-space-sm);
     gap: var(--ls-space-sm);
+  }
+  #frame.landscape-phone .sheet > .btns {
+    position: relative;
+    z-index: 1;
+    background-color: var(--parch-fill);
+    padding-top: 2px;
+  }
+  #frame.landscape-phone .qh-tab {
+    min-height: 40px;
+    font-size: var(--ls-type-sm);
+    padding: 6px 8px;
   }
   /* Dungeon chest reel: one short icon row; Skip / actions stay ≥ --ls-touch. */
   #frame.landscape-phone .dungeon-chest {
@@ -7119,7 +7258,6 @@ img.safe-img:not([data-ok]) {
      wrap to two rows there. Wider panes keep a single row. */
   #frame.landscape-phone .clan-secs,
   #frame.landscape-phone .clan-subs,
-  #frame.landscape-phone .camp-subs,
   #frame.landscape-phone .gear-hub-tabs,
   #frame.landscape-phone .tabs,
   #frame.landscape-phone .login-tabs {
@@ -7130,7 +7268,6 @@ img.safe-img:not([data-ok]) {
   }
   #frame.landscape-phone .clan-sec,
   #frame.landscape-phone .clan-sub,
-  #frame.landscape-phone .camp-sub,
   #frame.landscape-phone .gear-hub-tab {
     min-height: var(--ls-touch);
     min-width: 0;
@@ -7145,8 +7282,7 @@ img.safe-img:not([data-ok]) {
   #frame.landscape-phone .clan-sec {
     font-size: clamp(10px, 3.5cqi, var(--ls-type-sm));
   }
-  #frame.landscape-phone .clan-sub,
-  #frame.landscape-phone .camp-sub {
+  #frame.landscape-phone .clan-sub {
     font-size: clamp(11px, 6cqi, var(--ls-type-md));
   }
   #frame.landscape-phone .gear-hub-tab {
@@ -7201,15 +7337,15 @@ img.safe-img:not([data-ok]) {
     min-height: var(--ls-touch);
   }
 
-  /* Hall labels share one row only when each word fits. Narrow panes use 2×2. */
+  /* Narrow panes keep hall labels on one row so Join and Request stay above the nav. */
   @container pane (max-width: 320px) {
     #frame.landscape-phone .clan-secs {
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
     }
     #frame.landscape-phone .clan-sec {
-      font-size: var(--ls-type-sm);
+      font-size: var(--ls-type-xs);
       letter-spacing: 0;
-      padding-inline: 6px;
+      padding-inline: 2px;
     }
   }
 }
@@ -7270,4 +7406,1200 @@ img.safe-img:not([data-ok]) {
   #frame.landscape-phone .round-btn.tut-spot {
     box-shadow: 0 0 0 0.45cqw #7a7266, inset 0 0 1cqw rgba(0, 0, 0, 0.6);
   }
+}
+
+/* ======================================================================
+   Menu hierarchy pass: HUD wallets and medallion, centered sheet titles,
+   mission strip, three round buttons, Skills in use tray, popup X.
+   ====================================================================== */
+
+/* ---- Top HUD: medallion + CP left, wallets right, title and track below ---- */
+.plate {
+  --av: 13cqw;
+  --av-l: 2.6cqw;
+  --av-t: 1.2cqw;
+  width: 40cqw;
+}
+.plate .avatar {
+  left: var(--av-l);
+  top: var(--av-t);
+  width: var(--av);
+  height: var(--av);
+  border: 0;
+  box-shadow: 0 0 0 0.5cqw #2d2a35;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.plate .avatar-ring {
+  position: absolute;
+  left: calc(var(--av-l) - var(--av) * 0.15);
+  top: calc(var(--av-t) - var(--av) * 0.15);
+  width: calc(var(--av) * 1.3);
+  height: calc(var(--av) * 1.3);
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 0.5cqw 0.6cqw rgba(0, 0, 0, 0.6));
+}
+.plate .name {
+  left: calc(var(--av-l) - 1cqw);
+  top: calc(var(--av-t) + var(--av) * 1.08);
+  width: calc(var(--av) * 1.75);
+  height: 5.4cqw;
+  padding: 0;
+  background: none;
+  border: 0;
+  clip-path: none;
+  display: grid;
+  place-items: center;
+}
+.plate .name .name-ribbon {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+}
+.plate .name span {
+  position: relative;
+  font-size: 2.3cqw;
+  letter-spacing: 0.02em;
+  text-shadow: 0 0.3cqw 0.4cqw rgba(0, 0, 0, 0.8);
+}
+.plate .power {
+  left: calc(var(--av-l) + var(--av) * 1.22);
+  top: 2.6cqw;
+  font-size: 4.2cqw;
+}
+.plate .power svg {
+  width: 4.6cqw;
+  height: 4.6cqw;
+}
+.plate .cp-rec {
+  left: calc(var(--av-l) + var(--av) * 1.22);
+  top: 8.2cqw;
+}
+.stage-title {
+  top: 12.8cqw;
+}
+.track {
+  top: 22.5cqw;
+}
+.crystal-wallet {
+  display: flex;
+  align-items: center;
+  gap: 1.2cqw;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  top: max(1.6cqw, 8px);
+  right: max(1.6cqw, 8px);
+}
+.wallet-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.8cqw;
+  height: 8.6cqw;
+  min-width: 22.5cqw;
+  padding: 0 0.7cqw 0 1.2cqw;
+  border-radius: 4.3cqw;
+  background:
+    linear-gradient(180deg, rgba(48, 44, 58, 0.95), rgba(14, 12, 20, 0.97)),
+    var(--tex-stone);
+  background-size: cover;
+  border: 0.4cqw solid #0d0c12;
+  box-shadow:
+    0 0 0 0.3cqw #5a5564,
+    0 0.5cqw 1cqw rgba(0, 0, 0, 0.6),
+    inset 0 0.25cqw 0 rgba(255, 255, 255, 0.06);
+}
+.crystal-wallet .wallet-pill > img {
+  width: 5.4cqw;
+  height: 5.4cqw;
+  flex: none;
+}
+.crystal-wallet .wallet-pill b {
+  flex: 1 1 auto;
+  min-width: 2ch;
+  font-size: 3.7cqw;
+  color: #f4ead0;
+  -webkit-text-stroke: 0.45cqw #14100a;
+}
+.crystal-wallet .wallet-pill:first-child b {
+  color: #dff0ff;
+  -webkit-text-stroke-color: #0a1420;
+}
+.wallet-plus {
+  pointer-events: auto;
+  flex: none;
+  width: 6cqw;
+  height: 6cqw;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.crystal-wallet .wallet-plus img {
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 0.3cqw 0.4cqw rgba(0, 0, 0, 0.7));
+}
+.hud-cog {
+  position: absolute;
+  right: max(2cqw, 9px);
+  top: max(12cqw, 50px);
+  z-index: var(--z-mid-chrome);
+  width: max(40px, 9cqw);
+  height: max(40px, 9cqw);
+  padding: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 30%, #4a4552, #1d1b24);
+  border: 0.5cqw solid #121016;
+  box-shadow:
+    0 0 0 0.35cqw #7a7266,
+    0 0.5cqw 1cqw rgba(0, 0, 0, 0.6),
+    inset 0 0 1cqw rgba(0, 0, 0, 0.6);
+  display: grid;
+  place-items: center;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.hud-cog img {
+  width: 66%;
+  height: 66%;
+  object-fit: contain;
+}
+.hud-cog:active {
+  transform: translateY(0.25cqw);
+}
+
+/* ---- Sheet titles: centered serif with ornament rules, meta line underneath ---- */
+.tab-title {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  justify-items: center;
+  align-items: center;
+  column-gap: 2.4cqw;
+  text-align: center;
+  font-size: max(17px, 5cqw);
+  line-height: 1.1;
+  letter-spacing: 0.02em;
+}
+.tab-title::before,
+.tab-title::after {
+  content: '';
+  display: block;
+  width: 100%;
+  height: 7px;
+}
+.tab-title::before {
+  grid-area: 1 / 1;
+  background:
+    radial-gradient(circle at right center, #8a5a1c 0 2.6px, transparent 3.2px),
+    linear-gradient(to left, rgba(138, 90, 28, 0.9), rgba(138, 90, 28, 0)) center / 100% 1.5px no-repeat;
+}
+.tab-title::after {
+  grid-area: 1 / 3;
+  background:
+    radial-gradient(circle at left center, #8a5a1c 0 2.6px, transparent 3.2px),
+    linear-gradient(to right, rgba(138, 90, 28, 0.9), rgba(138, 90, 28, 0)) center / 100% 1.5px no-repeat;
+}
+.tab-title small {
+  grid-area: 2 / 1 / 3 / 4;
+  margin-top: 1px;
+  font-size: max(11px, 2.9cqw);
+}
+.sheet h2:not(:has(small)) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2cqw;
+}
+.sheet h2:not(:has(small))::before,
+.sheet h2:not(:has(small))::after {
+  content: '';
+  flex: 1 1 0;
+  height: 1.5px;
+  min-width: 8px;
+}
+.sheet h2:not(:has(small))::before {
+  background: linear-gradient(to left, rgba(138, 90, 28, 0.9), rgba(138, 90, 28, 0));
+}
+.sheet h2:not(:has(small))::after {
+  background: linear-gradient(to right, rgba(138, 90, 28, 0.9), rgba(138, 90, 28, 0));
+}
+
+/* ---- Popups close with a corner X; a footer that is only Close is dropped ---- */
+.sheet .close-x {
+  top: 1.8cqw;
+  right: 2.4cqw;
+  z-index: 3;
+  width: max(40px, 9cqw);
+  height: max(40px, 9cqw);
+  padding: 0 0 0.6cqw;
+  background: radial-gradient(circle at 40% 30%, #5a5466, #1d1a24);
+  border: 0.5cqw solid #121016;
+  box-shadow:
+    0 0 0 0.3cqw #7a7266,
+    0 0.4cqw 0.8cqw rgba(0, 0, 0, 0.5);
+  font-size: 6.4cqw;
+  line-height: 1;
+  cursor: pointer;
+}
+.sheet .btns.solo-close {
+  display: none;
+}
+.sheet:has(.close-x) h2 {
+  padding-inline: max(36px, 8cqw);
+}
+
+/* ---- Camp sheet foot: mission strip + chest, then Combat Power; three round buttons ---- */
+.gear-readout-stack {
+  align-items: stretch;
+  justify-content: center;
+  gap: 5px;
+}
+.quest-strip-row {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+.quest-strip {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 3px 8px 3px 5px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #fff3cf, #ead7a2);
+  border: 2px solid #c8962e;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 248, 220, 0.7),
+    0 0 8px rgba(233, 180, 76, 0.4);
+  color: #2a1e0c;
+  text-align: left;
+  cursor: pointer;
+}
+.quest-strip.ready {
+  border-color: #f0b83a;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 248, 220, 0.8),
+    0 0 12px rgba(255, 200, 70, 0.85);
+}
+.quest-strip .qs-ico {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+}
+.quest-strip .qs-ico img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.qs-copy {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.12;
+}
+.qs-text {
+  font-family: var(--font-title);
+  font-weight: 800;
+  font-size: 12px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.qs-meta {
+  font-size: 11px;
+  font-weight: 700;
+  color: #5a4a2a;
+}
+.qs-reward {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-family: var(--font-num);
+  font-size: 12px;
+  color: #2a1e0c;
+}
+.qs-reward img {
+  width: 15px;
+  height: 15px;
+  object-fit: contain;
+}
+.qs-bang {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #d9372b;
+  color: #fff;
+  font-weight: 900;
+  font-size: 12px;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 0 0 1px #5a100c;
+}
+.chest-chip {
+  flex: none;
+  min-width: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: radial-gradient(circle at 40% 30%, #4a4552, #232029);
+  border: 2px solid #121016;
+  box-shadow: 0 0 0 2px #7a7266;
+  color: #ffe19a;
+  font-family: var(--font-num);
+  font-size: 12px;
+  cursor: pointer;
+}
+.chest-chip img {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+}
+.chest-chip.ready {
+  box-shadow: 0 0 0 2px #e8962f, 0 0 10px rgba(255, 190, 70, 0.7);
+}
+.gear-actions {
+  --gear-btn: max(40px, 10.6cqw);
+  --gear-gap: 6px;
+  align-self: center;
+}
+.gear-actions .round-btns {
+  flex-wrap: nowrap;
+}
+.round-btn.shop-btn {
+  box-shadow: 0 0 0 0.45cqw #c4922a, inset 0 0 1cqw rgba(0, 0, 0, 0.6);
+}
+
+/* ---- Shop: back arrow, centered title, then the grid ---- */
+.shop-hero {
+  display: grid;
+  grid-template-columns: max(40px, 9cqw) minmax(0, 1fr) max(40px, 9cqw);
+  align-items: center;
+  gap: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+.shop-hero .tab-title {
+  grid-column: 2;
+}
+.pane-back {
+  grid-column: 1;
+  width: max(40px, 9cqw);
+  height: max(40px, 9cqw);
+  padding: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 30%, #4a4552, #232029);
+  border: 0.5cqw solid #121016;
+  box-shadow: 0 0 0 0.4cqw #7a7266, inset 0 0 1cqw rgba(0, 0, 0, 0.6);
+  color: #f4e6c4;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.pane-back svg {
+  width: 46%;
+  height: 46%;
+}
+.pane-back:active {
+  transform: translateY(0.25cqw);
+}
+
+/* ---- Skills in use tray: square slots in one recessed row ---- */
+.skill-tray {
+  flex: none;
+  padding: clamp(6px, 1.6cqw, 10px) clamp(8px, 2cqw, 14px) clamp(8px, 2cqw, 12px);
+  background: rgba(60, 50, 38, 0.18);
+  border: 0.35cqw solid rgba(60, 54, 44, 0.4);
+  border-radius: 1.6cqw;
+  box-shadow: inset 0 0.5cqw 1cqw rgba(40, 32, 18, 0.22);
+}
+.tray-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2cqw;
+  margin-bottom: 1cqw;
+  font-family: var(--font-title);
+  font-weight: 800;
+  font-size: max(13px, 3.4cqw);
+  color: #3a2c18;
+}
+.tray-label::before,
+.tray-label::after {
+  content: '';
+  flex: 0 1 18%;
+  height: 1.5px;
+  background: linear-gradient(to left, rgba(138, 90, 28, 0.85), rgba(138, 90, 28, 0));
+}
+.tray-label::after {
+  background: linear-gradient(to right, rgba(138, 90, 28, 0.85), rgba(138, 90, 28, 0));
+}
+.skill-tray .skillbar {
+  padding: 0 0 clamp(6px, 1.6cqw, 10px);
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+.skill-tray .sb-slot {
+  border-radius: 14%;
+  border-width: 0.5cqw;
+  background: linear-gradient(160deg, #3b3746, #17151d);
+  box-shadow: 0 0 0 0.4cqw #c4a35a, inset 0 0 1.4cqw rgba(0, 0, 0, 0.7);
+}
+.skill-tray .sb-slot img {
+  border-radius: 12%;
+}
+.skill-tray .sb-slot.empty {
+  box-shadow: 0 0 0 0.4cqw #7a7266, inset 0 0 1.4cqw rgba(0, 0, 0, 0.8);
+}
+.skill-tray .sb-slot.focus {
+  box-shadow: 0 0 0 0.55cqw #ffe9a8, 0 0 0 1.1cqw #3a2e18, inset 0 0 1.6cqw rgba(0, 0, 0, 0.7);
+}
+
+/* ---- Adventure foot chips ---- */
+.last-fight-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6cqw;
+}
+.last-fight-chip img {
+  width: 3.8cqw;
+  height: 3.8cqw;
+  object-fit: contain;
+}
+.sheet .redundant-close {
+  display: none !important;
+}
+
+.wallet-plus {
+  position: relative;
+}
+.wallet-plus::after {
+  content: '';
+  position: absolute;
+  inset: -9px -6px;
+}
+
+/* ---- Landscape cinema: same hierarchy in px/cqh (cqw there is the whole frame) ---- */
+@media (orientation: landscape) and (max-height: 520px) {
+  #frame.landscape-phone .plate {
+    --av: min(9cqw, 16cqh);
+    --av-l: 0.8cqw;
+    --av-t: 0.4cqh;
+  }
+  #frame.landscape-phone .plate .power {
+    left: calc(var(--av-l) + var(--av) * 1.22);
+    top: 1.6cqh;
+    font-size: clamp(13px, 3.8cqh, 17px);
+  }
+  #frame.landscape-phone .plate .power svg {
+    width: clamp(14px, 4cqh, 18px);
+    height: clamp(14px, 4cqh, 18px);
+  }
+  #frame.landscape-phone .stage-title {
+    top: max(36px, 10.5cqh);
+  }
+  #frame.landscape-phone .crystal-wallet {
+    gap: 6px;
+    padding: 0;
+    border-radius: 0;
+    top: max(0.8cqh, 5px);
+  }
+  #frame.landscape-phone .wallet-pill {
+    height: clamp(26px, 7.6cqh, 32px);
+    min-width: 0;
+    padding: 0 3px 0 7px;
+    gap: 4px;
+    border-width: 2px;
+    border-radius: 16px;
+    box-shadow:
+      0 0 0 1.5px #5a5564,
+      0 3px 6px rgba(0, 0, 0, 0.6);
+  }
+  #frame.landscape-phone .crystal-wallet .wallet-pill > img {
+    width: clamp(16px, 4.8cqh, 20px);
+    height: clamp(16px, 4.8cqh, 20px);
+  }
+  #frame.landscape-phone .crystal-wallet .wallet-pill b {
+    font-size: clamp(12px, 3.5cqh, 16px);
+    min-width: 3ch;
+    -webkit-text-stroke-width: 0.25cqw;
+  }
+  #frame.landscape-phone .wallet-plus {
+    width: clamp(20px, 5.8cqh, 24px);
+    height: clamp(20px, 5.8cqh, 24px);
+    min-width: 0;
+    min-height: 0;
+  }
+  #frame.landscape-phone .crystal-wallet .wallet-plus img {
+    width: 100%;
+    height: 100%;
+  }
+  #frame.landscape-phone .hud-cog {
+    right: 8px;
+    top: max(9.6cqh, 42px);
+    width: 40px;
+    height: 40px;
+    border-width: 2px;
+    box-shadow:
+      0 0 0 1.5px #7a7266,
+      0 3px 6px rgba(0, 0, 0, 0.6),
+      inset 0 0 6px rgba(0, 0, 0, 0.6);
+  }
+  #frame.landscape-phone .bottom-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px 6px;
+  }
+  #frame.landscape-phone .gear-readout-stack {
+    display: contents;
+  }
+  #frame.landscape-phone .quest-strip-row {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+  #frame.landscape-phone .gear-combat-readout {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  #frame.landscape-phone .gear-actions {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  #frame.landscape-phone .quest-strip {
+    min-height: 40px;
+  }
+  #frame.landscape-phone .chest-chip {
+    min-width: 46px;
+    min-height: 40px;
+  }
+  #frame.landscape-phone .shop-hero {
+    grid-template-columns: 40px minmax(0, 1fr) 40px;
+  }
+  #frame.landscape-phone .pane-back {
+    width: 40px;
+    height: 40px;
+  }
+  #frame.landscape-phone .tab-title {
+    font-size: max(15px, min(3.6cqw, 18px));
+  }
+  #frame.landscape-phone .sheet .close-x {
+    width: 40px;
+    height: 40px;
+    font-size: 26px;
+    top: 6px;
+    right: 8px;
+  }
+}
+
+/* ---- Boss fights: name and HP bar replace the stage title and track ---- */
+.boss-bar {
+  position: absolute;
+  left: 57%;
+  top: 12.8cqw;
+  transform: translateX(-50%);
+  width: 52cqw;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 1cqw;
+  pointer-events: none;
+}
+#frame.boss-fight .boss-bar {
+  display: flex;
+}
+#frame.boss-fight .stage-title,
+#frame.boss-fight .track {
+  visibility: hidden;
+}
+.boss-name {
+  font-family: var(--font-title);
+  font-weight: 800;
+  font-size: 3.8cqw;
+  line-height: 1.1;
+  color: #f4e6c8;
+  -webkit-text-stroke: 0.55cqw #1d0a08;
+  paint-order: stroke fill;
+  text-shadow: 0 0.5cqw 0.8cqw rgba(0, 0, 0, 0.8);
+  white-space: nowrap;
+}
+.boss-hp {
+  position: relative;
+  width: 100%;
+  height: 5.6cqw;
+  margin-left: 3cqw;
+  border-radius: 0.8cqw;
+  background: #2a0d0c;
+  border: 0.5cqw solid #0d0706;
+  box-shadow:
+    0 0 0 0.35cqw #6a5a44,
+    0 0.6cqw 1.2cqw rgba(0, 0, 0, 0.65),
+    inset 0 0.3cqw 0.6cqw rgba(0, 0, 0, 0.6);
+}
+.boss-hp i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 100%;
+  background: linear-gradient(180deg, #e0553a 0%, #b3262b 55%, #7a1418 100%);
+  box-shadow: inset 0 0.3cqw 0 rgba(255, 210, 190, 0.35);
+  transition: width 0.12s linear;
+}
+.boss-hp em {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-style: normal;
+  font-family: var(--font-num);
+  font-size: 3.4cqw;
+  color: #fff;
+  -webkit-text-stroke: 0.45cqw #2a0806;
+  paint-order: stroke fill;
+}
+.boss-skull {
+  position: absolute;
+  left: -5.6cqw;
+  top: 50%;
+  width: 8.4cqw;
+  height: 8.4cqw;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 30%, #4a4552, #17151d);
+  border: 0.5cqw solid #0d0706;
+  box-shadow: 0 0 0 0.35cqw #8a7a5e;
+  z-index: 2;
+}
+.boss-skull svg {
+  width: 70%;
+  height: 70%;
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  #frame.landscape-phone .boss-bar {
+    top: max(36px, 10.5cqh);
+    width: min(48%, 40cqw);
+    gap: 4px;
+  }
+  #frame.landscape-phone .boss-name {
+    font-size: clamp(12px, 3.4cqh, 16px);
+    -webkit-text-stroke-width: 0.3cqw;
+  }
+  #frame.landscape-phone .boss-hp {
+    height: clamp(16px, 4.6cqh, 22px);
+    border-width: 2px;
+    box-shadow:
+      0 0 0 1.5px #6a5a44,
+      0 3px 6px rgba(0, 0, 0, 0.65),
+      inset 0 2px 4px rgba(0, 0, 0, 0.6);
+    margin-left: 18px;
+  }
+  #frame.landscape-phone .boss-hp em {
+    font-size: clamp(11px, 3cqh, 14px);
+    -webkit-text-stroke-width: 0.25cqw;
+  }
+  #frame.landscape-phone .boss-skull {
+    left: -22px;
+    width: 26px;
+    height: 26px;
+    border-width: 2px;
+    box-shadow: 0 0 0 1.5px #8a7a5e;
+  }
+  #frame.landscape-phone.boss-fight .track {
+    display: none;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  /* Sheet titles keep clear of the corner X; sheet type is px because cqw here is the whole frame. */
+  #frame.landscape-phone .sheet:has(.close-x) h2 {
+    min-height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 2px;
+  }
+  #frame.landscape-phone .loadout-head b {
+    font-size: 14px;
+  }
+  #frame.landscape-phone .loadout-head small {
+    font-size: 12px;
+  }
+  #frame.landscape-phone .loadout-btn {
+    font-size: 12px !important;
+    padding: 6px 4px !important;
+    min-height: 40px;
+  }
+  #frame.landscape-phone .loadout-row-filled {
+    gap: 4px;
+  }
+  #frame.landscape-phone .craft-set-head b {
+    font-size: 14px;
+  }
+  #frame.landscape-phone .craft-set-head span {
+    font-size: 12px;
+  }
+  #frame.landscape-phone .qh-kicker {
+    font-size: 12px;
+  }
+  #frame.landscape-phone .qh-prog {
+    font-size: 16px;
+  }
+  #frame.landscape-phone .qh-text {
+    font-size: 13px;
+  }
+  #frame.landscape-phone .qh-reward {
+    font-size: 14px;
+    gap: 4px;
+  }
+  #frame.landscape-phone .qh-reward img {
+    width: 18px;
+    height: 18px;
+  }
+  #frame.landscape-phone .qh-reward small {
+    font-size: 11px;
+  }
+  #frame.landscape-phone .qh-card {
+    padding: 8px 10px;
+    gap: 4px;
+  }
+  #frame.landscape-phone .qh-card.daily {
+    padding: 6px 10px;
+  }
+  #frame.landscape-phone .qh-body,
+  #frame.landscape-phone .qh-daily-list {
+    gap: 6px;
+  }
+  #frame.landscape-phone .qh-season-meta {
+    font-size: 12px;
+  }
+  #frame.landscape-phone .qh-season-meta b {
+    font-size: 14px;
+  }
+  #frame.landscape-phone .qh-actions {
+    gap: 6px;
+  }
+  #frame.landscape-phone .qh-actions .btn,
+  #frame.landscape-phone .qh-card.daily .qh-actions .btn {
+    min-height: 40px;
+    font-size: 13px;
+  }
+}
+.plate button.avatar {
+  padding: 0;
+  display: block;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+/* Skill, Adventure, and Clan need the room: their sheet takes more of the column and the stage keeps the upper band. */
+@media (orientation: portrait) {
+  #frame.idle:has(#pane.wide) {
+    --band-stage: 40%;
+    --band-pane: 49%;
+  }
+}
+
+/* ======================================================================
+   One job per menu: entry rows, selectable rows, one primary action.
+   ====================================================================== */
+
+/* Camp: captioned round buttons */
+.util-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.util-cap {
+  font-family: var(--font-title);
+  font-weight: 800;
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
+  color: #3a2c18;
+  line-height: 1;
+}
+.round-btn img {
+  width: 72%;
+  height: 72%;
+}
+
+/* Shared page head (back arrow + centered title): Shop, Clan pages */
+.page-head {
+  display: grid;
+  grid-template-columns: max(40px, 9cqw) minmax(0, 1fr) max(40px, 9cqw);
+  align-items: center;
+  flex: none;
+}
+.page-head .tab-title {
+  grid-column: 2;
+}
+
+/* Entry row: label, current value, chevron. Opens or expands one clear thing. */
+.pick-row {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #f6ebcb, #e4d2a2);
+  border: 2px solid rgba(90, 70, 40, 0.55);
+  box-shadow: inset 0 1px 0 rgba(255, 250, 230, 0.7), 0 2px 0 rgba(0, 0, 0, 0.16);
+  color: #2a2014;
+  text-align: left;
+  cursor: pointer;
+}
+.pick-row > span:first-child {
+  font-family: var(--font-title);
+  font-weight: 800;
+  font-size: 14px;
+}
+.pick-row > b {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: right;
+  font-weight: 700;
+  font-size: 13px;
+  color: #5a4628;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pick-go {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: #6a4a1c;
+  transition: transform 0.15s ease;
+}
+.pick-go svg {
+  width: 100%;
+  height: 100%;
+}
+.pick-go.open {
+  transform: rotate(90deg);
+}
+.pick-row:active {
+  transform: translateY(1px);
+}
+
+/* Selectable rows (Skill list, Stage list): one selected state in gold */
+.skill-row,
+.stage-row,
+.style-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  padding: 5px 10px 5px 6px;
+  border-radius: 6px;
+  background: rgba(255, 252, 240, 0.55);
+  border: 2px solid rgba(60, 54, 44, 0.32);
+  color: #241c12;
+  text-align: left;
+  cursor: pointer;
+}
+.skill-row.sel,
+.stage-row.sel,
+.style-row.sel {
+  background: linear-gradient(180deg, #fff3cf, #ecd9a4);
+  border-color: #c8962e;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 248, 220, 0.8),
+    0 0 10px rgba(233, 180, 76, 0.45);
+}
+.skill-row.locked,
+.stage-row.lock {
+  opacity: 0.74;
+}
+.sr-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+.sr-copy b {
+  font-family: var(--font-title);
+  font-weight: 800;
+  font-size: 15px;
+}
+.sr-copy b small {
+  font-family: var(--font-ui);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  color: #8a5a1c;
+}
+.sr-copy > span {
+  font-size: 12px;
+  font-weight: 600;
+  color: #5a4a34;
+}
+.sr-tag,
+.sr-pill {
+  flex: none;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-family: var(--font-title);
+  font-weight: 800;
+  font-size: 12px;
+}
+.sr-tag {
+  background: rgba(31, 107, 42, 0.16);
+  border: 1.5px solid #2a7a36;
+  color: #1c5a26;
+}
+.sr-pill.go {
+  background: linear-gradient(180deg, #f2c25a, #d9962a);
+  border: 1.5px solid #7a4e16;
+  color: #2a1608;
+}
+.sr-pill.push {
+  background: rgba(200, 90, 30, 0.14);
+  border: 1.5px solid #b8561c;
+  color: #8a3a10;
+}
+.sr-ico {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  color: #3a7a40;
+}
+.sr-ico svg {
+  width: 100%;
+  height: 100%;
+}
+.stage-row.lock .sr-ico {
+  color: #6a645a;
+}
+.sr-icon {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  background: linear-gradient(160deg, #3b3746, #17151d);
+  border: 2px solid #121016;
+  box-shadow: 0 0 0 1.5px #7a7266;
+  overflow: hidden;
+}
+.sr-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.sr-icon .lk {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(10, 9, 15, 0.5);
+}
+.sr-icon .lk svg {
+  width: 55%;
+  height: 55%;
+}
+.skill-row.on .sr-icon {
+  box-shadow: 0 0 0 1.5px #c4a35a;
+}
+.sr-num {
+  flex: none;
+  min-width: 44px;
+  height: 36px;
+  padding: 0 6px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  background: linear-gradient(160deg, #3b3746, #17151d);
+  border: 2px solid #121016;
+  box-shadow: 0 0 0 1.5px #7a7266;
+  font-family: var(--font-num);
+  font-size: 15px;
+  color: #ffe19a;
+}
+.stage-row.cleared .sr-num {
+  color: #bcd9b4;
+}
+
+/* Skill: loadout page. Tray, one playstyle entry, one list, one primary action. */
+.pane-inner.pane-skill {
+  overflow: hidden;
+  gap: 6px;
+  padding-bottom: max(56px, 14cqw);
+}
+.pane-skill .skill-tray {
+  padding: 8px 10px 10px;
+}
+.pane-skill .skill-tray .skillbar {
+  grid-template-columns: repeat(4, minmax(0, 62px));
+  justify-content: center;
+  gap: 12px;
+  padding: 0 0 8px;
+}
+.skill-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.skill-list::-webkit-scrollbar {
+  display: none;
+}
+.style-list {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.style-row {
+  min-height: 42px;
+  padding-left: 12px;
+  font-family: var(--font-title);
+  font-weight: 800;
+  font-size: 14px;
+}
+.sheet-primary {
+  flex: none;
+  width: 100%;
+  min-height: 46px;
+  font-size: 16px;
+}
+@media (orientation: portrait) {
+  #frame.idle:has(#pane .pane-skill) {
+    --band-stage: 34%;
+    --band-pane: 55%;
+  }
+}
+
+/* Adventure: act switcher + one row per stage */
+.act-switch {
+  flex: none;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 40px;
+  align-items: center;
+  gap: 6px;
+}
+.act-arrow {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 30%, #4a4552, #232029);
+  border: 2px solid #121016;
+  box-shadow: 0 0 0 1.5px #7a7266, inset 0 0 6px rgba(0, 0, 0, 0.6);
+  color: #f4e6c4;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.act-arrow svg {
+  width: 46%;
+  height: 46%;
+}
+.act-arrow:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.act-title {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  line-height: 1.15;
+}
+.act-title b {
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: 16px;
+  color: #2a2420;
+}
+.act-title span {
+  font-size: 12px;
+  font-weight: 600;
+  color: #5a4a34;
+}
+.stage-list {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.stage-row {
+  min-height: 46px;
+  padding-block: 3px;
+}
+.adventure-tab .diff-row .chip {
+  min-height: 36px;
+}
+
+/* Clan: hall hub of big rows, empty hall, create entry */
+.hub-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.hub-list .svc-tile.btn {
+  min-height: 58px;
+}
+.clan-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.clan-empty-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-title);
+  font-weight: 900;
+  font-size: 18px;
+  color: #2a2420;
+}
+.clan-empty-head img {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+}
+.clan-create-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.clan-page .clan-panel {
+  gap: 8px;
+}
+.clan-page .clan-hall-body .clan-group-label {
+  display: none;
 }
