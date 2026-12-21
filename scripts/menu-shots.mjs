@@ -209,8 +209,13 @@ for (const vp of VIEWPORTS) {
     g.save.currentStage = 0;
   });
   await boss.locator('#battle-btn').click();
+  await boss.evaluate(() => {
+    const g = window.__daggahGame;
+    g.cycleSpeed();
+    g.cycleSpeed();
+  });
   let found = false;
-  for (let i = 0; i < 180 && !found; i++) {
+  for (let i = 0; i < 240 && !found; i++) {
     await boss.waitForTimeout(500);
     found = await boss.evaluate(() => document.querySelector('#frame').classList.contains('boss-fight'));
   }
