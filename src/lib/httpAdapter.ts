@@ -11,6 +11,7 @@ import {
   POST as clanPost,
 } from '../../api/_lib/clanApi';
 import { OPTIONS as matchOptions, POST as matchPost } from '../../api/_lib/matchApi';
+import { OPTIONS as raidDuelOptions, POST as raidDuelPost } from '../../api/_lib/raidDuelApi';
 import { GET, OPTIONS, POST, PUT } from '../../api/_lib/saveApi';
 import { GET as seasonGet, OPTIONS as seasonOptions } from '../../api/_lib/seasonApi';
 import { GET as pingGet } from '../../api/ping';
@@ -171,6 +172,29 @@ export async function handleDaggahSaveApi(
           {
             status: 405,
             headers: { allow: 'GET, POST, OPTIONS', 'cache-control': 'private, no-store' },
+          },
+        );
+    }
+    await writeWebResponse(res, response);
+    return true;
+  }
+
+  if (path === '/api/daggah-raid-duel') {
+    const request = await nodeToWebRequest(req);
+    let response: Response;
+    switch (req.method) {
+      case 'POST':
+        response = await raidDuelPost(request);
+        break;
+      case 'OPTIONS':
+        response = await raidDuelOptions();
+        break;
+      default:
+        response = Response.json(
+          { error: 'method_not_allowed' },
+          {
+            status: 405,
+            headers: { allow: 'POST, OPTIONS', 'cache-control': 'private, no-store' },
           },
         );
     }

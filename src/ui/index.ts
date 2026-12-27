@@ -6,6 +6,7 @@ import { playSfx, unlockAudio } from '../game/audio';
 import { hudEnergyValues } from './hudEnergy';
 import { createHudDpsTracker } from './hudDps';
 import { clearCastSkillBar, patchCastSkillBar } from './hudCastBar';
+import { patchBattleSkillsControls, patchBattleSkillsPanel } from './battleSkillsPanel';
 import { battleControlKind, bindBattleControl } from './battleControl';
 import type { SkillId } from '../data/types';
 import type { ClanLeaderboardEntry } from '../game/clan';
@@ -49,6 +50,7 @@ import {
   showQuestHub,
   showSetProgress,
   showSettings,
+  showRaidDuelQueue,
   maybeShowLoginGate,
   maybeShowWhatsNew,
 } from './modals';
@@ -299,6 +301,7 @@ export function mountUI(
     <section id="stage">
       <div id="phaser"></div>
       <div class="stage-vignette"></div>
+      <div id="floor-drop" class="floor-drop" hidden aria-hidden="true"></div>
       <div class="stage-chrome">
         <div class="plate">
           <button type="button" class="avatar" data-action="hero" aria-label="Hero stats" title="Hero stats" style="${portraitFallbackStyle(game.save.heroClass)}">${portraitImg(game.save.heroClass, { id: 'hero-avatar' })}</button>
@@ -340,15 +343,15 @@ export function mountUI(
         </span>
         <span class="quest-fab-bang" id="quest-fab-bang" hidden>!</span>
       </button>
+      <button type="button" class="quest-fab camp-chest-fab" id="camp-chest-fab" data-action="camp-chest" aria-label="Camp chest" title="Camp chest">
+        <span class="quest-fab-face" aria-hidden="true">
+          <span class="quest-fab-glyph">${ICON.chest}</span>
+          <span class="quest-fab-shine"></span>
+        </span>
+        <span class="quest-fab-bang" id="camp-chest-bang" hidden>!</span>
+      </button>
       <span class="hud-dps" id="hud-dps" aria-hidden="true">0.0</span>
     </div>
-    <button type="button" class="quest-fab camp-chest-fab" id="camp-chest-fab" data-action="camp-chest" aria-label="Camp chest" title="Camp chest">
-      <span class="quest-fab-face" aria-hidden="true">
-        <span class="quest-fab-glyph">${ICON.chest}</span>
-        <span class="quest-fab-shine"></span>
-      </span>
-      <span class="quest-fab-bang" id="camp-chest-bang" hidden>!</span>
-    </button>
     <section id="pane"></section>
     <nav id="nav">
       <button class="nav-btn" data-tab="camp">${safeImg(navIcon('camp'), { width: 160, height: 118 })}Camp</button>
@@ -359,6 +362,7 @@ export function mountUI(
       <button type="button" class="battle-btn" id="battle-btn" data-action="battle" aria-label="Battle" title="Battle">
         ${safeImg(asset('ui/battle-button.webp'), { className: 'frame-img', fallback: 'crest', width: 278, height: 320 })}
         <span class="skill-face">${safeImg(iconFallbackUri(), { id: 'battle-skill', width: 64, height: 64 })}</span>
+        <span class="auto-lock" hidden aria-hidden="true">${ICON.lock}</span>
         <span class="cost" id="battle-cost">Battle</span>
       </button>
     </nav>
@@ -614,7 +618,9 @@ export function mountUI(
   }
 
   function paintTutorialCoach(): void {
-    const step = game.save.classPicked && !modalEl ? game.tutorialStep : null;
+    /* Keep the plaque off the fight plane — combat chrome already owns the mid strip. */
+    const fighting = game.inBattle || game.mode === 'pvp';
+    const step = game.save.classPicked && !modalEl && !fighting ? game.tutorialStep : null;
     clearTutorialCoach();
     if (!step) {
       if (!game.tutorialIsActive) coachStepId = null;
@@ -633,12 +639,15 @@ export function mountUI(
   /** Avoid clearing the plaque (and measuring the ring) when the step did not change. */
   let coachPaintKey: string | null = null;
   function paintTutorialCoachIfNeeded(): void {
-    const step = game.save.classPicked && !modalEl ? game.tutorialStep : null;
+    const fighting = game.inBattle || game.mode === 'pvp';
+    const step = game.save.classPicked && !modalEl && !fighting ? game.tutorialStep : null;
     const key = step
       ? `${step.id}|${game.save.tutorial.step}|${ctx.tab}|${frame.classList.contains('landscape-phone') ? 1 : 0}`
-      : '';
+      : fighting
+        ? 'hidden-fight'
+        : '';
     const alive = !!frame.querySelector('#tut-coach');
-    if (coachPaintKey === key && (key === '' ? !alive : alive)) return;
+    if (coachPaintKey === key && (key === '' || key === 'hidden-fight' ? !alive : alive)) return;
     coachPaintKey = key;
     paintTutorialCoach();
   }
@@ -906,12 +915,16 @@ export function mountUI(
     const dpsEl = $('#hud-dps');
     const liveDmg = liveHeroDamage();
     const dpsActive = !!liveDmg;
-    if (dpsActive !== hudDpsCombat) {
+    const dpsRun = liveDmg?.run ?? null;
+    // Reset when a run/match starts or ends. Wave walks keep the same run object.
+    if (dpsRun !== hudDpsRun || dpsActive !== hudDpsCombat) {
       hudDps.reset();
+      hudDpsRun = dpsRun;
       hudDpsCombat = dpsActive;
+      if (dpsRun) hudDpsRunSeq += 1;
     }
     const dpsView = liveDmg
-      ? hudDps.sample(liveDmg.t, liveDmg.dmg, true, liveDmg.encounterId)
+      ? hudDps.sample(liveDmg.t, liveDmg.dmg, true, hudDpsRunSeq)
       : hudDps.sample(0, 0, false);
     assignIfChanged(hudStyle, 'dps-text', dpsView.text, () => {
       dpsEl.textContent = dpsView.text;
@@ -928,10 +941,11 @@ export function mountUI(
     const bracing = !!(liveFight && b && b.bracing);
     const cleaning = !!(liveFight && b && b.cleanSecondsLeft > 0 && !bracing);
     const autoOn = game.autoCast;
+    const autoLocked = liveFight && !game.autoCastUnlocked;
     let battleLabel = 'Battle';
     if (inPvp) battleLabel = game.canSkipPvpPlayback ? 'Skip to end' : 'Watch fight';
     else if (bracing) battleLabel = 'Brace';
-    else if (liveFight) battleLabel = autoOn ? 'AUTO on' : 'AUTO off';
+    else if (liveFight) battleLabel = autoLocked ? 'AUTO locked' : autoOn ? 'AUTO on' : 'AUTO off';
     const pip = $('#stack-pip');
     const pipLabel = liveFight && b ? (b.stackLabel ?? '') : '';
     if (pip.textContent !== pipLabel) pip.textContent = pipLabel;
@@ -950,8 +964,12 @@ export function mountUI(
         btn.style.setProperty('--cd', value);
       });
     };
-    btn.classList.toggle('auto-on', liveFight && !bracing && autoOn);
-    btn.classList.toggle('auto-off', liveFight && !bracing && !autoOn);
+    btn.classList.toggle('auto-on', liveFight && !bracing && autoOn && !autoLocked);
+    btn.classList.toggle('auto-off', liveFight && !bracing && !autoOn && !autoLocked);
+    btn.classList.toggle('auto-locked', autoLocked && !bracing);
+    btn.setAttribute('aria-disabled', autoLocked && !bracing ? 'true' : 'false');
+    const navLock = btn.querySelector('.auto-lock');
+    if (navLock instanceof HTMLElement) navLock.hidden = !(autoLocked && !bracing);
     if (inPvp) {
       btn.classList.remove('ready', 'clean', 'brace', 'auto-on', 'auto-off');
       setCd('0%');
@@ -971,30 +989,79 @@ export function mountUI(
       btn.classList.remove('ready', 'clean');
       btn.classList.toggle('brace', bracing);
     } else {
-      btn.classList.remove('ready', 'clean', 'brace', 'auto-on', 'auto-off', 'fighting');
+      btn.classList.remove('ready', 'clean', 'brace', 'auto-on', 'auto-off', 'auto-locked', 'fighting');
+      btn.setAttribute('aria-disabled', 'false');
+      const idleLock = btn.querySelector('.auto-lock');
+      if (idleLock instanceof HTMLElement) idleLock.hidden = true;
       setCd('0%');
       const costEl = $('#battle-cost');
       if (costEl.textContent !== 'Battle') costEl.textContent = 'Battle';
     }
 
     // Equipped skills: patch cooldown/ready in place (never rebuild per tick).
+    // Camp fight pane already shows the castable row, so the HUD strip stays
+    // for Skill / Adventure / Clan tabs where that pane is covered.
     const skillBar = $('#cast-skillbar');
-    const showSkills = liveFight;
-    assignIfChanged(hudStyle, 'skillbar-hide', showSkills ? '0' : '1', () => {
-      skillBar.hidden = !showSkills;
+    const paneSkills = pane.querySelector('#battle-skills');
+    const paneHasSkills = paneSkills instanceof HTMLElement;
+    const showHudSkills = liveFight && !paneHasSkills;
+    assignIfChanged(hudStyle, 'skillbar-hide', showHudSkills ? '0' : '1', () => {
+      skillBar.hidden = !showHudSkills;
     });
-    if (showSkills && b) {
-      patchCastSkillBar(skillBar, loadout, b, prim, cleaning);
-    } else if (!showSkills) {
+    if (liveFight && b) {
+      if (showHudSkills) patchCastSkillBar(skillBar, loadout, b, prim, cleaning);
+      else clearCastSkillBar(skillBar);
+      if (paneHasSkills) {
+        patchBattleSkillsPanel(paneSkills, loadout, b, prim, cleaning, game.save.level);
+        patchBattleSkillsControls(pane, {
+          speed: game.speed,
+          speedLocked: game.clanFightSpeedLocked,
+          autoOn,
+          autoLocked,
+        });
+      }
+    } else {
       clearCastSkillBar(skillBar);
     }
     updateStageChrome();
+    syncFloorDrop();
+  }
+
+  let floorDropId: string | null = null;
+  function syncFloorDrop(): void {
+    const host = $('#floor-drop');
+    const item = game.floorDrop;
+    if (!item) {
+      if (floorDropId) {
+        host.hidden = true;
+        host.setAttribute('aria-hidden', 'true');
+        host.replaceChildren();
+        host.className = 'floor-drop';
+        floorDropId = null;
+      }
+      return;
+    }
+    if (floorDropId === item.id && !host.hidden) return;
+    floorDropId = item.id;
+    host.hidden = false;
+    host.setAttribute('aria-hidden', 'false');
+    host.className = `floor-drop r-${item.rarity}`;
+    host.dataset.itemId = item.id;
+    host.innerHTML = safeImg(itemIcon(item), {
+      className: 'floor-drop-art',
+      fallback: 'icon',
+      width: 96,
+      height: 96,
+      alt: item.name,
+    });
   }
 
   const hudStyle = new Map<string, string>();
   const textCache = new Map<string, string>();
   const hudDps = createHudDpsTracker();
   let hudDpsCombat = false;
+  let hudDpsRun: object | null = null;
+  let hudDpsRunSeq = 0;
   function setText(sel: string, v: string): void {
     if (textCache.get(sel) === v) return;
     textCache.set(sel, v);
@@ -1002,14 +1069,14 @@ export function mountUI(
   }
 
   /**
-   * Encounter-scoped damage for the HUD DPS meter (stage/dungeon room or 4v4).
-   * `t` / `dmg` are for the current encounter only — not the whole run.
+   * Run-scoped damage for the HUD DPS meter (stage/dungeon/raid or 4v4).
+   * `t` / `dmg` accumulate across waves; a new Battle or playback is a new run.
    */
-  function liveHeroDamage(): { t: number; dmg: number; encounterId: string | number } | null {
+  function liveHeroDamage(): { t: number; dmg: number; run: object } | null {
     if (game.mode === 'pvp' && game.pvpPlayback) {
       const pb = game.pvpPlayback;
       const me = pb.fighters.find((f) => f.isPlayer);
-      if (!me) return { t: pb.t, dmg: 0, encounterId: 'pvp' };
+      if (!me) return { t: pb.t, dmg: 0, run: pb };
       let dmg = 0;
       const end = Math.min(pb.nextIdx, pb.result.playback.length);
       for (let i = 0; i < end; i++) {
@@ -1018,16 +1085,16 @@ export function mountUI(
         if (ev.team !== me.team || ev.actor !== me.name) continue;
         dmg += ev.dmg;
       }
-      // One 4v4 playback = one encounter; a new match creates a new playback.
-      return { t: Math.max(0, pb.t), dmg, encounterId: 'pvp' };
+      // One 4v4 playback = one match; a new match creates a new playback.
+      return { t: Math.max(0, pb.t), dmg, run: pb };
     }
     const b = game.battle;
-    // Only meter during fight nodes (packs / rooms / bosses), not walk/rest.
-    if (game.inBattle && b && b.state === 'fight' && b.encounterId > 0) {
+    // Keep metering through walk/rest between waves until the run ends.
+    if (game.inBattle && b) {
       return {
-        t: b.encounterElapsed,
-        dmg: b.encounterDamage,
-        encounterId: b.encounterId,
+        t: b.runFightElapsed,
+        dmg: b.heroDamageDealt,
+        run: b,
       };
     }
     return null;
@@ -1166,6 +1233,7 @@ export function mountUI(
       mode: game.mode === 'pvp' ? 'pvp' : game.inBattle ? 'battle' : 'idle',
       bracing: !!game.battle?.bracing,
       canSkipPvp: game.canSkipPvpPlayback,
+      autoLocked: game.inBattle && game.mode !== 'pvp' && !game.autoCastUnlocked,
     });
     switch (kind) {
       case 'pvp-skip':
@@ -1179,6 +1247,8 @@ export function mountUI(
         break;
       case 'toggle-auto':
         game.toggleAutoCast();
+        break;
+      case 'auto-locked':
         break;
       case 'start':
         void withStage(() => {
@@ -1257,6 +1327,9 @@ export function mountUI(
         break;
       case 'chat':
         showChat(ctx);
+        break;
+      case 'toggle-auto':
+        game.toggleAutoCast();
         break;
       case 'speed':
         if (game.clanFightSpeedLocked) {
@@ -1430,6 +1503,15 @@ export function mountUI(
         });
         break;
       }
+      case 'clan-dungeon-raid': {
+        prefetchHeavyScene('raid');
+        void withStage(() => {
+          const err = game.startClanDungeonRaid();
+          if (err) game.toast(err, 'bad');
+          else ctx.setTab('camp');
+        });
+        break;
+      }
       case 'adventure-diff': {
         const diff = d.diff as AdventureDiff;
         if (diff === 'normal' || diff === 'ascended') {
@@ -1469,6 +1551,16 @@ export function mountUI(
         else ctx.render();
         break;
       }
+      case 'shop-clan-chest': {
+        void game.buyShopClanChest().then((err) => {
+          if (err) game.toast(err, 'bad');
+          else ctx.render();
+        });
+        break;
+      }
+      case 'raid-duel-queue':
+        showRaidDuelQueue(ctx);
+        break;
       case 'clan-pane': {
         const paneId = d.pane as ClanPane;
         if (paneId === 'hall' || paneId === 'board' || paneId === 'town') {

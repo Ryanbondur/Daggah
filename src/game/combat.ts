@@ -293,8 +293,13 @@ export class Battle {
   /** Cumulative hero damage dealt this run (post-fight summary / DPS). */
   heroDamageDealt = 0;
   /**
-   * Encounter epoch for HUD DPS. Bumps each time a fight node starts
-   * (trash pack, elite, boss, dungeon room).
+   * Fight seconds accumulated this run for the HUD DPS meter.
+   * Pauses on walk/rest so wave transitions keep the run average.
+   */
+  runFightElapsed = 0;
+  /**
+   * Encounter epoch for per-node fight stats. Bumps each time a fight node starts
+   * (trash pack, elite, boss, dungeon room). HUD DPS uses run totals, not this.
    */
   encounterId = 0;
   /** Sim time when the current encounter began. */
@@ -552,6 +557,7 @@ export class Battle {
         if (this.stateT >= this.run.walkTime) this.spawnNode();
         break;
       case 'fight':
+        this.runFightElapsed += dt;
         this.updateFight(dt);
         break;
     }

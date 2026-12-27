@@ -103,6 +103,17 @@ export function formatKeyRegenLabel(keys: number, remainingMs: number): string {
 }
 export const STAGES_PER_ACT = 5;
 export const PLAYABLE_STAGES = 50;
+/**
+ * AUTO skill-cast unlocks after Act 1 is cleared.
+ * No earlier unlock existed in data, so the cutoff is the start of the game
+ * through Act 1 (`stagesCleared < STAGES_PER_ACT`).
+ */
+export const AUTO_CAST_UNLOCK_CLEARS = STAGES_PER_ACT;
+
+/** True once AUTO may be turned on (Act 1 cleared). */
+export function autoCastUnlocked(stagesCleared: number): boolean {
+  return stagesCleared >= AUTO_CAST_UNLOCK_CLEARS;
+}
 
 export interface Settings {
   autoSalvageReplaced: boolean;
@@ -211,6 +222,19 @@ export interface SaveData {
   clanCapePity: number;
   /** Recent live matchIds that already claimed a Clan chest (dedupe). */
   clanChestClaimIds: string[];
+  /** Gold-bought Clan chests today (Raid duel shop; separate from 4v4 8/day). */
+  shopClanChestsToday: number;
+  shopClanChestDayKey: string;
+  /** Raid duel matches completed today. */
+  raidDuelMatchesToday: number;
+  /** System gold earned from Raid duel wins today. */
+  raidDuelSystemGoldToday: number;
+  raidDuelDayKey: string;
+  /**
+   * Server wallet gold sequence mirrored into the save blob.
+   * Cloud PUT merges gold/day caps when this lags raid_duel_wallet.gold_seq.
+   */
+  raidGoldSeq: number;
   clan: ClanData | null;
   /**
    * Stable id for this save's human in shared clan halls.
@@ -264,6 +288,14 @@ export interface SaveData {
   clanRaidWeekKey: string;
   /** Clan Raid attempts used in the current week. */
   clanRaidAttemptsUsed: number;
+  /** Clan Dungeon Raid attempts used on clanDungeonRaidDayKey. */
+  clanDungeonRaidsToday: number;
+  clanDungeonRaidDayKey: string;
+  /**
+   * Consecutive dry Clan Dungeon Raid clears (pre-dice loot with no Epic/Legendary).
+   * Separate from Apex / Ascended pity. Cap 8.
+   */
+  clanDungeonPity: number;
   /**
    * Named gear loadout presets (2–3 slots). Null entries are empty.
    * Stores item ids by slot; apply swaps from bag without salvaging.
@@ -349,6 +381,12 @@ export function defaultSave(now = Date.now()): SaveData {
     clanChestDayKey: new Date(now).toISOString().slice(0, 10),
     clanCapePity: 0,
     clanChestClaimIds: [],
+    shopClanChestsToday: 0,
+    shopClanChestDayKey: new Date(now).toISOString().slice(0, 10),
+    raidDuelMatchesToday: 0,
+    raidDuelSystemGoldToday: 0,
+    raidDuelDayKey: new Date(now).toISOString().slice(0, 10),
+    raidGoldSeq: 0,
     clan: null,
     clanHumanId: '',
     livingAiWorld: null,
@@ -379,6 +417,9 @@ export function defaultSave(now = Date.now()): SaveData {
     ascendedSealFragments: 0,
     clanRaidWeekKey: clanRaidWeekKey(now),
     clanRaidAttemptsUsed: 0,
+    clanDungeonRaidsToday: 0,
+    clanDungeonRaidDayKey: new Date(now).toISOString().slice(0, 10),
+    clanDungeonPity: 0,
     gearPresets: [null, null, null],
     queueSeats: {},
     campChestMs: 0,
@@ -661,6 +702,12 @@ function migrateClanFields(parsed: Partial<SaveData>, fresh: SaveData, now: numb
   | 'clanChestDayKey'
   | 'clanCapePity'
   | 'clanChestClaimIds'
+  | 'shopClanChestsToday'
+  | 'shopClanChestDayKey'
+  | 'raidDuelMatchesToday'
+  | 'raidDuelSystemGoldToday'
+  | 'raidDuelDayKey'
+  | 'raidGoldSeq'
   | 'clan'
   | 'clanHumanId'
   | 'livingAiWorld'
@@ -677,6 +724,9 @@ function migrateClanFields(parsed: Partial<SaveData>, fresh: SaveData, now: numb
   | 'ascendedSealFragments'
   | 'clanRaidWeekKey'
   | 'clanRaidAttemptsUsed'
+  | 'clanDungeonRaidsToday'
+  | 'clanDungeonRaidDayKey'
+  | 'clanDungeonPity'
   | 'gearPresets'
   | 'queueSeats'
   | 'campChestMs'
@@ -758,6 +808,18 @@ function migrateClanFields(parsed: Partial<SaveData>, fresh: SaveData, now: numb
           .map((x) => x.trim().slice(0, 48))
           .slice(-32)
       : [],
+    shopClanChestsToday: normalizeNonNegInt(parsed.shopClanChestsToday, 2),
+    shopClanChestDayKey:
+      typeof parsed.shopClanChestDayKey === 'string' && parsed.shopClanChestDayKey
+        ? parsed.shopClanChestDayKey
+        : day,
+    raidDuelMatchesToday: normalizeNonNegInt(parsed.raidDuelMatchesToday, 5),
+    raidDuelSystemGoldToday: normalizeNonNegInt(parsed.raidDuelSystemGoldToday, 40_000),
+    raidDuelDayKey:
+      typeof parsed.raidDuelDayKey === 'string' && parsed.raidDuelDayKey
+        ? parsed.raidDuelDayKey
+        : day,
+    raidGoldSeq: normalizeNonNegInt(parsed.raidGoldSeq, 1_000_000_000),
     clan,
     clanHumanId:
       typeof parsed.clanHumanId === 'string' && parsed.clanHumanId.trim()
@@ -783,6 +845,12 @@ function migrateClanFields(parsed: Partial<SaveData>, fresh: SaveData, now: numb
         ? parsed.clanRaidWeekKey
         : clanRaidWeekKey(now),
     clanRaidAttemptsUsed: normalizeNonNegInt(parsed.clanRaidAttemptsUsed, 99),
+    clanDungeonRaidsToday: normalizeNonNegInt(parsed.clanDungeonRaidsToday, 1),
+    clanDungeonRaidDayKey:
+      typeof parsed.clanDungeonRaidDayKey === 'string' && parsed.clanDungeonRaidDayKey
+        ? parsed.clanDungeonRaidDayKey
+        : day,
+    clanDungeonPity: normalizeNightscarPity(parsed.clanDungeonPity),
     gearPresets: sanitizeGearPresets(
       (parsed as Partial<SaveData> & { gearPresets?: unknown }).gearPresets,
     ),

@@ -150,6 +150,53 @@ button {
   inset: 0;
   pointer-events: none;
 }
+/*
+  Standout drop sits on the battlefield floor, using the same item art as
+  inventory slots. Soft white halo, no label or CP, pointer-events none so it
+  never steals skill / HUD taps. Portrait: rest on the stage ground line.
+  Landscape: sit on the visible lane above the overlaid HUD strip.
+*/
+.floor-drop {
+  position: absolute;
+  left: 54%;
+  bottom: 6.7%;
+  width: min(16%, 50px);
+  height: min(16%, 50px);
+  transform: translateX(-50%);
+  z-index: 3;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+}
+.floor-drop[hidden] {
+  display: none !important;
+}
+.floor-drop::before {
+  content: '';
+  position: absolute;
+  inset: -50%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.72) 0%, rgba(236, 236, 240, 0.28) 38%, transparent 72%);
+  z-index: 0;
+}
+.floor-drop-art {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  animation: floor-drop-bob 1.8s ease-in-out infinite;
+}
+@keyframes floor-drop-bob {
+  50% {
+    transform: translateY(-4%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .floor-drop-art {
+    animation: none;
+  }
+}
 .plate {
   position: absolute;
   left: 0;
@@ -782,25 +829,30 @@ button {
 }
 
 /*
-  Quest Hub FAB + live DPS readout. Stack owns the absolute slot so the DPS
-  number sits directly under the daily mission button without layout shift when
-  the FAB hides in combat. DPS is display-only (pointer-events: none).
+  Quest Hub + camp chest FABs + live DPS. Stack owns the absolute slot so the
+  chest sits beside daily missions (same cluster), and DPS stays under the quest
+  column without layout shift when either FAB hides in combat.
+  DPS is display-only (pointer-events: none).
 */
 .quest-stack {
   position: absolute;
   left: max(0.6cqw, 4px);
   top: 14.5cqw;
   z-index: var(--z-mid-chrome);
-  width: max(44px, 9.2cqw);
-  height: calc(max(44px, 9.2cqw) + 1.35em);
+  --quest-fab-size: max(44px, 9.2cqw);
+  --quest-fab-gap: max(4px, 0.8cqw);
+  /* FAB + gap + one-line DPS (gap kept readable as a separate pip). */
+  --quest-dps-gap: max(7px, 1.2cqw);
+  width: calc(var(--quest-fab-size) * 2 + var(--quest-fab-gap));
+  height: calc(var(--quest-fab-size) + var(--quest-dps-gap) + 1.2em);
   pointer-events: none;
 }
 .quest-fab {
   position: absolute;
   left: 0;
   top: 0;
-  width: max(44px, 9.2cqw);
-  height: max(44px, 9.2cqw);
+  width: var(--quest-fab-size);
+  height: var(--quest-fab-size);
   padding: 0;
   border-radius: 50%;
   border: 0.45cqw solid #0d0c12;
@@ -821,8 +873,8 @@ button {
 .hud-dps {
   position: absolute;
   left: 0;
-  right: 0;
-  top: calc(max(44px, 9.2cqw) + 0.2cqw);
+  width: var(--quest-fab-size);
+  top: calc(var(--quest-fab-size) + var(--quest-dps-gap));
   text-align: center;
   font-family: var(--font-title);
   font-weight: 800;
@@ -924,15 +976,12 @@ button {
 }
 
 /*
-  Camp chest FAB: same disc as Quest Hub, mirrored to the stage-right edge so it
-  stays clear of quests, DPS, AUTO, skill bar, and the Camp parchment.
+  Camp chest FAB: same disc as Quest Hub, parked beside it in #quest-stack
+  (ready bang stays on the disc). Not mirrored to stage-right.
 */
 .camp-chest-fab {
-  position: absolute;
-  right: max(0.6cqw, 4px);
-  top: 14.5cqw;
-  left: auto;
-  z-index: var(--z-mid-chrome);
+  left: calc(var(--quest-fab-size) + var(--quest-fab-gap));
+  right: auto;
   pointer-events: auto;
 }
 .camp-chest-fab[hidden] {
@@ -1095,6 +1144,156 @@ button {
   gap: 6px;
   padding-bottom: 6px;
   justify-content: flex-start;
+}
+/* In-fight Camp pane: skills replace the gear grid. Stay inside the parchment
+   so HP/EN orbs and the nav rail stay clear. Extra bottom pad clears the
+   battle orb that overhangs the pane. */
+.pane-inner.battle-skills-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 1.4cqw;
+  padding-bottom: max(52px, 14cqw);
+  justify-content: center;
+  min-height: 0;
+}
+.battle-skills {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(8px, 2.4cqw, 14px);
+  flex: 0 0 auto;
+  min-height: 0;
+  padding: 1.2cqw 0.4cqw;
+}
+.battle-skills .cast-skill {
+  width: max(56px, min(16cqw, 72px));
+  height: max(56px, min(16cqw, 72px));
+  min-width: 56px;
+  min-height: 56px;
+}
+.battle-skills .cast-skill.empty.locked {
+  opacity: 0.72;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  background: rgba(20, 16, 24, 0.55);
+  box-shadow: none;
+}
+.battle-skills .cast-skill .lk {
+  width: 46%;
+  height: 46%;
+  display: grid;
+  place-items: center;
+}
+.battle-skills .cast-skill .lk svg {
+  width: 100%;
+  height: 100%;
+}
+.battle-skills-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2.4cqw;
+  flex: 0 0 auto;
+  padding-bottom: 0.4cqw;
+}
+.battle-speed,
+.battle-auto {
+  min-width: max(52px, 14cqw);
+  min-height: max(44px, 10cqw);
+  padding: 0 2.4cqw;
+  border-radius: 999px;
+  border: 0.4cqw solid #1a1510;
+  background: radial-gradient(circle at 35% 28%, #3a342c, #16141d 72%);
+  color: #efe6d2;
+  font-family: var(--font-num);
+  font-size: max(13px, 3.2cqw);
+  box-shadow: 0 0 0 0.22cqw rgba(90, 78, 58, 0.55);
+}
+.battle-auto.on {
+  background: radial-gradient(circle at 35% 28%, #2f6a34, #143018 72%);
+  box-shadow: 0 0 0 0.28cqw rgba(70, 190, 70, 0.7);
+}
+.battle-auto.off {
+  background: radial-gradient(circle at 35% 28%, #6a2a24, #301410 72%);
+  box-shadow: 0 0 0 0.28cqw rgba(220, 60, 40, 0.65);
+}
+.battle-speed.locked {
+  opacity: 0.62;
+  cursor: default;
+}
+.battle-auto.locked {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.7cqw;
+  opacity: 1;
+  cursor: default;
+  pointer-events: none;
+  color: #8d877c;
+  background: #2a2826;
+  border-color: #4a453c;
+  box-shadow: none;
+  filter: grayscale(1);
+}
+.battle-auto.locked .auto-lock {
+  display: grid;
+  place-items: center;
+  width: max(22px, 1.7em);
+  height: max(22px, 1.7em);
+  flex: 0 0 auto;
+}
+.battle-auto.locked svg {
+  width: 100%;
+  height: 100%;
+}
+.battle-auto.locked svg rect {
+  fill: #d8d0c0;
+}
+.battle-auto.locked svg path {
+  stroke: #f0e6d0;
+}
+.battle-btn .auto-lock {
+  display: none;
+  position: absolute;
+  left: 50%;
+  top: 30%;
+  transform: translate(-50%, -50%);
+  width: clamp(22px, 7cqw, 32px);
+  height: clamp(22px, 7cqw, 32px);
+  z-index: 3;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 2px #000);
+}
+.battle-btn.auto-locked .auto-lock {
+  display: grid;
+  place-items: center;
+}
+.battle-btn.auto-locked .auto-lock svg {
+  width: 100%;
+  height: 100%;
+}
+.battle-btn.auto-locked .auto-lock svg rect {
+  fill: #d8d0c0;
+}
+.battle-btn.auto-locked .auto-lock svg path {
+  stroke: #f0e6d0;
+}
+.battle-btn.auto-locked {
+  cursor: default;
+}
+.battle-btn.fighting.auto-locked .frame-img {
+  filter:
+    grayscale(1)
+    brightness(0.7)
+    drop-shadow(0 0.6cqw 0.6cqw rgba(0, 0, 0, 0.7));
+}
+.battle-btn.fighting.auto-locked::before {
+  content: none;
+}
+.battle-btn.auto-locked .cost {
+  color: #8a847a;
+  opacity: 0.85;
 }
 .slot.empty-slot {
   /* Empty gear cells (esp. Boots after legs collapse) must stay readable on parchment. */
@@ -2533,6 +2732,9 @@ button {
 .sheet .btns .btn {
   min-height: max(44px, 10cqw);
 }
+.key-buy-sheet .btns .btn {
+  white-space: nowrap;
+}
 .key-buy-lead {
   font-size: 3.3cqw;
   color: #3a342c;
@@ -2548,9 +2750,10 @@ button {
   margin: 1.5cqw 0 2cqw;
 }
 .key-buy-step {
-  width: 11cqw;
-  min-width: 11cqw;
-  height: 9cqw;
+  flex: 0 0 auto;
+  width: max(44px, 11cqw);
+  min-width: max(44px, 11cqw);
+  height: max(44px, 9cqw);
   padding: 0;
   font-size: 5cqw;
   font-weight: 800;
@@ -2561,6 +2764,66 @@ button {
   font-size: 6cqw;
   font-weight: 900;
   color: #26211d;
+}
+.key-buy-slider-wrap {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 1.6cqw;
+  margin: 0 0 2cqw;
+}
+.key-buy-slider-end {
+  min-width: 3.2cqw;
+  text-align: center;
+  font-size: 3cqw;
+  font-weight: 800;
+  color: #4a4238;
+}
+.key-buy-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: max(28px, 4.4cqw);
+  margin: 0;
+  background: transparent;
+  touch-action: none;
+  cursor: pointer;
+}
+.key-buy-slider:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.key-buy-slider::-webkit-slider-runnable-track {
+  height: 1.6cqw;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #6a5c45, #8a7a5c);
+  border: 0.25cqw solid #3a3228;
+}
+.key-buy-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: max(28px, 6.4cqw);
+  height: max(28px, 6.4cqw);
+  margin-top: calc((1.6cqw - max(28px, 6.4cqw)) / 2);
+  border-radius: 50%;
+  border: 0.35cqw solid #3a2208;
+  background:
+    radial-gradient(ellipse at 40% 22%, rgba(255, 240, 180, 0.45), transparent 55%),
+    linear-gradient(180deg, #ecc05a 0%, #e2a53a 45%, #9a5c12 100%);
+  box-shadow: 0 0.3cqw 0 rgba(0, 0, 0, 0.35);
+}
+.key-buy-slider::-moz-range-track {
+  height: 1.6cqw;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #6a5c45, #8a7a5c);
+  border: 0.25cqw solid #3a3228;
+}
+.key-buy-slider::-moz-range-thumb {
+  width: max(28px, 6.4cqw);
+  height: max(28px, 6.4cqw);
+  border-radius: 50%;
+  border: 0.35cqw solid #3a2208;
+  background: linear-gradient(180deg, #ecc05a 0%, #e2a53a 45%, #9a5c12 100%);
 }
 .key-buy-presets {
   display: flex;
@@ -2598,6 +2861,39 @@ button {
   aspect-ratio: 1;
   background: rgba(60, 54, 44, 0.18);
   border: 0.3cqw solid rgba(60, 54, 44, 0.22);
+}
+.keep-rolls {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8cqw;
+  margin: 1.2cqw 0;
+}
+.keep-roll {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 1.4cqw;
+  align-items: center;
+  padding: 0.8cqw 1.2cqw;
+  background: rgba(12, 10, 16, 0.55);
+  border: 0.25cqw solid #3a3544;
+  font-size: 2.6cqw;
+  color: #f0e6d2;
+}
+.keep-roll span {
+  color: #f0e6d2;
+}
+.keep-roll b {
+  min-width: 6cqw;
+  text-align: right;
+  color: #f4e6c4;
+}
+.keep-roll.kept em {
+  color: #8fdf8a;
+  font-style: normal;
+}
+.keep-roll.lost em {
+  color: #e08a8a;
+  font-style: normal;
 }
 .loot-row {
   display: grid;
@@ -2936,6 +3232,103 @@ button {
   font-size: 3.2cqw;
   color: #3a2a12;
 }
+/* Camp Gear | Shop chips */
+.camp-subs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1cqw;
+  margin: 0 0 1.4cqw;
+  flex: none;
+}
+.camp-sub {
+  font-family: var(--font-title);
+  font-weight: 800;
+  font-size: max(13px, 3.4cqw);
+  padding: max(8px, 1.6cqw) 0.6cqw;
+  color: #2a241c;
+  background: rgba(255, 252, 245, 0.72);
+  border: 0.35cqw solid rgba(60, 54, 44, 0.55);
+  border-radius: 1cqw;
+  box-shadow:
+    inset 0 0.35cqw 0 rgba(255, 255, 255, 0.35),
+    0 0.35cqw 0 rgba(0, 0, 0, 0.18);
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.camp-sub.on {
+  color: #14110e;
+  background: linear-gradient(180deg, #f4e6c4, #e2cfa0);
+  border-color: #a87828;
+  box-shadow:
+    inset 0 0.35cqw 0 rgba(255, 248, 220, 0.55),
+    inset 0 0 0 0.2cqw rgba(255, 248, 220, 0.35),
+    0 0.35cqw 0 rgba(0, 0, 0, 0.2);
+}
+.raid-duel-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: max(6px, 1.2cqw);
+  padding: max(8px, 1.6cqw) max(10px, 2cqw);
+  background: rgba(40, 34, 28, 0.28);
+  border: 0.35cqw solid rgba(60, 54, 44, 0.55);
+  border-radius: 1.2cqw;
+  margin: max(4px, 0.8cqw) 0;
+  box-sizing: border-box;
+  width: 100%;
+}
+.raid-duel-card.is-locked {
+  opacity: 0.72;
+}
+.raid-duel-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2cqw;
+  min-width: 0;
+}
+.raid-duel-head b {
+  font-family: var(--font-title);
+  font-size: max(14px, 3.5cqw);
+  font-weight: 800;
+  color: #14110e;
+}
+.raid-duel-head small,
+.raid-duel-status {
+  font-size: max(10px, 2.3cqw);
+  color: #3a342c;
+  font-weight: 600;
+}
+.raid-duel-actions {
+  display: flex;
+  gap: max(4px, 1cqw);
+  flex: 0 0 auto;
+}
+.dim.raid-duel-dim {
+  animation: none;
+  opacity: 1;
+}
+.raid-duel-sheet,
+.raid-duel-sheet h2,
+.raid-duel-sheet p,
+.raid-duel-sheet .tagline,
+.raid-duel-sheet .tagline b,
+.raid-duel-sheet small {
+  color: #1c1814;
+}
+.raid-duel-sheet {
+  background-color: #ead9b8;
+  opacity: 1;
+}
+.raid-duel-sheet .tagline {
+  line-height: 1.35;
+  font-size: 3.4cqw;
+}
+.raid-duel-sheet .tagline b {
+  font-weight: 800;
+}
+.raid-duel-sheet .btn.tan {
+  color: #1c1814;
+}
 .camp-shop {
   display: flex;
   flex-direction: column;
@@ -3225,6 +3618,13 @@ button {
   font-style: normal;
   line-height: 1.35;
   padding-inline: 0.4cqw;
+}
+.raid-duel-sheet .tagline,
+.raid-duel-sheet .tagline b,
+.raid-duel-sheet p,
+.raid-duel-sheet h2,
+.raid-duel-sheet small {
+  color: #1c1814;
 }
 /* Short menu notes — readable, not italic fine-print dumps. */
 .menu-note {
@@ -3572,6 +3972,9 @@ button {
   padding: 2cqw;
   background: linear-gradient(135deg, rgba(58, 26, 40, 0.9), rgba(24, 20, 32, 0.92));
   border: 0.4cqw solid #5a2038;
+}
+.clan-raid-card .menu-note {
+  color: #e6d3b0;
 }
 .clan-raid-head {
   display: flex;
@@ -6204,6 +6607,7 @@ img.safe-img:not([data-ok]) {
   /* Keep the AUTO / Brace label under the tinted orb in landscape. */
   #frame.landscape-phone .battle-btn.auto-on .cost,
   #frame.landscape-phone .battle-btn.auto-off .cost,
+  #frame.landscape-phone .battle-btn.auto-locked .cost,
   #frame.landscape-phone .battle-btn.brace .cost {
     display: flex !important;
     font-size: clamp(10px, 2.6cqh, 12px);
@@ -6228,8 +6632,11 @@ img.safe-img:not([data-ok]) {
     4-slot bar: open a center well so #battle-btn (AUTO) is not covered by
     skill hit targets when the orb floats up into the HUD strip.
   */
-  #frame.landscape-phone .cast-skill:nth-child(2) {
+  #frame.landscape-phone .cast-skillbar .cast-skill:nth-child(2) {
     margin-right: clamp(56px, 11cqw, 76px);
+  }
+  #frame.landscape-phone .battle-skills .cast-skill:nth-child(2) {
+    margin-right: 0;
   }
   #frame.landscape-phone .cast-skill {
     width: var(--ls-touch);
@@ -6243,6 +6650,13 @@ img.safe-img:not([data-ok]) {
     bottom: max(20%, 58px);
     min-height: 44px;
     font-size: max(13px, 2.6cqh);
+  }
+  /* Floor loot sits on the visible lane, above the overlaid orbs / skill bar. */
+  #frame.landscape-phone .floor-drop {
+    left: 46%;
+    bottom: max(18%, 62px);
+    width: min(13%, 52px);
+    height: min(13%, 52px);
   }
 
   /* Slim plate — avatar + CP only */
@@ -6286,26 +6700,31 @@ img.safe-img:not([data-ok]) {
     border-radius: 3cqw;
   }
   /*
-    Landscape: park the quest disc on the stage, under the avatar.
-    The HUD shelf is already chat / HP / XP; the nav row is Camp.
+    Landscape: park quest + chest + DPS as a compact left-edge column under the
+    avatar, clear of the bottom HUD strip (chat/orbs/lvl), Camp tab, crystals,
+    and fight. Chest stays beside quest — not under the crystal wallet.
   */
   #frame.landscape-phone .quest-stack {
-    top: max(68px, 18cqh);
+    top: max(calc(0.4cqh + min(9cqw, 16cqh) + 1.4cqh), 52px);
     bottom: auto;
-    left: max(0.6cqw, 4px);
-    width: max(44px, min(8cqw, 46px));
-    height: calc(max(44px, min(8cqw, 46px)) + 1.2em);
+    left: max(0.8cqw, 4px);
+    --quest-fab-size: max(40px, min(7.2cqw, 44px));
+    --quest-fab-gap: max(3px, 0.7cqw);
+    --quest-dps-gap: max(5px, 1.1cqh);
+    width: calc(var(--quest-fab-size) * 2 + var(--quest-fab-gap));
+    height: calc(var(--quest-fab-size) + var(--quest-dps-gap) + 1.15em);
   }
   #frame.landscape-phone .quest-fab {
     top: 0;
     bottom: auto;
-    width: max(44px, min(8cqw, 46px));
-    height: max(44px, min(8cqw, 46px));
+    width: var(--quest-fab-size);
+    height: var(--quest-fab-size);
     border-width: 0.35cqw;
   }
   #frame.landscape-phone .hud-dps {
-    top: calc(max(44px, min(8cqw, 46px)) + 0.2cqw);
+    top: calc(var(--quest-fab-size) + var(--quest-dps-gap));
     bottom: auto;
+    width: var(--quest-fab-size);
     font-size: clamp(8px, 2.4cqh, 11px);
     -webkit-text-stroke-width: 0.18cqw;
   }
@@ -6314,16 +6733,13 @@ img.safe-img:not([data-ok]) {
     height: max(14px, 3cqh);
     font-size: max(10px, 2.2cqh);
   }
-  /*
-    Stage-right under the crystal wallet (not the bottom nav row). Sitting on
-    the bottom edge covered the Clan tab and blocked landscape audit clicks.
-  */
   #frame.landscape-phone .camp-chest-fab {
-    top: max(7.5cqh, 42px);
+    top: 0;
     bottom: auto;
-    right: calc(100% - var(--ls-stage-pct) + 0.6cqw);
-    width: max(44px, min(8cqw, 46px));
-    height: max(44px, min(8cqw, 46px));
+    left: calc(var(--quest-fab-size) + var(--quest-fab-gap));
+    right: auto;
+    width: var(--quest-fab-size);
+    height: var(--quest-fab-size);
     border-width: 0.35cqw;
   }
   #frame.landscape-phone .crystal-wallet img {
@@ -6545,6 +6961,34 @@ img.safe-img:not([data-ok]) {
     gap: 0.4cqw;
     min-height: 0;
     flex: 1 1 auto;
+  }
+  #frame.landscape-phone .pane-inner.battle-skills-pane {
+    padding-bottom: max(10px, 2.4cqh);
+    gap: 1cqh;
+  }
+  #frame.landscape-phone .battle-skills {
+    gap: 0.8cqw;
+    padding: 0.6cqh 0;
+  }
+  #frame.landscape-phone .battle-skills .cast-skill {
+    width: max(var(--ls-touch), 48px);
+    height: max(var(--ls-touch), 48px);
+    min-width: var(--ls-touch);
+    min-height: var(--ls-touch);
+  }
+  #frame.landscape-phone .battle-speed,
+  #frame.landscape-phone .battle-auto {
+    min-width: max(48px, 12cqw);
+    min-height: var(--ls-touch);
+    font-size: max(12px, 2.6cqw);
+  }
+  #frame.landscape-phone .battle-auto.locked .auto-lock {
+    width: 20px;
+    height: 20px;
+  }
+  #frame.landscape-phone .battle-btn .auto-lock {
+    width: 20px;
+    height: 20px;
   }
   #frame.landscape-phone .gear-combat-readout {
     width: 100%;
@@ -7211,6 +7655,14 @@ img.safe-img:not([data-ok]) {
     min-width: var(--ls-touch);
     height: var(--ls-touch);
     font-size: var(--ls-type-lg);
+  }
+  #frame.landscape-phone .key-buy-slider {
+    height: var(--ls-touch);
+  }
+  #frame.landscape-phone .key-buy-slider::-webkit-slider-thumb,
+  #frame.landscape-phone .key-buy-slider::-moz-range-thumb {
+    width: var(--ls-touch);
+    height: var(--ls-touch);
   }
   #frame.landscape-phone .key-buy-qty {
     font-size: var(--ls-type-xl);

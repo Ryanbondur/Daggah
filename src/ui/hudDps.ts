@@ -1,6 +1,6 @@
-/** Encounter-average combat DPS for the HUD readout under the quest FAB. */
+/** Run-average combat DPS for the HUD readout under the quest FAB. */
 
-/** Hold 0.0 until this much encounter time has elapsed (avoids start jitter). */
+/** Hold 0.0 until this much run fight time has elapsed (avoids start jitter). */
 export const HUD_DPS_HOLD_S = 1;
 /** Light blend toward the true average so the pip stays calm. */
 export const HUD_DPS_SMOOTH = 0.35;
@@ -19,10 +19,10 @@ export interface HudDpsView {
 export interface HudDpsTracker {
   reset(): void;
   /**
-   * @param t Encounter elapsed seconds (not wall clock; not full-run time).
-   * @param cumulative Hero damage dealt so far this encounter.
-   * @param active True while the player is in a live fight encounter.
-   * @param encounterId Stable id for the current pack/room/round; change resets.
+   * @param t Run fight elapsed seconds (pauses between waves; not wall clock).
+   * @param cumulative Hero damage dealt so far this run.
+   * @param active True while the player is inside a live run (including walks).
+   * @param encounterId Stable id for the current run/match; change resets.
    */
   sample(t: number, cumulative: number, active: boolean, encounterId?: string | number): HudDpsView;
 }
@@ -32,11 +32,12 @@ export function formatHudDps(n: number): string {
 }
 
 /**
- * Average DPS for the current encounter: total damage / elapsed time.
- * Resets when `encounterId` changes or combat ends.
+ * Average DPS for the current run: total damage / elapsed fight time.
+ * Resets when `encounterId` changes or the run ends.
  *
- * Choice: snap to **0.0** on a new encounter (and when leaving combat), then
+ * Choice: snap to **0.0** when a new run/match starts (and when leaving it), then
  * hold 0.0 until {@link HUD_DPS_HOLD_S} so the first second does not spike.
+ * Wave transitions keep the same id so the average keeps accumulating.
  * After that, ease toward the true average.
  */
 export function createHudDpsTracker(opts?: {
@@ -78,7 +79,7 @@ export function createHudDpsTracker(opts?: {
       const elapsed = Math.max(0, t);
       const dmg = Math.max(0, cumulative);
       if (elapsed < holdSec || elapsed <= 0) {
-        // Hold calm 0.0 through the first second of the encounter.
+        // Hold calm 0.0 through the first second of the run.
         display = 0;
         return view(false);
       }

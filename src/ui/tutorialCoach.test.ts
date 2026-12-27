@@ -89,4 +89,14 @@ describe('tutorial coach layout', () => {
     expect(css).not.toMatch(/#frame\.landscape-phone\s+\.tut-coach\s*\{[^}]*--ls-stage-pct/s);
     expect(css).toMatch(/#frame\.landscape-phone\.tut-on\s+\.pane-inner\s*\{[^}]*padding-top:/s);
   });
+
+  it('hides the plaque while a fight or PvP match is live', () => {
+    const ui = readFileSync(resolve(import.meta.dirname, 'index.ts'), 'utf8');
+    expect(ui).toMatch(
+      /function paintTutorialCoach\(\): void \{[\s\S]*?const fighting = game\.inBattle \|\| game\.mode === 'pvp'/,
+    );
+    expect(ui).toMatch(
+      /!modalEl && !fighting \? game\.tutorialStep : null/,
+    );
+  });
 });

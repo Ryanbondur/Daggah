@@ -505,7 +505,105 @@ var INLINE_SCHEMA_STATEMENTS = [
       where owner_key like 'ac:%'
       on conflict (key) do update set n = excluded.n;
     end;
-    $$`
+    $$`,
+  // 011: Dungeon Raid Duel
+  `create table if not exists raid_duel_queue (
+    user_id text primary key,
+    ticket_id text not null,
+    display_name text not null,
+    clan_code text not null default '',
+    cp integer not null,
+    kit_json text not null,
+    created_at timestamptz not null default now()
+  )`,
+  `create index if not exists raid_duel_queue_created_idx
+    on raid_duel_queue (created_at)`,
+  `create table if not exists raid_duel_matches (
+    id text primary key,
+    seed integer not null,
+    status text not null default 'pending_accept',
+    band_label text not null default '',
+    user_a text not null,
+    user_b text not null,
+    name_a text not null,
+    name_b text not null,
+    clan_a text not null default '',
+    clan_b text not null default '',
+    cp_a integer not null,
+    cp_b integer not null,
+    kit_a text not null,
+    kit_b text not null,
+    escrow_a integer not null default 0,
+    escrow_b integer not null default 0,
+    same_clan boolean not null default false,
+    winner_user_id text,
+    a_score integer,
+    b_score integer,
+    system_gold integer not null default 0,
+    burn_gold integer not null default 0,
+    payout_mul real not null default 1,
+    result_json text,
+    accepted_a boolean not null default false,
+    accepted_b boolean not null default false,
+    phase_a_done boolean not null default false,
+    phase_b_done boolean not null default false,
+    forfeit_user_id text,
+    created_at timestamptz not null default now(),
+    accepted_at timestamptz,
+    settled_at timestamptz
+  )`,
+  `create index if not exists raid_duel_matches_user_a_idx
+    on raid_duel_matches (user_a, created_at desc)`,
+  `create index if not exists raid_duel_matches_user_b_idx
+    on raid_duel_matches (user_b, created_at desc)`,
+  `create index if not exists raid_duel_matches_status_idx
+    on raid_duel_matches (status, created_at desc)`,
+  `create table if not exists raid_duel_reports (
+    match_id text not null references raid_duel_matches (id) on delete cascade,
+    user_id text not null,
+    phase text not null,
+    created_at timestamptz not null default now(),
+    primary key (match_id, user_id, phase)
+  )`,
+  `create table if not exists raid_duel_ledger (
+    id text primary key,
+    match_id text,
+    user_id text not null,
+    kind text not null,
+    amount integer not null,
+    gold_before integer not null,
+    gold_after integer not null,
+    meta text,
+    created_at timestamptz not null default now()
+  )`,
+  `create unique index if not exists raid_duel_ledger_idem_uidx
+    on raid_duel_ledger (match_id, user_id, kind)
+    where match_id is not null`,
+  `create index if not exists raid_duel_ledger_user_idx
+    on raid_duel_ledger (user_id, created_at desc)`,
+  `create table if not exists raid_duel_pair_history (
+    user_lo text not null,
+    user_hi text not null,
+    fight_count integer not null default 0,
+    window_started_at timestamptz not null default now(),
+    last_match_id text,
+    updated_at timestamptz not null default now(),
+    primary key (user_lo, user_hi)
+  )`,
+  `create table if not exists raid_duel_wallet (
+    owner_key text primary key,
+    gold_seq integer not null default 0,
+    matches_today integer not null default 0,
+    system_gold_today integer not null default 0,
+    shop_chests_today integer not null default 0,
+    day_key text not null default '',
+    pending_gold_ack boolean not null default false,
+    updated_at timestamptz not null default now()
+  )`,
+  `alter table raid_duel_wallet
+    add column if not exists pending_gold_ack boolean not null default false`,
+  `alter table raid_duel_matches
+    add column if not exists settling_at timestamptz`
 ];
 
 // api/_lib/clanHallStore.ts
@@ -1968,6 +2066,40 @@ var RARITIES = {
     substats: 3,
     salvage: { dust: 100, crystals: 25 }
   }
+};
+var SOLO_LEGENDARY_KEEP = 0.45;
+function hardenSoloLegendary(w) {
+  const legendary = w.legendary * SOLO_LEGENDARY_KEEP;
+  return {
+    common: w.common + (w.legendary - legendary),
+    rare: w.rare,
+    epic: w.epic,
+    legendary
+  };
+}
+var DROP_WEIGHTS = {
+  "stage-boss": { common: 70, rare: 25, epic: 5, legendary: 0 },
+  "stage-elite": { common: 85, rare: 14, epic: 1, legendary: 0 },
+  "dungeon-floor": hardenSoloLegendary({ common: 55, rare: 30, epic: 13, legendary: 2 }),
+  "dungeon-mini": hardenSoloLegendary({ common: 45, rare: 35, epic: 16, legendary: 4 }),
+  "dungeon-boss": hardenSoloLegendary({ common: 35, rare: 40, epic: 20, legendary: 5 }),
+  // Floors lean Epic enough to assemble a full non-BiS clear set; Legendary stays
+  // a lucky seasonal BiS chase (speed + clan CP), not a clear gate. Solo Legendary
+  // is 0.45× the old weight so the mixed path (1 Apex + 1 Clan Dungeon Raid / day)
+  // still lands ~42% 6pc Legendary Regalia by day 30.
+  // Nightscar/Ascended Epic+Legendary weights are scaled by 1/(1 − capeDropChance) so
+  // cape drops (which replace a drop) leave effective set-piece odds unchanged.
+  "nightscar-floor": hardenSoloLegendary({ common: 59.3, rare: 27.67, epic: 12.7, legendary: 0.33 }),
+  "nightscar-mini": hardenSoloLegendary({ common: 44.4, rare: 32.86, epic: 21.6, legendary: 1.14 }),
+  "nightscar-boss": hardenSoloLegendary({ common: 19.3, rare: 36.77, epic: 41, legendary: 2.93 }),
+  // Solo Ascended: same 0.45 Legendary cut. Clan Dungeon Raid keeps the old Ascended table.
+  "ascended-floor": hardenSoloLegendary({ common: 46.8, rare: 29.26, epic: 22.2, legendary: 1.74 }),
+  "ascended-mini": hardenSoloLegendary({ common: 29.8, rare: 31.58, epic: 35.1, legendary: 3.52 }),
+  "ascended-boss": hardenSoloLegendary({ common: 6.4, rare: 17.97, epic: 64.9, legendary: 10.73 }),
+  // Clan Dungeon Raid pre-dice tables = Ascended weights from before the solo cut.
+  "clan-dungeon-floor": { common: 46.8, rare: 29.26, epic: 22.2, legendary: 1.74 },
+  "clan-dungeon-mini": { common: 29.8, rare: 31.58, epic: 35.1, legendary: 3.52 },
+  "clan-dungeon-boss": { common: 6.4, rare: 17.97, epic: 64.9, legendary: 10.73 }
 };
 var ARMOR_WEIGHT = {
   chest: 1.6,

@@ -9,7 +9,7 @@
  */
 import { maxAccountCodeSaves, reclaimIdleGuestSaves } from './capacity';
 import { assertCsrf } from './csrf';
-import { isDatabaseUnavailable, isUndefinedTable, sql } from './db';
+import { isDatabaseUnavailable, isUndefinedTable, sql, withTransaction } from './db';
 import {
   authorizeGuest,
   bindLegacyGuestSecret,
@@ -29,8 +29,13 @@ import {
   parseStoredPayload,
   sanitizeSavePayload,
   toIso,
-  upsertSave,
 } from './saves';
+import { dayKey } from '../../src/game/raidDuel';
+import {
+  clampSuspiciousGoldGain,
+  mergeRaidDuelAuthoritativeSave,
+} from '../../src/game/raidDuelSaveMerge';
+import { ackRaidWalletGold, lockRaidWallet } from './raidDuelGold';
 
 const SAVE_BODY_MAX_BYTES = 300_000;
 const ISSUE_BODY_MAX_BYTES = 4_000;
@@ -222,31 +227,127 @@ export async function PUT(request: Request): Promise<Response> {
       }
     }
 
-    if (existing && !force) {
-      const cloudSave = parseStoredPayload(existing.payload) as { savedAt?: number } | null;
-      const cloudSavedAt =
-        cloudSave && typeof cloudSave.savedAt === 'number' ? cloudSave.savedAt : 0;
-      if (cloudSavedAt > sanitized.savedAt) {
-        return json(
-          {
-            conflict: true,
+    const incoming = parseStoredPayload(sanitized.payload) as Record<string, unknown> | null;
+    if (!incoming) return json({ error: 'invalid_json' }, 400);
+
+    // Merge-safe PUT: even force=1 cannot overwrite escrowed/paid gold or day caps
+    // when raid_duel_wallet.gold_seq is ahead of the client blob.
+    const merged = await withTransaction(async (q) => {
+      const rows = await q<{ payload: string; schema_version: number; updated_at: string | Date }>(
+        `select payload, schema_version, updated_at from saves where owner_key = $1 for update`,
+        [owner.ownerKey],
+      );
+      const locked = rows[0] ?? null;
+      const cloudSave = locked
+        ? (parseStoredPayload(locked.payload) as Record<string, unknown> | null)
+        : null;
+
+      if (locked && !force) {
+        const cloudSavedAt =
+          cloudSave && typeof cloudSave.savedAt === 'number' ? cloudSave.savedAt : 0;
+        if (cloudSavedAt > sanitized.savedAt) {
+          return {
+            conflict: true as const,
             save: cloudSave,
-            updatedAt: toIso(existing.updated_at),
-            schemaVersion: existing.schema_version,
-            ownerKind: owner.kind,
-          },
-          409,
+            updatedAt: locked.updated_at,
+            schemaVersion: locked.schema_version,
+          };
+        }
+      }
+
+      const wallet = await lockRaidWallet(q, owner.ownerKey);
+      const today = dayKey();
+      const userId = owner.ownerKey.startsWith('user:') ? owner.ownerKey.slice('user:'.length) : null;
+      let openEscrow = false;
+      if (userId) {
+        // Hold gold until the match ledger is marked settled, even if status
+        // already flipped to void before the refund finished.
+        const held = await q<{ match_id: string }>(
+          `select l.match_id from raid_duel_ledger l
+           where l.user_id = $1 and l.kind = 'escrow'
+             and not exists (
+               select 1 from raid_duel_ledger s
+               where s.match_id = l.match_id and s.kind = 'settle_marker'
+             )
+           limit 1`,
+          [userId],
+        );
+        openEscrow = !!held[0];
+      }
+      const { save: mergedSave, mergedGold, ackGold } = mergeRaidDuelAuthoritativeSave(
+        incoming,
+        cloudSave,
+        wallet,
+        today,
+        { openEscrow },
+      );
+      const holdGold = openEscrow || wallet.pendingGoldAck;
+      if (cloudSave && typeof cloudSave.gold === 'number' && !holdGold) {
+        mergedSave.gold = clampSuspiciousGoldGain(
+          typeof mergedSave.gold === 'number' ? mergedSave.gold : 0,
+          cloudSave.gold as number,
+        );
+      } else if (holdGold && cloudSave && typeof cloudSave.gold === 'number') {
+        mergedSave.gold = cloudSave.gold as number;
+      }
+      if (ackGold) await ackRaidWalletGold(q, owner.ownerKey);
+      // Client cannot invent a higher raidGoldSeq than the wallet.
+      mergedSave.raidGoldSeq = wallet.goldSeq;
+      const payload = JSON.stringify(mergedSave);
+      if (locked) {
+        await q(
+          `update saves set payload = $2, schema_version = $3, updated_at = now()
+           where owner_key = $1`,
+          [owner.ownerKey, payload, sanitized.schemaVersion],
+        );
+      } else {
+        await q(
+          `insert into saves (owner_key, payload, schema_version, updated_at)
+           values ($1, $2, $3, now())`,
+          [owner.ownerKey, payload, sanitized.schemaVersion],
         );
       }
-    }
+      return {
+        conflict: false as const,
+        mergedGold,
+        gold: mergedSave.gold,
+        raidGoldSeq: wallet.goldSeq,
+      };
+    });
 
-    await upsertSave(owner.ownerKey, sanitized.payload, sanitized.schemaVersion);
+    if (merged.conflict) {
+      return json(
+        {
+          conflict: true,
+          save: merged.save,
+          updatedAt: toIso(merged.updatedAt),
+          schemaVersion: merged.schemaVersion,
+          ownerKind: owner.kind,
+        },
+        409,
+      );
+    }
 
     // Season leaderboard W/L/tokens come only from verified live match reports —
     // never from client save payloads (prevents forged public board scores).
 
     if (guestGate && guestGate.bound) {
-      return json({ ok: true, guestSecretBound: true }, 200);
+      return json(
+        {
+          ok: true,
+          guestSecretBound: true,
+          mergedGold: merged.mergedGold,
+          gold: merged.gold,
+          raidGoldSeq: merged.raidGoldSeq,
+        },
+        200,
+      );
+    }
+    if (merged.mergedGold) {
+      return json(
+        { ok: true, mergedGold: true, gold: merged.gold, raidGoldSeq: merged.raidGoldSeq },
+        200,
+      );
     }
     return new Response(null, { status: 204, headers: NO_STORE });
   } catch (error) {

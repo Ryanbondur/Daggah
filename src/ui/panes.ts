@@ -29,8 +29,9 @@ import {
 import type { ClanMember } from '../game/clan';
 import { BRACKET_TOKEN_LOSS, BRACKET_TOKEN_WIN, bracketRangeLabel } from '../game/clanBrackets';
 import { CLAN_RAID_WEEKLY_ATTEMPTS } from '../game/clanRaid';
+import { CLAN_DUNGEON_RAID_KEY_COST } from '../game/clanDungeonRaid';
 import { pityAdventureHint } from '../game/setProgress';
-import { DAILY_SHOP_SIZE } from '../game/shop';
+import { DAILY_SHOP_SIZE, SHOP_CLAN_CHEST_DAY_CAP, SHOP_CLAN_CHEST_PRICE } from '../game/shop';
 import { HERO_CLASSES } from '../data/types';
 import {
   KEY_CAP,
@@ -48,6 +49,7 @@ import { escapeHtml } from './escape';
 import { gearCombatReadoutHtml } from './gearCombatReadout';
 import { slotHtml } from './items';
 import { ICON } from './svg';
+import { renderBattleSkillsPanel } from './battleSkillsPanel';
 
 /** Shared Gold + Keys + Crystals (+ optional Ascended Seals) strip. */
 export function currencyStrip(
@@ -195,6 +197,24 @@ function renderCampShop(ctx: UIContext): string {
   const g = ctx.game;
   const offers = g.dailyShopOffers();
   const left = offers.filter((o) => !o.purchased).length;
+  const chest = g.shopClanChestStatus();
+  const chestSold = chest.remaining <= 0;
+  const chestLocked = !chest.unlocked;
+  const chestUnaffordable = chestSold || chestLocked || g.save.gold < chest.price;
+  const chestPrice = chestSold
+    ? '<span class="sold">Sold out</span>'
+    : chestLocked
+      ? '<span class="sold">Act 9</span>'
+      : `<span class="shop-offer-price">${safeImg(navIcon('gold'), { width: 160, height: 118 })}${fmt(SHOP_CLAN_CHEST_PRICE)}</span>`;
+  const chestCard = `<div class="shop-offer-cell" role="listitem">
+        <div class="shop-offer${chestUnaffordable ? ' is-dim' : ''}${chestSold ? ' sold-out' : ''}" role="button" tabindex="${chestSold || chestLocked ? '-1' : '0'}"
+          data-action="shop-clan-chest" ${chestSold || chestLocked ? 'aria-disabled="true"' : ''}>
+          ${safeImg(asset('icons/gear-a/chest.webp'), { className: 'shop-offer-icon', width: 64, height: 64, fallback: 'crest' })}
+          <b class="shop-offer-name">Clan chest</b>
+          <small class="shop-offer-meta">${chest.boughtToday}/${SHOP_CLAN_CHEST_DAY_CAP} today · War spoils</small>
+          ${chestPrice}
+        </div>
+      </div>`;
   const cards = offers
     .map((o) => {
       const rarity = RARITIES[o.item.rarity];
@@ -222,11 +242,15 @@ function renderCampShop(ctx: UIContext): string {
       <button type="button" class="pane-back" data-action="camp-pane" data-pane="gear" aria-label="Back to Gear" title="Back to Gear">${ICON.chevronLeft}</button>
       <div class="tab-title shop-title">Daily Merchant <small>${left}/${DAILY_SHOP_SIZE} left</small></div>
     </div>
-    <div class="shop-list" role="list">${cards}</div>
+    <div class="shop-list" role="list">${chestCard}${cards}</div>
   </div>`;
 }
 
 export function renderCamp(ctx: UIContext): string {
+  // Live adventure / dungeon fights swap the gear grid for castable skills.
+  if (ctx.game.inBattle && ctx.game.mode !== 'pvp') {
+    return renderBattleSkillsPanel(ctx);
+  }
   const shop = ctx.campPane === 'shop';
   // Shop scrolls inside .shop-list so the header stays pinned; gear keeps pane scroll.
   return `<div class="pane-inner${shop ? ' pane-shop' : ' scroll'}">
@@ -530,6 +554,7 @@ function renderAdventureSelect(ctx: UIContext, diff: AdventureDiff): string {
         <div class="act-head"><span>Ascended</span><small>Seal-gated endgame</small></div>
         ${renderAscendedNightscarRow(ctx)}
       </div>
+      ${renderRaidDuelCard(ctx)}
     </div>`;
   }
   const autoAct = Math.min(ACTS.length, Math.floor(s.currentStage / STAGES_PER_ACT) + 1);
@@ -583,6 +608,29 @@ function renderAdventureSelect(ctx: UIContext, diff: AdventureDiff): string {
     ${repeat}
     ${dungeon ? `${currencyStrip(ctx, { dust: false, keyTimer: true, seals: false })}<div class="act-card act-expanded">${dungeon}</div>` : ''}
     ${last}
+    ${renderRaidDuelCard(ctx)}
+  </div>`;
+}
+
+function renderRaidDuelCard(ctx: UIContext): string {
+  const g = ctx.game;
+  const gate = g.raidDuelGate();
+  if (!gate.unlocked) {
+    return `<div class="raid-duel-card is-locked">
+      <div class="raid-duel-head"><b>Raid duel</b><small>Act 9</small></div>
+      <button type="button" class="btn ghost" disabled>Locked</button>
+    </div>`;
+  }
+  const stake = gate.stakePreview;
+  const status = !gate.ok
+    ? escapeHtml(gate.hint)
+    : `Stake ${fmt(stake)} · ${g.save.raidDuelMatchesToday}/5 today`;
+  return `<div class="raid-duel-card">
+    <div class="raid-duel-head"><b>Raid duel</b><small>1v1 live</small></div>
+    <div class="raid-duel-status">${status}</div>
+    <div class="raid-duel-actions">
+      <button type="button" class="btn gold" data-action="raid-duel-queue" ${gate.ok ? '' : 'disabled'}>Queue</button>
+    </div>
   </div>`;
 }
 
@@ -610,6 +658,7 @@ export function renderAdventure(ctx: UIContext): string {
     <div class="tab-title">Adventure <small>[${titleLabel}]</small></div>
     ${res}
     ${gearLoadoutQuickBar(ctx, { lastFight: true })}
+    ${renderRaidDuelCard(ctx)}
     ${seals}
     <div class="cp-vs-stage ${powerCls}">
       <span>Your CP <b>${fmt(power.yourCp)}</b></span>
@@ -893,6 +942,28 @@ function renderClanHallPane(ctx: UIContext): string {
       ${raidLockNote ? `<p class="menu-note">${escapeHtml(raidLockNote)}</p>` : ''}
       <button type="button" class="btn red ${raidReady ? '' : 'disabled'}" data-action="clan-raid" ${raidReady ? '' : 'aria-disabled="true"'}>Start Clan Raid</button>
     </div>`;
+  const dungeonRaid = g.clanDungeonRaidStatus();
+  const dungeonRaidReady = dungeonRaid.unlocked && dungeonRaid.raidsLeft > 0 && g.save.keys >= dungeonRaid.keyCost;
+  const dungeonRaidLockNote = !dungeonRaid.unlocked
+    ? !g.save.clan
+      ? 'Join a clan first.'
+      : 'Clear Nightscar Depths (Act 10) to unlock Clan Dungeon Raid.'
+    : dungeonRaid.raidsLeft <= 0
+      ? 'Clan Dungeon Raid already used today (1/day).'
+      : g.save.keys < dungeonRaid.keyCost
+        ? `Need ${CLAN_DUNGEON_RAID_KEY_COST} Keys.`
+        : '';
+  const dungeonRaidCard = `<div class="clan-raid-card clan-dungeon-raid-card">
+      <div class="clan-raid-head">
+        <span class="seal-ico">${ICON.seal}</span>
+        <div>
+          <b>Clan Dungeon Raid</b>
+          <span>${dungeonRaid.raidsLeft}/${dungeonRaid.raidsMax} today · ${CLAN_DUNGEON_RAID_KEY_COST} Keys · party of 4</span>
+        </div>
+      </div>
+      ${dungeonRaidLockNote ? `<p class="menu-note">${escapeHtml(dungeonRaidLockNote)}</p>` : ''}
+      <button type="button" class="btn red ${dungeonRaidReady ? '' : 'disabled'}" data-action="clan-dungeon-raid" ${dungeonRaidReady ? '' : 'aria-disabled="true"'}>Start Clan Dungeon Raid</button>
+    </div>`;
   const rosterStatus = missing.length
     ? `<p class="clan-warn">Missing ${missing.map((c) => escapeHtml(c)).join(', ')}</p>`
     : `<p class="clan-ok">Roster ready</p>`;
@@ -970,6 +1041,7 @@ function renderClanHallPane(ctx: UIContext): string {
           </div>
           <p class="clan-kicker">Raid</p>
           ${raidCard}
+          ${dungeonRaidCard}
           <p class="clan-kicker clan-kits-kicker">Kits</p>
           ${gearLoadoutQuickBar(ctx)}
         </section>`
