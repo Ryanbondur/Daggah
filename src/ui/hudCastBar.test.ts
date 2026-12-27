@@ -171,7 +171,7 @@ describe('cast skill bar CSS', () => {
 
   it('keeps a landscape center well so AUTO is not covered by skill hits', () => {
     expect(css).toMatch(
-      /#frame\.landscape-phone\s+\.cast-skill:nth-child\(2\)\s*\{[^}]*margin-right:/s,
+      /#frame\.landscape-phone\s+\.cast-skillbar\s+\.cast-skill:nth-child\(2\)\s*\{[^}]*margin-right:/s,
     );
     expect(css).toMatch(/\.battle-btn\s*\{[^}]*z-index:\s*14/s);
   });

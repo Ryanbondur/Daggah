@@ -90,18 +90,39 @@ describe('autoCast setting', () => {
     expect(loadSave(store).settings.autoCast).toBe(false);
   });
 
-  it('toggles on Game and syncs into the live battle', () => {
+  it('toggles on Game and syncs into the live battle after Act 1', () => {
     const game = new Game(memoryStorage());
     game.save.classPicked = true;
     game.save.heroClass = 'Warrior';
     game.save.loadout = ['cleave', 'whirlwind'];
     game.save.primary = 'whirlwind';
+    game.save.stagesCleared = 5;
     expect(game.autoCast).toBe(true);
     game.startStage();
     expect(game.battle?.autoCastOn).toBe(true);
     game.toggleAutoCast();
     expect(game.autoCast).toBe(false);
     expect(game.battle?.autoCastOn).toBe(false);
+  });
+
+  it('keeps AUTO off and ignores the toggle through Act 1', () => {
+    const game = new Game(memoryStorage());
+    game.save.classPicked = true;
+    game.save.heroClass = 'Warrior';
+    game.save.loadout = ['cleave', 'whirlwind'];
+    game.save.primary = 'whirlwind';
+    expect(game.save.settings.autoCast).toBe(true);
+    expect(game.autoCastUnlocked).toBe(false);
+    expect(game.autoCast).toBe(false);
+    game.startStage();
+    expect(game.battle?.autoCastOn).toBe(false);
+    game.toggleAutoCast();
+    expect(game.save.settings.autoCast).toBe(true);
+    expect(game.autoCast).toBe(false);
+    expect(game.battle?.autoCastOn).toBe(false);
+    game.save.stagesCleared = 5;
+    expect(game.autoCastUnlocked).toBe(true);
+    expect(game.autoCast).toBe(true);
   });
 });
 
