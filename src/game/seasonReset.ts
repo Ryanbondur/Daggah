@@ -157,6 +157,11 @@ export function rollSeasonProgress(prev: SaveData, now: number): { save: SaveDat
   next.clanChestDayKey = new Date(now).toISOString().slice(0, 10);
   next.clanCapePity = 0;
   next.clanChestClaimIds = [];
+  next.shopClanChestsToday = 0;
+  next.shopClanChestDayKey = new Date(now).toISOString().slice(0, 10);
+  next.raidDuelMatchesToday = 0;
+  next.raidDuelSystemGoldToday = 0;
+  next.raidDuelDayKey = new Date(now).toISOString().slice(0, 10);
   return { save: next, grantedNames };
 }
 
