@@ -8,6 +8,12 @@ import { dayKey } from './clan';
 /** Offers shown in the Town/Camp daily merchant each calendar day. */
 export const DAILY_SHOP_SIZE = 5;
 
+/** Fixed Clan chest SKU (Raid duel gold path — not part of the random slate). */
+export {
+  RAID_DUEL_SHOP_CHEST_PRICE as SHOP_CLAN_CHEST_PRICE,
+  RAID_DUEL_SHOP_CHEST_DAY_CAP as SHOP_CLAN_CHEST_DAY_CAP,
+} from './raidDuel';
+
 /**
  * Gold price multipliers by rarity (vs sellValue baseline).
  * Steeper at Epic/Legendary so endgame AFK piles (~30k+/hr) meet a real sink;
