@@ -1,4 +1,5 @@
 import { FOOT_PAD } from './footPad';
+import { heldWeaponHeroClass, heldWeaponOriginY } from './heldWeapon';
 
 /**
  * The one shared ground line for every Phaser stage actor: camp props, the hero,
@@ -29,6 +30,8 @@ export function footPad(textureKey: string): number {
  * on the sprite's `y`. Pair with `setPosition(x, groundLineY(H))`.
  */
 export function footOriginY(textureKey: string): number {
+  const heldClass = heldWeaponHeroClass(textureKey);
+  if (heldClass) return heldWeaponOriginY(heldClass, footPad(`hero-${heldClass.toLowerCase()}`));
   return 1 - footPad(textureKey);
 }
 
