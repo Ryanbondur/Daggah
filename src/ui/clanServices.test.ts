@@ -43,16 +43,22 @@ describe('clan services tiles', () => {
     expect(html).toContain('id="svc-heading"');
     expect(html).toContain('>Services<');
     expect(html).toContain('class="svc-grid"');
-    // Services is its own page: back arrow, tiles only. The leaderboard lives on Season.
+    // Services is its own page: back arrow and tiles, including Leaderboard.
     expect(html).toContain('data-action="clan-back"');
     expect(html).not.toContain('clan-board-embed');
     expect(html).not.toContain('data-action="settings"');
-    expect(tiles(html)).toHaveLength(5);
+    expect(tiles(html)).toHaveLength(6);
     expect(html).toContain('data-action="gear-hub"');
     expect(html).toContain('data-action="open-daily-shop"');
     expect(html).toContain('data-action="season-board"');
     expect(html).toContain('data-action="clan-armorer"');
     expect(html).toContain('data-action="quest-hub"');
+    expect(html).toContain('data-action="clan-pane" data-pane="board"');
+    expect(html).toContain('>Leaderboard<');
+    const board = renderClan({ ...ctx(game), clanPane: 'board' } as UIContext);
+    expect(board).toContain('Clan Leaderboard');
+    expect(board).toContain('data-action="clan-back"');
+    expect(board).toContain('>Leaderboard<');
     expect(html).toContain('svc-featured svc-wide');
     expect(html).toContain('0/3 kits');
     expect(html).toContain('380 tokens');
@@ -60,15 +66,15 @@ describe('clan services tiles', () => {
     expect(html).toContain('safe-img svc-ico');
     expect(html).toContain('svc-ico-plate');
     expect(html).toContain('svc-medal');
-    expect(html.match(/svc-go/g)?.length).toBe(5);
+    expect(html.match(/svc-go/g)?.length).toBe(6);
     expect(html).toContain(ICON.chevron);
     expect(html).not.toContain('one forge');
     expect(html).not.toContain('Milestones reset');
     expect(html).not.toContain('Trade Clan Tokens');
     expect(html).not.toContain('open from any menu');
     expect(html).not.toContain('town-card');
-    // Four ordinary tiles pair up, so only the featured Arsenal row is wide.
-    expect(html.match(/svc-wide/g)?.length).toBe(1);
+    // Featured Arsenal is wide, and the odd last Leaderboard row spans the grid.
+    expect(html.match(/svc-wide/g)?.length).toBe(2);
   });
 
   it('spans the last tile when simplified menus are off', () => {

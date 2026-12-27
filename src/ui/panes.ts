@@ -851,9 +851,8 @@ function renderClanHallPane(ctx: UIContext): string {
 
   const raid = g.clanRaidStatus();
   const raidReady = raid.unlocked && raid.attemptsLeft > 0;
-  const raidLockNote = !raid.unlocked
-    ? 'Clear Nightscar Depths (Act 10) to unlock Clan Raid.'
-    : raid.attemptsLeft <= 0
+  const raidLockNote =
+    raid.unlocked && raid.attemptsLeft <= 0
       ? `No attempts left this week (${CLAN_RAID_WEEKLY_ATTEMPTS}/${CLAN_RAID_WEEKLY_ATTEMPTS}).`
       : '';
 
@@ -971,7 +970,7 @@ function renderClanHallPane(ctx: UIContext): string {
           </div>
           <p class="clan-kicker">Raid</p>
           ${raidCard}
-          <p class="clan-kicker">Kits</p>
+          <p class="clan-kicker clan-kits-kicker">Kits</p>
           ${gearLoadoutQuickBar(ctx)}
         </section>`
       : section === 'roster'
@@ -1265,6 +1264,20 @@ function renderClanTownPane(ctx: UIContext): string {
       status: questStatus,
       icon: serviceIcon(asset('ui/quest-hub.webp'), 'plate'),
     },
+    ...(simplified
+      ? [
+          {
+            action: 'clan-pane',
+            pane: 'board',
+            title: 'Leaderboard',
+            status: (() => {
+              const you = g.localLivingClanBoard().find((e) => e.isPlayer);
+              return you ? `#${you.rank} · ${fmt(you.score)}` : 'Season standings';
+            })(),
+            icon: serviceIcon(asset('ui/season-board.webp'), 'glyph'),
+          } satisfies ServiceTile,
+        ]
+      : []),
   ];
 
   const boardBlock = '';
@@ -1292,8 +1305,7 @@ export function renderClan(ctx: UIContext): string {
   const tokens = g.save.clanTokens;
   const earned = g.save.clanTokensEarnedToday;
   const simplified = g.simplifiedMenus;
-  // Condensed shell folds Leaderboard into Services — don't leave a stranded board pane.
-  const paneId = simplified && ctx.clanPane === 'board' ? 'town' : ctx.clanPane;
+  const paneId = ctx.clanPane;
   if (paneId === 'board') ctx.refreshClanBoard();
   if (simplified && paneId === 'town') ctx.refreshClanBoard();
   if (paneId === 'hall' && hallSection(ctx) === 'season') ctx.refreshClanBoard();
@@ -1314,7 +1326,7 @@ export function renderClan(ctx: UIContext): string {
       <span class="res">${safeImg(asset('ui/clan-token.webp'), { width: 64, height: 64 })}${fmt(tokens)} <small>${earned}/${TOKEN_DAY_CAP} today</small></span>
       <span class="res">${standing?.wins ?? 0}W / ${standing?.losses ?? 0}L</span>
     </div>`
-      : clanPageHead(paneId === 'town' ? 'Services' : CLAN_PAGE_TITLE[section]);
+      : clanPageHead(paneId === 'town' ? 'Services' : paneId === 'board' ? 'Leaderboard' : CLAN_PAGE_TITLE[section]);
     return `<div class="pane-inner scroll clan-tab${hub ? '' : ' clan-page'}">
     ${head}
     ${pane}

@@ -879,7 +879,7 @@ export function showSettings(ctx: UIContext): void {
     })
     .join('');
   const el = ctx.openModal(
-    `<div class="sheet">
+    `<div class="sheet settings-sheet">
       <h2>Settings</h2>
       <div class="body">
         <button class="toggle" data-action="set-mute"><span>Mute combat SFX</span><i class="sw ${s.muted ? 'on' : ''}"></i></button>
@@ -933,7 +933,7 @@ export function showSettings(ctx: UIContext): void {
         </div>`;
           })()
         }
-        <h3>Account code sync</h3>
+        <h3 class="account-code-head">Account code sync</h3>
         <p>A new code has a secret after ~. Copy the whole line. Older codes still work.</p>
         <p class="tagline" id="cloud-sync-status">${escapeHtml(
           (() => {
@@ -2377,7 +2377,7 @@ export function showQuestHub(ctx: UIContext, tab: 'daily' | 'season' = 'daily'):
     ${campaignCard}
     <h3>Season milestones</h3>
     <div class="milestone-list">${miles}</div>
-    <h3>Campaign chain</h3>
+    <h3 class="campaign-chain-head">Campaign chain</h3>
     <div class="sheet-lite qh-chain">${chainRows}</div>
   </div>`;
 

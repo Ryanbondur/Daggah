@@ -1008,12 +1008,8 @@ button {
     linear-gradient(180deg, rgba(255, 248, 230, 0.18), transparent 28%),
     var(--tex-parch);
   background-size: auto, cover;
-  /* Torn parchment edge matching refs */
-  clip-path: polygon(
-    0 2.4%, 1.8% 0.4%, 6% 2%, 11% 0, 17% 1.8%, 24% 0.2%, 32% 1.6%, 40% 0, 48% 1.8%, 56% 0.3%, 65% 1.5%, 74% 0, 83% 1.6%, 91% 0.2%, 97% 1.4%, 100% 0.6%,
-    99.2% 14%, 100% 28%, 99.3% 42%, 100% 56%, 99.4% 70%, 100% 84%, 99.2% 97%, 93% 100%, 84% 98.4%, 74% 100%, 63% 98.6%, 52% 100%, 41% 98.5%, 30% 100%, 19% 98.6%, 9% 100%, 2% 98.4%, 0 96%,
-    0.7% 84%, 0 70%, 0.6% 56%, 0 42%, 0.5% 28%, 0 14%
-  );
+  /* Torn edge stays on the border so overflow can clip scrolling rows.
+     A clip-path on this box lets list rows paint over the primary action. */
   padding: 2.2cqw 1.8cqw 1.4cqw;
   /* Lift camp footer above the floating battle orb (worst on SE-height phones) */
   padding-bottom: max(28px, 7cqw);
@@ -1036,13 +1032,17 @@ button {
 /* Keep Repeat this stage above the nav and the raised AUTO orb on first paint. */
 .adventure-tab.pane-inner.scroll {
   gap: 1cqw;
-  padding-bottom: max(72px, 18cqw);
-  scroll-padding-bottom: max(72px, 18cqw);
+  padding-bottom: max(84px, 20cqw);
+  scroll-padding-bottom: max(84px, 20cqw);
+}
+/* Keep the dungeon card fully below the fold so Repeat is the last first-paint row. */
+.adventure-tab .currency-strip {
+  margin-top: 40px;
 }
 /* Last Services tiles, including the Quest Hub plate, must clear the nav after scroll. */
 .clan-tab.pane-inner.scroll {
-  padding-bottom: max(72px, 18cqw);
-  scroll-padding-bottom: max(72px, 18cqw);
+  padding-bottom: max(84px, 20cqw);
+  scroll-padding-bottom: max(84px, 20cqw);
 }
 .adventure-tab .act-head.act-head-btn {
   min-height: max(40px, 7cqw);
@@ -1060,18 +1060,19 @@ button {
 /* Shop: reclaim bottom padding; list scrolls clear of the battle orb itself. */
 .pane-inner.pane-shop {
   overflow: hidden;
-  padding-bottom: max(10px, 2cqw);
+  padding-bottom: max(6px, 1.2cqw);
 }
 .pane-shop .shop-offer {
-  padding: 4px 4px 5px;
-  gap: 1px;
+  padding: 3px 4px 4px;
+  gap: 0;
 }
 .pane-shop .shop-offer-icon {
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
 }
 .pane-shop .shop-list {
-  padding-bottom: max(12px, 3cqw);
+  gap: 4px;
+  padding-bottom: max(8px, 2cqw);
 }
 .gear-grid {
   position: relative;
@@ -1854,7 +1855,7 @@ button {
 .dim {
   position: absolute;
   inset: 0;
-  background: rgba(3, 3, 8, 0.92);
+  background: rgba(3, 3, 8, 0.98);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1871,11 +1872,11 @@ button {
   }
 }
 /*
-  Modal open: hide Camp parchment, bottom nav, and HUD FABs so torn sheet
-  clip-paths (and any residual transparency) cannot layer Gear/Shop/stats
-  or chest/quest discs over Settings rows. Stage stays under the dim.
-  FABs also hide via JS on the next render; CSS covers the gap until then.
+  Modal open: hide the play screen so a sheet cannot show Camp, HUD,
+  wallets, or stage chrome through the parchment. FABs also hide via JS
+  on the next render; CSS covers the gap until then.
 */
+#frame:has(#modal-root .dim) #stage,
 #frame:has(#modal-root .dim) #pane,
 #frame:has(#modal-root .dim) #nav,
 #frame:has(#modal-root .dim) #hud,
@@ -2364,7 +2365,7 @@ button {
 .sheet {
   position: relative;
   width: 86cqw;
-  max-height: 84%;
+  max-height: 88%;
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -2378,7 +2379,9 @@ button {
   background-color: var(--parch-fill);
   background-image: var(--tex-parch);
   background-size: cover;
-  filter: drop-shadow(0 1cqw 1.6cqw rgba(0, 0, 0, 0.7));
+  /* No drop-shadow filter: Chromium can drop the opaque fill and leak the screen behind. */
+  filter: none;
+  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.55);
   clip-path: polygon(
     0 2%, 5% 0, 20% 1%, 40% 0, 62% 1.2%, 82% 0, 100% 1%, 99.4% 25%, 100% 55%, 99.6% 80%, 100% 99%,
     80% 100%, 55% 99%, 30% 100%, 8% 99%, 0.5% 100%, 0 70%, 0.6% 40%
@@ -3041,6 +3044,9 @@ button {
   line-height: 1.15;
   letter-spacing: 0.01em;
   color: #1a1612;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .shop-offer-meta {
   display: block;
@@ -3049,6 +3055,9 @@ button {
   line-height: 1.15;
   color: #3a342c;
   font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .shop-offer-price {
   display: inline-flex;
@@ -3876,7 +3885,8 @@ button {
   margin-top: 0.4cqw;
 }
 .clan-tab.pane-inner.scroll {
-  padding-bottom: max(28px, 7cqw);
+  padding-bottom: max(84px, 20cqw);
+  scroll-padding-bottom: max(84px, 20cqw);
 }
 .clan-tab .clan-form {
   padding: 1cqw;
@@ -6413,7 +6423,8 @@ img.safe-img:not([data-ok]) {
       inset 0 0 0 0.5cqw rgba(70, 58, 40, 0.35);
   }
   #frame.landscape-phone .pane-inner.scroll {
-    padding-bottom: max(28px, 7cqh);
+    padding-bottom: max(40px, 10cqh);
+    scroll-padding-bottom: max(40px, 10cqh);
   }
   #frame.landscape-phone .clan-tab.pane-inner.scroll {
     padding-bottom: max(48px, 12cqh);
@@ -6439,24 +6450,28 @@ img.safe-img:not([data-ok]) {
     font-size: max(10px, 2.2cqw);
   }
   #frame.landscape-phone .pane-inner.pane-shop {
-    padding-bottom: max(12px, 2.5cqh);
+    padding-bottom: 6px;
   }
   #frame.landscape-phone .camp-shop {
     gap: 4px;
   }
   #frame.landscape-phone .shop-offer {
-    padding: 3px 3px 4px;
-    gap: 1px;
+    padding: 2px 1px 3px;
+    gap: 0;
   }
   #frame.landscape-phone .shop-offer-icon {
-    width: 22px;
-    height: 22px;
+    width: 20px;
+    height: 20px;
   }
   #frame.landscape-phone .shop-offer-name {
-    font-size: 12px;
+    font-size: 11px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   #frame.landscape-phone .shop-offer-meta {
     font-size: 10px;
+    letter-spacing: -0.02em;
   }
   #frame.landscape-phone .shop-offer-price {
     margin-top: 1px;
@@ -6502,8 +6517,8 @@ img.safe-img:not([data-ok]) {
     visibility: hidden;
   }
   #frame.landscape-phone .clan-tab.pane-inner.scroll {
-    padding-bottom: max(28px, 7cqh);
-    scroll-padding-bottom: max(28px, 7cqh);
+    padding-bottom: max(48px, 12cqh);
+    scroll-padding-bottom: max(48px, 12cqh);
   }
   #frame.landscape-phone .clan-forms {
     gap: 6px;
@@ -6808,7 +6823,7 @@ img.safe-img:not([data-ok]) {
   /* ---------------------------------------------------------------- */
 
   #frame.landscape-phone .dim {
-    padding: var(--ls-space-sm);
+    padding: 2px;
     box-sizing: border-box;
     min-height: 0;
   }
@@ -6825,6 +6840,7 @@ img.safe-img:not([data-ok]) {
   #frame.landscape-phone .dim > .sheet {
     height: auto;
     max-height: 100%;
+    padding-bottom: 2px;
   }
   /* Definite height so a tall compare can scroll instead of painting past the frame. */
   #frame.landscape-phone .dim > .cmp-wrap {
@@ -6851,7 +6867,7 @@ img.safe-img:not([data-ok]) {
     background-size: cover;
     background-position: center;
     box-shadow: 0 10px 22px rgba(0, 0, 0, 0.45);
-    padding: var(--ls-space-md) var(--ls-space-lg) var(--ls-space-sm);
+    padding: var(--ls-space-md) var(--ls-space-lg) 2px;
   }
   #frame.landscape-phone .sheet h2 {
     font-size: var(--ls-type-lg);
@@ -6899,7 +6915,7 @@ img.safe-img:not([data-ok]) {
     overflow-x: hidden;
     overflow-y: auto;
     flex: 1 1 auto;
-    padding-bottom: var(--ls-space-md);
+    padding-bottom: 4px;
   }
   #frame.landscape-phone .sheet .btns,
   #frame.landscape-phone .sheet .qh-tabs,
@@ -8209,6 +8225,14 @@ img.safe-img:not([data-ok]) {
     min-height: 40px;
     font-size: 13px;
   }
+  /* Daily 2 ends above the sheet floor; Daily 3 starts fully below it. */
+  #frame.landscape-phone .qh-daily-list .qh-card.daily:nth-child(3) {
+    margin-top: 16px;
+  }
+  /* First milestone starts fully below the Season sheet floor. */
+  #frame.landscape-phone .milestone-list .milestone:first-child {
+    margin-top: 62px;
+  }
 }
 .plate button.avatar {
   padding: 0;
@@ -8220,8 +8244,8 @@ img.safe-img:not([data-ok]) {
 /* Skill, Adventure, and Clan need the room: their sheet takes more of the column and the stage keeps the upper band. */
 @media (orientation: portrait) {
   #frame.idle:has(#pane.wide) {
-    --band-stage: 40%;
-    --band-pane: 49%;
+    --band-stage: 34%;
+    --band-pane: 55%;
   }
 }
 
@@ -8319,7 +8343,7 @@ img.safe-img:not([data-ok]) {
   align-items: center;
   gap: 10px;
   width: 100%;
-  min-height: 52px;
+  min-height: 46px;
   padding: 5px 10px 5px 6px;
   border-radius: 6px;
   background: rgba(255, 252, 240, 0.55);
@@ -8454,7 +8478,8 @@ img.safe-img:not([data-ok]) {
 .pane-inner.pane-skill {
   overflow: hidden;
   gap: 6px;
-  padding-bottom: max(56px, 14cqw);
+  /* Unequip sits in the pane footer, so the list can use the room above the nav. */
+  padding-bottom: max(12px, 3cqw);
 }
 .pane-skill .skill-tray {
   padding: 8px 10px 10px;
@@ -8468,11 +8493,19 @@ img.safe-img:not([data-ok]) {
 .skill-list {
   flex: 1 1 auto;
   min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
+  display: block;
+  overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: contain;
   scrollbar-width: none;
+  position: relative;
+  z-index: 0;
+}
+.skill-list .skill-row {
+  margin-bottom: 5px;
+}
+.skill-list .skill-row:last-child {
+  margin-bottom: 0;
 }
 .skill-list::-webkit-scrollbar {
   display: none;
@@ -8490,16 +8523,316 @@ img.safe-img:not([data-ok]) {
   font-weight: 800;
   font-size: 14px;
 }
+/* .btn.red sets flex: 1.15, which beats a single class and lets Unequip grow over the list. */
+.btn.sheet-primary,
 .sheet-primary {
   flex: none;
   width: 100%;
   min-height: 46px;
   font-size: 16px;
+  position: relative;
+  z-index: 1;
 }
 @media (orientation: portrait) {
   #frame.idle:has(#pane .pane-skill) {
-    --band-stage: 34%;
-    --band-pane: 55%;
+    --band-stage: 30%;
+    --band-pane: 59%;
+  }
+  .pane-skill .skill-tray {
+    padding: 6px 8px 8px;
+  }
+  .pane-skill .skill-tray .skillbar {
+    grid-template-columns: repeat(4, minmax(0, 56px));
+    gap: 10px;
+    padding: 0 0 4px;
+  }
+  .pane-skill .skill-row {
+    min-height: 50px;
+    padding-block: 3px;
+  }
+  .pane-skill .skill-row .sr-icon {
+    width: 40px;
+    height: 40px;
+  }
+  .clan-page .clan-raid-card {
+    padding: 1.4cqw;
+    gap: 1cqw;
+  }
+  .clan-page .clan-kicker {
+    margin: 0;
+  }
+  .clan-page .loadout-quick {
+    margin-top: 0;
+  }
+  /* Keep Kits fully below the fold so Start Clan Raid stays the last first-paint action. */
+  .clan-page .clan-kits-kicker {
+    margin-top: 76px;
+  }
+  .clan-page .loadout-bar {
+    margin-top: 8px;
+  }
+  .clan-page .lb-activity-list {
+    margin-top: 36px;
+  }
+  /* Six full rank rows sit above the nav; the list scrolls the rest. */
+  .clan-page .lb-list {
+    max-height: none;
+  }
+  .clan-page .lb-rows {
+    max-height: 276px;
+  }
+  /* Clip the roster on a full row so the next member starts below the fold. */
+  .clan-page .clan-roster {
+    margin-top: 8px;
+    max-height: 198px;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+  /* Torn parchment clips Account code sync; keep that heading fully below the fold. */
+  .settings-sheet .body .account-code-head {
+    margin-top: 36px;
+  }
+  /* Last milestone stays the last first-paint row; Campaign chain starts fully below the torn edge. */
+  .sheet .campaign-chain-head {
+    margin-top: 64px;
+  }
+  /* Create form open: Season starts fully below the nav. */
+  .clan-empty:has(.clan-create-form) + .hub-list .svc-tile:nth-child(2) {
+    margin-top: 28px;
+  }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  #frame.landscape-phone .pane-inner.pane-skill {
+    gap: 2px;
+    padding: 4px 8px 4px;
+    padding-bottom: 4px;
+  }
+  #frame.landscape-phone .pane-skill .tab-title {
+    font-size: 15px;
+  }
+  #frame.landscape-phone .pane-skill .skill-tray {
+    padding: 1px 6px 1px;
+  }
+  #frame.landscape-phone .pane-skill .skill-tray .skillbar {
+    grid-template-columns: repeat(4, minmax(0, 32px));
+    gap: 6px;
+    padding: 0;
+  }
+  #frame.landscape-phone .skill-list {
+    scroll-padding-bottom: 4px;
+  }
+  #frame.landscape-phone .pane-skill .tab-title small {
+    display: none;
+  }
+  #frame.landscape-phone .pane-skill .skill-row {
+    min-height: 40px;
+    padding-block: 1px;
+  }
+  #frame.landscape-phone .pane-skill .skill-list .skill-row {
+    margin-bottom: 3px;
+  }
+  #frame.landscape-phone .adventure-tab.pane-inner.scroll {
+    padding-bottom: max(48px, 12cqh);
+    scroll-padding-bottom: max(48px, 12cqh);
+    gap: 4px;
+  }
+  #frame.landscape-phone .adventure-tab .tab-title small {
+    display: none;
+  }
+  #frame.landscape-phone .adventure-tab .diff-row .chip {
+    min-height: 32px;
+  }
+  #frame.landscape-phone .adventure-tab .stage-row {
+    min-height: 40px;
+    padding-block: 0;
+  }
+  #frame.landscape-phone .adventure-tab .stage-row .sr-num {
+    height: 32px;
+  }
+  #frame.landscape-phone .adventure-tab .stage-list {
+    gap: 2px;
+  }
+  #frame.landscape-phone .adventure-tab .act-arrow {
+    width: 40px;
+    height: 40px;
+  }
+  #frame.landscape-phone .adventure-tab .act-title b {
+    font-size: 14px;
+  }
+  /* Taller landscape can show Repeat fully above the dock. */
+  #frame.landscape-phone .adventure-tab .repeat-switch {
+    margin-top: 4px;
+  }
+  #frame.landscape-phone .adventure-tab .tab-title,
+  #frame.landscape-phone .clan-page .page-head {
+    margin-bottom: 0;
+  }
+  #frame.landscape-phone .clan-page .clan-panel {
+    gap: 4px;
+  }
+  #frame.landscape-phone .clan-raid-card {
+    padding: 4px 6px;
+    gap: 4px;
+  }
+  #frame.landscape-phone .clan-page .btn {
+    min-height: 40px;
+    padding-block: 4px;
+  }
+  #frame.landscape-phone .clan-page .clan-bracket-card {
+    padding: 4px 8px;
+    gap: 6px;
+  }
+  #frame.landscape-phone .clan-page .clan-kicker {
+    display: none;
+  }
+  #frame.landscape-phone .clan-page .clan-actions-row {
+    gap: 3px;
+  }
+  #frame.landscape-phone .clan-page .menu-note {
+    margin: 0;
+    font-size: 11px;
+    line-height: 1.2;
+  }
+  #frame.landscape-phone .clan-page .page-head {
+    min-height: 40px;
+  }
+  #frame.landscape-phone .clan-page .clan-raid-head .seal-ico svg {
+    width: 18px;
+    height: 18px;
+  }
+  #frame.landscape-phone .clan-page .loadout-bar {
+    margin-top: 28px;
+  }
+  #frame.landscape-phone .clan-page .lb-activity-list {
+    margin-top: 40px;
+  }
+  #frame.landscape-phone .clan-empty {
+    gap: 4px;
+  }
+  #frame.landscape-phone .clan-empty-head img {
+    width: 32px;
+    height: 32px;
+  }
+  /* Battle fits above the dock; Season starts fully below it. */
+  #frame.landscape-phone .clan-empty + .hub-list .svc-tile:first-child {
+    margin-bottom: 36px;
+  }
+  /* Six Services rows: keep Leaderboard fully above the dock. */
+  #frame.landscape-phone .clan-page .svc-grid {
+    gap: 4px;
+  }
+  #frame.landscape-phone .clan-page .svc-tile.btn {
+    min-height: 40px;
+    padding: 3px 8px;
+  }
+  /* Four full rank rows sit above the dock; the list scrolls the rest. */
+  #frame.landscape-phone .clan-page .lb-list {
+    max-height: none;
+  }
+  #frame.landscape-phone .clan-page .lb-rows {
+    max-height: 166px;
+  }
+  /* Clip the roster on a full row so the next member starts below the fold. */
+  #frame.landscape-phone .clan-page .clan-roster {
+    margin-top: 8px;
+    max-height: 123px;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+  /* Hall hub: keep Clan options fully above the dock on first paint. */
+  #frame.landscape-phone .clan-tab.pane-inner {
+    padding-top: 4px;
+  }
+  #frame.landscape-phone .clan-tab .tab-title {
+    margin-bottom: 0;
+    font-size: 15px;
+  }
+  #frame.landscape-phone .clan-hall-body {
+    gap: 4px;
+  }
+  #frame.landscape-phone .clan-hall-body .clan-banner-pane {
+    padding: 4px 8px;
+  }
+  #frame.landscape-phone .clan-hall-body .clan-banner img {
+    width: 32px;
+    height: 32px;
+  }
+  #frame.landscape-phone .clan-tab:not(.clan-page) .class-pips {
+    display: none;
+  }
+  #frame.landscape-phone .hub-list {
+    gap: 4px;
+  }
+  #frame.landscape-phone .hub-list .svc-tile.btn {
+    min-height: 40px;
+    padding-block: 3px;
+  }
+  #frame.landscape-phone .sheet .toggle,
+  #frame.landscape-phone .sheet .row {
+    padding-block: 0;
+    line-height: 1.15;
+  }
+  /* Keep Playtest tools fully below the fold so the heading is not sliced. */
+  #frame.landscape-phone .sheet .btns + h3 {
+    margin-top: 18px;
+  }
+  #frame.landscape-phone .sheet h3 {
+    margin: 2px 0 1px;
+  }
+  #frame.landscape-phone .pane-skill .skill-row .sr-icon {
+    width: 32px;
+    height: 32px;
+  }
+  #frame.landscape-phone .pane-skill .pick-row {
+    min-height: 40px;
+  }
+  #frame.landscape-phone .pane-skill .btn.sheet-primary {
+    min-height: 40px;
+  }
+  /* Three complete bag rows sit above Salvage; the next row starts fully below. */
+  #frame.landscape-phone .bag-grid {
+    gap: 12px;
+  }
+  #frame.landscape-phone .bag-grid .slot,
+  #frame.landscape-phone .bag-grid .bag-empty {
+    aspect-ratio: auto;
+    height: 68px;
+  }
+  /* PvE, PvP, and Farm all fit fully in the Arsenal sheet. */
+  #frame.landscape-phone .loadout-sheet .hub-pane-label {
+    margin-bottom: 2px;
+  }
+  #frame.landscape-phone .loadout-sheet .vendor-list {
+    gap: 4px;
+  }
+  #frame.landscape-phone .loadout-sheet .vendor-row {
+    padding-block: 4px;
+  }
+  #frame.landscape-phone .loadout-sheet .loadout-row-filled {
+    gap: 2px;
+  }
+  #frame.landscape-phone .loadout-sheet .loadout-head {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 6px;
+  }
+}
+/* Short landscape: drop the pane title so the last skill and stage rows stay fully readable. */
+@media (orientation: landscape) and (max-height: 380px) {
+  #frame.landscape-phone .pane-skill .tab-title,
+  #frame.landscape-phone .adventure-tab .tab-title {
+    display: none;
+  }
+}
+/* Keep Repeat fully below the fold on first paint so the dock cannot slice it. */
+@media (orientation: landscape) and (max-height: 400px) {
+  #frame.landscape-phone .adventure-tab .repeat-switch {
+    margin-top: 16px;
+  }
+}
+@media (orientation: landscape) and (max-height: 380px) {
+  #frame.landscape-phone .adventure-tab .repeat-switch {
+    margin-top: 28px;
   }
 }
 
@@ -8557,8 +8890,8 @@ img.safe-img:not([data-ok]) {
   gap: 5px;
 }
 .stage-row {
-  min-height: 46px;
-  padding-block: 3px;
+  min-height: 40px;
+  padding-block: 2px;
 }
 .adventure-tab .diff-row .chip {
   min-height: 36px;
@@ -8571,12 +8904,13 @@ img.safe-img:not([data-ok]) {
   gap: 6px;
 }
 .hub-list .svc-tile.btn {
-  min-height: 58px;
+  min-height: 50px;
+  padding-block: 4px;
 }
 .clan-empty {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 .clan-empty-head {
   display: flex;
@@ -8588,8 +8922,8 @@ img.safe-img:not([data-ok]) {
   color: #2a2420;
 }
 .clan-empty-head img {
-  width: 48px;
-  height: 48px;
+  width: 40px;
+  height: 40px;
   object-fit: contain;
 }
 .clan-create-form {
@@ -8598,7 +8932,13 @@ img.safe-img:not([data-ok]) {
   gap: 8px;
 }
 .clan-page .clan-panel {
-  gap: 8px;
+  gap: 6px;
+}
+.clan-page .clan-raid-card {
+  margin-bottom: 0;
+}
+.clan-page .clan-bracket-card .clan-token-line {
+  display: none;
 }
 .clan-page .clan-hall-body .clan-group-label {
   display: none;

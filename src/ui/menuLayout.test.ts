@@ -73,6 +73,7 @@ describe('menu layout pass', () => {
     expect(shop).toContain('shop-offer-name');
     expect(shop).not.toMatch(/shop-offer-name" style="color:/);
     expect(css).toMatch(/\.shop-offer-name\s*\{[^}]*color:\s*#1a1612/s);
+    expect(css).toMatch(/\.shop-offer-name\s*\{[^}]*white-space:\s*nowrap/s);
     expect(css).toMatch(/\.shop-offer-price\s*\{[^}]*color:\s*#2a1608/s);
     expect(css).not.toMatch(/\.shop-offer\.is-dim\s*\{[^}]*opacity:\s*0\.55/s);
   });
@@ -93,12 +94,12 @@ describe('menu layout pass', () => {
   it('gives scrolling panes room above the raised battle control', () => {
     expect(css).toMatch(/\.pane-inner\.scroll\s*\{[^}]*padding-bottom:\s*max\(56px,\s*14cqw\)/s);
     expect(css).toMatch(
-      /#frame\.landscape-phone\s+\.pane-inner\.scroll\s*\{[^}]*padding-bottom:\s*max\(28px,\s*7cqh\)/s,
+      /#frame\.landscape-phone\s+\.pane-inner\.scroll\s*\{[^}]*padding-bottom:\s*max\(40px,\s*10cqh\)/s,
     );
-    expect(css).toMatch(/\.adventure-tab\.pane-inner\.scroll\s*\{[^}]*padding-bottom:\s*max\(72px,\s*18cqw\)/s);
+    expect(css).toMatch(/\.adventure-tab\.pane-inner\.scroll\s*\{[^}]*padding-bottom:\s*max\(84px,\s*20cqw\)/s);
     expect(css).toMatch(/#frame\.landscape-phone\s+\.clan-secs\s*\{[^}]*repeat\(4,\s*minmax\(0,\s*1fr\)\)/s);
     expect(css).toMatch(/\.clan-join-actions\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(0,\s*1fr\)/s);
-    expect(css).toMatch(/\.clan-tab\.pane-inner\.scroll\s*\{[^}]*padding-bottom:\s*max\(72px,\s*18cqw\)/s);
+    expect(css).toMatch(/\.clan-tab\.pane-inner\.scroll\s*\{[^}]*padding-bottom:\s*max\(84px,\s*20cqw\)/s);
   });
 
   it('keeps sheet footers from shrinking under the scrolling body', () => {
@@ -147,8 +148,24 @@ describe('menu layout pass', () => {
   });
 
   it('gives Skill, Adventure, and Clan a taller sheet than Camp', () => {
-    expect(css).toMatch(/@media \(orientation: portrait\)\s*\{\s*#frame\.idle:has\(#pane\.wide\)\s*\{[^}]*--band-stage:\s*40%/s);
-    expect(css).toMatch(/@media \(orientation: portrait\)\s*\{\s*#frame\.idle:has\(#pane\.wide\)\s*\{[^}]*--band-pane:\s*49%/s);
+    expect(css).toMatch(/@media \(orientation: portrait\)\s*\{\s*#frame\.idle:has\(#pane\.wide\)\s*\{[^}]*--band-stage:\s*34%/s);
+    expect(css).toMatch(/@media \(orientation: portrait\)\s*\{\s*#frame\.idle:has\(#pane\.wide\)\s*\{[^}]*--band-pane:\s*55%/s);
+    expect(css).toMatch(/\.btn\.sheet-primary,\s*\.sheet-primary\s*\{[^}]*flex:\s*none/s);
+    expect(css).toMatch(/\.pane-inner\.pane-skill\s*\{[^}]*padding-bottom:\s*max\(12px,\s*3cqw\)/s);
+    expect(css).toMatch(/\.hub-list\s+\.svc-tile\.btn\s*\{[^}]*min-height:\s*50px/s);
+    expect(css).toMatch(/#frame\.landscape-phone\s+\.hub-list\s+\.svc-tile\.btn\s*\{[^}]*min-height:\s*40px/s);
+    expect(css).toMatch(/#frame\.landscape-phone\s+\.pane-skill\s+\.skill-row\s*\{[^}]*min-height:\s*40px/s);
+    expect(css).toMatch(/#frame\.landscape-phone\s+\.clan-page\s+\.btn\s*\{[^}]*min-height:\s*40px/s);
+    expect(css).toMatch(/#frame\.landscape-phone\s+\.adventure-tab\s+\.act-arrow\s*\{[^}]*height:\s*40px/s);
+    expect(css).toMatch(/\.clan-empty:has\(\.clan-create-form\)\s+\+\s+\.hub-list\s+\.svc-tile:nth-child\(2\)\s*\{[^}]*margin-top:\s*28px/s);
+    expect(css).toMatch(/\.clan-page\s+\.clan-kits-kicker\s*\{[^}]*margin-top:\s*76px/s);
+    expect(css).toMatch(/\.clan-page\s+\.clan-roster\s*\{[^}]*max-height:\s*198px/s);
+    expect(css).toMatch(/#frame\.landscape-phone\s+\.clan-page\s+\.clan-roster\s*\{[^}]*max-height:\s*123px/s);
+    expect(css).toMatch(/#frame\.landscape-phone\s+\.bag-grid\s+\.slot,[\s\S]*?height:\s*68px/s);
+    expect(css).toMatch(/\.settings-sheet\s+\.body\s+\.account-code-head\s*\{[^}]*margin-top:\s*36px/s);
+    expect(css).toMatch(/#frame\.landscape-phone\s+\.qh-daily-list\s+\.qh-card\.daily:nth-child\(3\)\s*\{[^}]*margin-top:\s*16px/s);
+    expect(css).toMatch(/\.sheet\s+\.campaign-chain-head\s*\{[^}]*margin-top:\s*64px/s);
+    expect(css).toMatch(/#frame\.landscape-phone\s+\.milestone-list\s+\.milestone:first-child\s*\{[^}]*margin-top:\s*62px/s);
   });
 
   it('moves quests and the camp chest onto the Camp sheet', () => {
