@@ -156,4 +156,28 @@ describe('commitPaneHtml', () => {
     expect(pane.querySelector('#tut-coach')).toBe(coach);
     expect(pane.querySelector('.extra')?.textContent).toBe('more');
   });
+
+  it('patches camp-chest aria-label gold without replacing decoded gear art', () => {
+    const pane = document.createElement('section');
+    pane.id = 'pane';
+    document.body.appendChild(pane);
+    const gear = `<div class="pane-inner scroll"><div class="gear-grid"><button class="slot r-rare" data-slot="weapon"><img class="safe-img" data-src="/assets/icons/gear-a/weapon.webp" alt="" /><span class="lv">Lv.4</span></button></div><button type="button" class="chest-chip ready" data-action="camp-chest" aria-label="Camp chest, 24 gold" title="Camp chest"><b>24</b></button></div>`;
+    const next = gear.replaceAll('24', '27');
+    pane.innerHTML = gear;
+    const img = pane.querySelector('img') as HTMLImageElement;
+    img.dataset.ok = '1';
+    img.setAttribute('src', '/assets/icons/gear-a/weapon.webp');
+    const slot = pane.querySelector('.slot');
+
+    const action = commitPaneHtml(pane, next, { previous: gear, keepScroll: true, resetScroll: false });
+
+    expect(action).toBe('patched');
+    expect(pane.querySelector('img')).toBe(img);
+    expect(pane.querySelector('.slot')).toBe(slot);
+    expect(img.dataset.ok).toBe('1');
+    expect(img.getAttribute('src')).toBe('/assets/icons/gear-a/weapon.webp');
+    expect(pane.querySelector('.chest-chip')?.getAttribute('aria-label')).toBe('Camp chest, 27 gold');
+    expect(pane.querySelector('.chest-chip b')?.textContent).toBe('27');
+    pane.remove();
+  });
 });

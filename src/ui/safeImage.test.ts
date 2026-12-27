@@ -60,6 +60,12 @@ describe('safe image', () => {
     expect(html).not.toContain("src=''");
   });
 
+  it('marks data-URL art ready so a rebuilt tag is not hidden', () => {
+    const html = safeImg('data:image/svg+xml,icon');
+    expect(html).toContain('data-ok="1"');
+    expect(html).toContain('src="data:image/svg+xml,icon"');
+  });
+
   it('reserves each class portrait and embeds that class silhouette', () => {
     for (const heroClass of HERO_CLASSES) {
       const html = portraitImg(heroClass, { id: 'hero-avatar' });

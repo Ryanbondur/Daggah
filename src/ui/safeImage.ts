@@ -147,7 +147,11 @@ export function safeImg(src: string, opts: SafeImgOptions = {}): string {
   const srcAttr = initial ? ` src="${escapeHtml(initial)}"` : '';
   const retry = initial && initial !== clean && !knownFail ? ' data-retry="1"' : '';
   const gaveUp = knownFail ? ' data-gave-up="1"' : '';
-  return `<img class="${escapeHtml(cls)}"${id}${srcAttr} data-src="${escapeHtml(clean)}" data-fallback="${escapeHtml(fallback)}"${retry}${gaveUp} width="${width}" height="${height}" alt="${escapeHtml(opts.alt ?? '')}"${style}${priority} draggable="false" onload="this.dataset.ok='1'" />`;
+  // Cached / fallback art can paint immediately. Waiting for load hid every icon
+  // whenever a pane had to rebuild, which read as camp gear blinking out.
+  const already = !!initial && (knownFail || !clean || clean.startsWith('data:') || ready.has(clean));
+  const ok = already ? ' data-ok="1"' : '';
+  return `<img class="${escapeHtml(cls)}"${id}${srcAttr} data-src="${escapeHtml(clean)}" data-fallback="${escapeHtml(fallback)}"${retry}${gaveUp}${ok} width="${width}" height="${height}" alt="${escapeHtml(opts.alt ?? '')}"${style}${priority} draggable="false" onload="this.dataset.ok='1'" />`;
 }
 
 /** Circular class portrait: head-framed sprite, reserved aspect, class silhouette behind it. */

@@ -167,11 +167,6 @@ export function applyFightTrack(track: HTMLElement, view: FightTrack): 'patched'
   return 'patched';
 }
 
-/** Tags and attributes only, so a gold/key/CP text change can be patched in place. */
-export function markupSkeleton(html: string): string {
-  return html.replace(/>([^<]+)</g, '><');
-}
-
 export type PaneCommit = 'unchanged' | 'patched' | 'replaced';
 
 function paneContentNodes(parent: Node): ChildNode[] {
@@ -193,27 +188,70 @@ function samePaneShape(a: Node, b: Node): boolean {
   return true;
 }
 
-function writePaneText(a: Node, b: Node): void {
-  if (a.nodeType === Node.TEXT_NODE) {
-    if (a.textContent !== b.textContent) a.textContent = b.textContent;
-    return;
-  }
-  if (a.nodeType !== Node.ELEMENT_NODE) return;
-  const ac = paneContentNodes(a);
-  const bc = paneContentNodes(b);
-  for (let i = 0; i < ac.length; i++) writePaneText(ac[i]!, bc[i]!);
+const SAFE_IMG_LOAD_ATTRS = new Set(['src', 'data-ok', 'data-retry', 'data-gave-up', 'data-hydrating']);
+
+function isSafeImg(el: Element): el is HTMLImageElement {
+  return el instanceof HTMLImageElement && el.classList.contains('safe-img');
 }
 
-function patchPaneText(pane: HTMLElement, html: string): boolean {
-  const tpl = document.createElement('template');
-  tpl.innerHTML = html;
-  const live = paneContentNodes(pane);
-  const next = paneContentNodes(tpl.content);
-  if (live.length === 0 || live.length !== next.length) return false;
-  for (let i = 0; i < live.length; i++) {
-    if (!samePaneShape(live[i]!, next[i]!)) return false;
+/** Apply markup attribute diffs without resetting live-only state such as image decode flags. */
+function syncPaneAttrs(live: Element, prev: Element, next: Element): void {
+  const safeImg = isSafeImg(live);
+  const nextSrc = next.getAttribute('data-src') ?? '';
+  const srcChanged = safeImg && (live.getAttribute('data-src') ?? '') !== nextSrc;
+
+  for (const attr of [...live.attributes]) {
+    if (safeImg && SAFE_IMG_LOAD_ATTRS.has(attr.name)) continue;
+    if (!next.hasAttribute(attr.name) && prev.hasAttribute(attr.name)) live.removeAttribute(attr.name);
   }
-  for (let i = 0; i < live.length; i++) writePaneText(live[i]!, next[i]!);
+  for (const attr of [...next.attributes]) {
+    if (safeImg && SAFE_IMG_LOAD_ATTRS.has(attr.name)) continue;
+    if (prev.getAttribute(attr.name) === attr.value) continue;
+    if (attr.name === 'class') {
+      const prevTokens = new Set((prev.getAttribute('class') ?? '').split(/\s+/).filter(Boolean));
+      const nextTokens = attr.value.split(/\s+/).filter(Boolean);
+      const extras = (live.getAttribute('class') ?? '')
+        .split(/\s+/)
+        .filter((token) => token && !prevTokens.has(token) && !nextTokens.includes(token));
+      live.setAttribute('class', [...nextTokens, ...extras].join(' '));
+      continue;
+    }
+    live.setAttribute(attr.name, attr.value);
+  }
+
+  if (srcChanged && live instanceof HTMLImageElement) {
+    assignSafeSrc(live, nextSrc, next.getAttribute('data-fallback') || live.dataset.fallback || '');
+  }
+}
+
+function patchPaneNode(live: Node, prev: Node, next: Node): void {
+  if (live.nodeType === Node.TEXT_NODE) {
+    if (live.textContent !== next.textContent) live.textContent = next.textContent;
+    return;
+  }
+  if (live.nodeType !== Node.ELEMENT_NODE || prev.nodeType !== Node.ELEMENT_NODE || next.nodeType !== Node.ELEMENT_NODE) {
+    return;
+  }
+  syncPaneAttrs(live as Element, prev as Element, next as Element);
+  const liveKids = paneContentNodes(live);
+  const prevKids = paneContentNodes(prev);
+  const nextKids = paneContentNodes(next);
+  for (let i = 0; i < liveKids.length; i++) patchPaneNode(liveKids[i]!, prevKids[i]!, nextKids[i]!);
+}
+
+function patchPaneDom(pane: HTMLElement, previousHtml: string, html: string): boolean {
+  const prevTpl = document.createElement('template');
+  prevTpl.innerHTML = previousHtml;
+  const nextTpl = document.createElement('template');
+  nextTpl.innerHTML = html;
+  const live = paneContentNodes(pane);
+  const prev = paneContentNodes(prevTpl.content);
+  const next = paneContentNodes(nextTpl.content);
+  if (live.length === 0 || live.length !== next.length || prev.length !== next.length) return false;
+  for (let i = 0; i < live.length; i++) {
+    if (!samePaneShape(live[i]!, next[i]!) || !samePaneShape(prev[i]!, next[i]!)) return false;
+  }
+  for (let i = 0; i < live.length; i++) patchPaneNode(live[i]!, prev[i]!, next[i]!);
   return true;
 }
 
@@ -237,8 +275,10 @@ function writePaneScroll(pane: HTMLElement, pos: { top: number; lb: number }, re
 
 /**
  * Apply pane markup without tearing down the DOM when nothing structural changed.
- * Identical markup is a no-op (no scroll read). Text-only changes patch existing
- * nodes so scroll, focus, inputs, tooltips, and the tutorial plaque stay put.
+ * Identical markup is a no-op (no scroll read). Text and attribute changes patch
+ * existing nodes so gear art, scroll, focus, inputs, tooltips, and the tutorial
+ * plaque stay put. Camp chest gold updates aria-label every accrue tick; replacing
+ * the pane for that hid every safe-img until decode and made equipped gear blink.
  */
 export function commitPaneHtml(
   pane: HTMLElement,
@@ -246,9 +286,8 @@ export function commitPaneHtml(
   opts: { previous: string | null; keepScroll: boolean; resetScroll: boolean },
 ): PaneCommit {
   if (opts.previous === html && !opts.resetScroll) return 'unchanged';
-  const canPatch =
-    opts.previous !== null && markupSkeleton(opts.previous) === markupSkeleton(html) && pane.childNodes.length > 0;
-  if (canPatch && patchPaneText(pane, html)) {
+  const canPatch = opts.previous !== null && pane.childNodes.length > 0;
+  if (canPatch && patchPaneDom(pane, opts.previous!, html)) {
     if (opts.resetScroll) writePaneScroll(pane, { top: 0, lb: 0 }, true);
     return 'patched';
   }
