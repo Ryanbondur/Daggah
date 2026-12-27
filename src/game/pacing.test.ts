@@ -12,11 +12,10 @@ import {
   buildAiMember,
   clanSeasonScore,
   countedSeasonWins,
-  dayKey,
 } from './clan';
 import { mergePlayerOntoBoard } from './clanBoardClient';
 import { CLAN_QUEUE_FLOOR_STAGES } from './clanBrackets';
-import { CLAN_VENDOR, Game, armorerOfferIndices } from './game';
+import { CLAN_VENDOR, Game } from './game';
 import { mulberry32 } from './rng';
 import { CRYSTAL_KEY_DAY_CAP, defaultSave, normalizeParsedSave, type Storage } from './state';
 
@@ -160,12 +159,23 @@ describe('season win day cap', () => {
 });
 
 describe('clan armorer pace', () => {
-  it('offers one epic and one legendary, one purchase per day', () => {
-    expect(armorerOfferIndices(dayKey(Date.UTC(1970, 0, 1)))).toEqual([0, 4]);
-    expect(armorerOfferIndices(dayKey(Date.UTC(1970, 0, 2)))).toEqual([1, 5]);
+  it('keeps catalog prices and one purchase per day', () => {
     const total = CLAN_VENDOR.reduce((sum, row) => sum + row.cost, 0);
     expect(total).toBe(355);
     expect(total).toBeLessThan(TOKEN_DAY_CAP * 2);
+    expect(CLAN_VENDOR).toHaveLength(7);
+  });
+
+  it('sells any catalog piece, then blocks a second buy that day', async () => {
+    const game = await clanGame();
+    game.save.clanTokens = 9999;
+    game.save.clanNightscarUnlocked = true;
+    game.save.level = 18;
+    const day1 = Date.UTC(1970, 0, 1);
+    expect(game.buyClanVendor(1, day1)).toBeNull();
+    expect(game.buyClanVendor(2, day1)).toMatch(/today/i);
+    const day2 = Date.UTC(1970, 0, 2);
+    expect(game.buyClanVendor(2, day2)).toBeNull();
   });
 
   it('cannot finish the catalog in two days', async () => {
@@ -173,16 +183,9 @@ describe('clan armorer pace', () => {
     game.save.clanTokens = 9999;
     game.save.clanNightscarUnlocked = true;
     game.save.level = 18;
-    const owned = new Set<number>();
-    for (let i = 0; i < 2; i++) {
-      const now = Date.UTC(1970, 0, 1 + i);
-      const offers = armorerOfferIndices(dayKey(now));
-      expect(game.buyClanVendor(offers[0]!, now)).toBeNull();
-      expect(game.buyClanVendor(offers[1]!, now)).toMatch(/today/i);
-      owned.add(offers[0]!);
-    }
-    expect(owned.size).toBe(2);
-    expect(owned.size).toBeLessThan(CLAN_VENDOR.length);
+    expect(game.buyClanVendor(0, Date.UTC(1970, 0, 1))).toBeNull();
+    expect(game.buyClanVendor(1, Date.UTC(1970, 0, 2))).toBeNull();
+    expect(game.save.pending.length + Object.values(game.save.gear).filter((it) => it?.setId === 'clanforged').length).toBe(2);
   });
 
   it('can collect every Clanforged piece across seven daily buys', async () => {
@@ -190,15 +193,20 @@ describe('clan armorer pace', () => {
     game.save.clanTokens = 9999;
     game.save.clanNightscarUnlocked = true;
     game.save.level = 18;
-    const owned = new Set<number>();
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < CLAN_VENDOR.length; i++) {
       const now = Date.UTC(1970, 0, 1 + i);
-      const offers = armorerOfferIndices(dayKey(now));
-      const pick = offers.find((idx) => !owned.has(idx)) ?? offers[0]!;
-      expect(game.buyClanVendor(pick, now)).toBeNull();
-      owned.add(pick);
+      expect(game.buyClanVendor(i, now)).toBeNull();
     }
-    expect(owned.size).toBe(CLAN_VENDOR.length);
+    expect(game.save.pending.filter((it) => it.setId === 'clanforged')).toHaveLength(CLAN_VENDOR.length);
+  });
+
+  it('keeps Nightscar legendaries locked until a Nightscar match', async () => {
+    const game = await clanGame();
+    game.save.clanTokens = 9999;
+    game.save.clanNightscarUnlocked = false;
+    game.save.level = 18;
+    expect(game.buyClanVendor(4, Date.UTC(1970, 0, 1))).toMatch(/Nightscar/i);
+    expect(game.buyClanVendor(0, Date.UTC(1970, 0, 1))).toBeNull();
   });
 });
 
