@@ -19,8 +19,8 @@ describe('formatHudDps', () => {
   });
 });
 
-describe('createHudDpsTracker encounter average', () => {
-  it('reports average DPS as total damage / elapsed encounter time', () => {
+describe('createHudDpsTracker run average', () => {
+  it('reports average DPS as total damage / elapsed run fight time', () => {
     const meter = createHudDpsTracker({ holdSec: 1, smooth: 1 });
     meter.sample(0, 0, true, 1);
     meter.sample(0.5, 20, true, 1);
@@ -38,7 +38,24 @@ describe('createHudDpsTracker encounter average', () => {
     expect(later.text).toBe('30.0');
   });
 
-  it('resets to 0.0 when the encounter id changes', () => {
+  it('keeps the average when the same run continues across waves', () => {
+    const meter = createHudDpsTracker({ holdSec: 1, smooth: 1 });
+    meter.sample(0, 0, true, 1);
+    meter.sample(2, 100, true, 1);
+    expect(meter.sample(2, 100, true, 1).value).toBeCloseTo(50, 5);
+
+    // Wave walk: fight clock paused, damage held — readout stays put.
+    const held = meter.sample(2, 100, true, 1);
+    expect(held.value).toBeCloseTo(50, 5);
+    expect(held.text).toBe('50.0');
+
+    // Next wave adds damage and fight time on the same run id.
+    const nextWave = meter.sample(4, 160, true, 1);
+    expect(nextWave.value).toBeCloseTo(40, 5); // 160 / 4
+    expect(nextWave.live).toBe(true);
+  });
+
+  it('resets to 0.0 when the run id changes', () => {
     const meter = createHudDpsTracker({ holdSec: 1, smooth: 1 });
     meter.sample(0, 0, true, 1);
     meter.sample(2, 100, true, 1);
@@ -49,13 +66,13 @@ describe('createHudDpsTracker encounter average', () => {
     expect(next.text).toBe('0.0');
     expect(next.live).toBe(false);
 
-    // New encounter still holds through the first second.
+    // New run still holds through the first second.
     expect(meter.sample(0.8, 40, true, 2).text).toBe('0.0');
     const settled = meter.sample(2, 60, true, 2);
     expect(settled.value).toBeCloseTo(30, 5);
   });
 
-  it('dims to 0.0 when leaving combat', () => {
+  it('dims to 0.0 when leaving the run', () => {
     const meter = createHudDpsTracker({ smooth: 1, holdSec: 0.5 });
     meter.sample(0, 0, true, 1);
     meter.sample(2, 80, true, 1);
@@ -152,6 +169,60 @@ describe('Battle encounter DPS scope', () => {
     expect(b.encounterId).toBeGreaterThan(firstId);
     expect(b.encounterDamage).toBe(0);
     expect(b.encounterElapsed).toBeGreaterThanOrEqual(0);
+  });
+
+  it('keeps run damage and fight time across waves and pauses on walk', () => {
+    const run = twoFightRun();
+    run.walkTime = 1;
+    const b = new Battle(run, hero(), mulberry32(42));
+    let guard = 0;
+    while (b.state !== 'fight' && guard < 40) {
+      b.update(STEP);
+      guard += 1;
+    }
+    expect(b.state).toBe('fight');
+
+    guard = 0;
+    while (b.heroDamageDealt <= 0 && b.state === 'fight' && guard < 400) {
+      b.update(STEP);
+      guard += 1;
+    }
+    expect(b.heroDamageDealt).toBeGreaterThan(0);
+    expect(b.runFightElapsed).toBeGreaterThan(0);
+
+    guard = 0;
+    while (b.state === 'fight' && guard < 5000) {
+      b.update(STEP);
+      guard += 1;
+    }
+    expect(b.state).toBe('walk');
+    const dmgAfterWave = b.heroDamageDealt;
+    const elapsedAfterWave = b.runFightElapsed;
+    expect(dmgAfterWave).toBeGreaterThan(0);
+    expect(elapsedAfterWave).toBeGreaterThan(0);
+
+    b.update(STEP);
+    expect(b.state).toBe('walk');
+    expect(b.heroDamageDealt).toBe(dmgAfterWave);
+    expect(b.runFightElapsed).toBe(elapsedAfterWave);
+
+    guard = 0;
+    while (b.state !== 'fight' && guard < 40) {
+      b.update(STEP);
+      guard += 1;
+    }
+    expect(b.state).toBe('fight');
+    expect(b.encounterId).toBe(2);
+    expect(b.heroDamageDealt).toBeGreaterThanOrEqual(dmgAfterWave);
+    expect(b.runFightElapsed).toBeGreaterThanOrEqual(elapsedAfterWave);
+
+    guard = 0;
+    while (b.heroDamageDealt <= dmgAfterWave && b.state === 'fight' && guard < 400) {
+      b.update(STEP);
+      guard += 1;
+    }
+    expect(b.heroDamageDealt).toBeGreaterThan(dmgAfterWave);
+    expect(b.runFightElapsed).toBeGreaterThan(elapsedAfterWave);
   });
 });
 
