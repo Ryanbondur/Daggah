@@ -75,13 +75,28 @@ export function bestSetPieceCount(gear: Gear): number {
 export interface GearCombatReadoutOpts {
   /** Equipped gear; used for set-piece count. Defaults to empty. */
   gear?: Gear;
+  /** Camp plaque: Combat Power only. Full stats stay on the Hero sheet. */
+  compact?: boolean;
 }
 
 /**
- * Compact Gear-tab combat readout: Combat Power + primary combat stats + secondary grid
- * from {@link computeHero}. Tap any stat for a one-line tip. Full list stays on Hero.
+ * Gear-tab combat readout from {@link computeHero}.
+ * Camp uses `{ compact: true }` and shows Combat Power only.
+ * The full primary + secondary grid stays available for tests and the Hero sheet.
  */
 export function gearCombatReadoutHtml(totals: HeroTotals, opts: GearCombatReadoutOpts = {}): string {
+  const power = cell({
+    className: 'gcr-power',
+    label: 'Combat Power',
+    value: fmt(totals.cp),
+    tip: POWER_HINT,
+  });
+  if (opts.compact) {
+    return `<div class="gear-combat-readout compact" role="group" aria-label="Combat Power">
+    ${power}
+  </div>`;
+  }
+
   const primary = PRIMARY.map((key) =>
     cell({
       className: 'gcr-stat',
@@ -119,12 +134,7 @@ export function gearCombatReadoutHtml(totals: HeroTotals, opts: GearCombatReadou
   }).join('');
 
   return `<div class="gear-combat-readout" role="group" aria-label="Combat power and key stats">
-    ${cell({
-      className: 'gcr-power',
-      label: 'Combat Power',
-      value: fmt(totals.cp),
-      tip: POWER_HINT,
-    })}
+    ${power}
     <div class="gcr-stats">${primary}</div>
     <div class="gcr-secondary">${secondary}</div>
   </div>`;

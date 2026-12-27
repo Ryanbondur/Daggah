@@ -1,4 +1,4 @@
-import type { PlaystyleId } from '../data/types';
+import type { PlaystyleId, SkillId } from '../data/types';
 import type { ClanLeaderboardEntry } from '../game/clan';
 import type { ClanBoardSource } from '../game/clanBoardClient';
 import type { Game } from '../game/game';
@@ -7,7 +7,7 @@ export type Tab = 'camp' | 'skill' | 'adventure' | 'clan';
 /** Sub-views inside the Clan tab. */
 export type ClanPane = 'hall' | 'board' | 'town';
 /** Sections inside Clan → Hall (menus within the hall menu). */
-export type ClanHallSection = 'overview' | 'battle' | 'roster' | 'season';
+export type ClanHallSection = 'overview' | 'battle' | 'roster' | 'season' | 'manage';
 /** Camp home: gear paper doll or Daily Shop (one-tap from main loop). */
 export type CampPane = 'gear' | 'shop';
 /** Adventure difficulty strip: Normal acts vs Ascended Nightscar. */
@@ -34,6 +34,12 @@ export interface UIContext {
   skillStyle: PlaystyleId;
   /** Skill bar slot index selected for swap (Skill tab). */
   skillBarFocus: number | null;
+  /** Skill row selected in the list (its primary action acts on this skill). */
+  skillSelected: SkillId | null;
+  /** True while the playstyle choices are expanded. */
+  skillStyleOpen: boolean;
+  /** True while the Create-a-clan form is expanded on an empty hall. */
+  clanCreateOpen: boolean;
   /** Cached live clan season board (null until first fetch). */
   clanBoardLive: ClanLeaderboardEntry[] | null;
   clanBoardSource: ClanBoardSource;

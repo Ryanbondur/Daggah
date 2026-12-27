@@ -177,9 +177,9 @@ describe('cast skill bar CSS', () => {
   });
 
   it('recolors the original battle icon green/red with AUTO only in the cost label', () => {
-    expect(css).toMatch(/\.battle-btn\.fighting\.auto-on::before\s*\{[^}]*#2fbf3a/s);
-    expect(css).toMatch(/\.battle-btn\.fighting\.auto-off::before\s*\{[^}]*#e03a28/s);
-    expect(css).toMatch(/mix-blend-mode:\s*color/);
+    expect(css).toMatch(/\.battle-btn\.fighting\.auto-on \.frame-img\s*\{[^}]*hue-rotate\(62deg\)/s);
+    expect(css).toMatch(/\.battle-btn\.fighting\.auto-off \.frame-img\s*\{[^}]*hue-rotate\(-35deg\)/s);
+    expect(css).not.toMatch(/mix-blend-mode:\s*color/);
     expect(css).not.toMatch(/\.auto-face/);
   });
 

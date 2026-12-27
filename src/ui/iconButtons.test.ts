@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CLASS_PLAYSTYLES } from '../data/skills';
 import { Game } from '../game/game';
@@ -27,23 +29,41 @@ function ctx(game: Game): UIContext {
 }
 
 describe('gear round buttons', () => {
-  it('names Arsenal, Bag, Hero, and Settings', () => {
+  it('keeps three round buttons: Arsenal, Bag, Shop', () => {
     const html = renderCamp(ctx(new Game(memoryStorage())));
     expect(html).toContain('aria-label="Arsenal"');
     expect(html).toContain('title="Arsenal"');
     expect(html).not.toContain('round-cap');
-    expect(html).toContain(ICON.anvil);
+    expect(html).toContain('ui/anvil.webp');
     expect(html).toContain('aria-label="Bag"');
     expect(html).toContain('title="Bag"');
-    expect(html).toContain(ICON.bag);
-    expect(html).toContain('aria-label="Hero"');
-    expect(html).toContain(ICON.hero);
-    expect(html).toContain('aria-label="Settings"');
-    expect(html).toContain(ICON.settings);
+    expect(html).toContain('ui/bag.webp');
+    expect(html).toContain('aria-label="Shop"');
+    expect(html).toContain('data-pane="shop"');
+    expect(html).toContain('ui/shop.webp');
+    expect(html.match(/class="round-btn[ "]/g)).toHaveLength(3);
+    expect(html).not.toContain('aria-label="Hero"');
+    expect(html).not.toContain('aria-label="Settings"');
     expect(html).not.toContain('aria-label="Last fight"');
   });
 
-  it('labels the last-fight button and keeps the fight title in the tooltip', () => {
+  it('puts Hero on the portrait and Settings on the HUD cog', () => {
+    const ui = readFileSync(resolve(import.meta.dirname, './index.ts'), 'utf8');
+    expect(ui).toMatch(/type="button" class="avatar" data-action="hero"/);
+    expect(ui).toMatch(/class="hud-cog" data-action="settings"/);
+  });
+
+  it('shows the quest chain step and the camp chest under the gear grid', () => {
+    const game = new Game(memoryStorage());
+    const html = renderCamp(ctx(game));
+    expect(html).toContain('class="quest-strip');
+    expect(html).toContain('data-action="quest-hub"');
+    expect(html).toContain('data-action="camp-chest"');
+    expect(html).toContain('ui/quest-hub.webp');
+    expect(html).toContain('ui/chest.webp');
+  });
+
+  it('lists Last fight as a row on Adventure and keeps the fight title in the tooltip', () => {
     const game = new Game(memoryStorage());
     game.lastFight = {
       kind: 'stage',
@@ -55,11 +75,18 @@ describe('gear round buttons', () => {
       koOrder: [],
       loot: [],
     };
-    const html = renderCamp(ctx(game));
-    expect(html).toContain('aria-label="Last fight"');
+    const html = renderAdventure(ctx(game));
+    expect(html).toContain('data-action="last-fight"');
     expect(html).toContain('title="Last fight: Act 1-1 Hollow Road"');
     expect(html).not.toContain('>Recap<');
-    expect(html).toContain(ICON.swords);
+    expect(renderCamp(ctx(game))).not.toContain('Last fight');
+  });
+
+  it('captions the three Camp round buttons', () => {
+    const html = renderCamp(ctx(new Game(memoryStorage())));
+    expect(html).toContain('util-cap">Arsenal<');
+    expect(html).toContain('util-cap">Bag<');
+    expect(html).toContain('util-cap">Shop<');
   });
 
   it('uses a swap glyph and Kits label when Arsenal is off', () => {
@@ -68,9 +95,9 @@ describe('gear round buttons', () => {
     const html = renderCamp(ctx(game));
     expect(html).toContain('aria-label="Gear kits"');
     expect(html).toContain('title="Gear kits"');
-    expect(html).not.toContain('>Kits<');
+    expect(html).toContain('util-cap">Kits<');
     expect(html).toContain(ICON.swap);
-    expect(html).not.toContain(ICON.anvil);
+    expect(html).not.toContain('ui/anvil.webp');
   });
 });
 
@@ -89,14 +116,12 @@ describe('icon glyphs', () => {
 });
 
 describe('other icon buttons', () => {
-  it('names the primary skill star and the Arsenal chip', () => {
+  it('names the primary skill star and the Camp Arsenal button', () => {
     const game = new Game(memoryStorage());
     const skills = renderSkill(ctx(game));
     expect(skills).toContain('title="Primary skill"');
     expect(skills).toContain('aria-label="Primary skill"');
     expect(skills).toContain('title="Empty skill slot"');
-    const adventure = renderAdventure(ctx(game));
-    expect(adventure).toContain('aria-label="Arsenal"');
-    expect(adventure).toContain(ICON.anvil);
+    expect(renderCamp(ctx(game))).toContain('aria-label="Arsenal"');
   });
 });
