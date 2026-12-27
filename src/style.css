@@ -152,8 +152,8 @@ button {
 }
 /*
   Standout drop sits on the battlefield floor, using the same item art as
-  inventory slots. Soft white halo, no label or CP, pointer-events none so it
-  never steals skill / HUD taps. Portrait: rest on the stage ground line.
+  inventory slots. Soft white halo, no label or CP. Click bags the piece.
+  Portrait: rest on the stage ground line.
   Landscape: sit on the visible lane above the overlaid HUD strip.
 */
 .floor-drop {
@@ -164,9 +164,10 @@ button {
   height: min(16%, 50px);
   transform: translateX(-50%);
   z-index: 3;
-  pointer-events: none;
+  pointer-events: auto;
   display: grid;
   place-items: center;
+  cursor: pointer;
 }
 .floor-drop[hidden] {
   display: none !important;
