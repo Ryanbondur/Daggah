@@ -146,6 +146,57 @@ describe('raid duel API (PGlite)', () => {
     expect((await poor.json()).error).toBe('gold_low');
   });
 
+  it('seats AI when no other human is queued', async () => {
+    const a = await register('raid_ai_solo');
+    const gold0 = 40_000;
+    await seedSave(a.userId, { gold: gold0, clanCode: 'SOLO01' });
+
+    const queued = await postRaid(a.token, { action: 'enqueue' });
+    expect(queued.status).toBe(200);
+    const queuedBody = (await queued.json()) as { status: string };
+    expect(queuedBody.status).toBe('queued');
+
+    await sql(
+      `update raid_duel_queue set created_at = now() - interval '7 seconds' where user_id = $1`,
+      [a.userId],
+    );
+    const polled = await postRaid(a.token, { action: 'poll' });
+    expect(polled.status).toBe(200);
+    const matched = (await polled.json()) as {
+      status: string;
+      match?: {
+        matchId: string;
+        opponent: { userId: string; name: string };
+        accepted: { you: boolean; opponent: boolean };
+      };
+    };
+    expect(matched.status).toBe('matched');
+    expect(matched.match?.opponent.name).toBe('Raid AI');
+    expect(matched.match?.opponent.userId.startsWith('ai:')).toBe(true);
+    expect(matched.match?.accepted.opponent).toBe(true);
+
+    const matchId = matched.match!.matchId;
+    const acc = await postRaid(a.token, { action: 'accept', matchId });
+    expect(acc.status).toBe(200);
+    const accBody = (await acc.json()) as { status: string; gold: number };
+    expect(accBody.status).toBe('active');
+
+    for (const phase of ['race', 'raid'] as const) {
+      const res = await postRaid(a.token, { action: 'report-phase', matchId, phase });
+      expect(res.status).toBe(200);
+      if (phase === 'raid') {
+        const body = (await res.json()) as {
+          status: string;
+          gold?: number;
+          payout?: { refunded: boolean; systemPaid: number };
+        };
+        expect(['settled', 'void']).toContain(body.status);
+        expect(body.payout?.systemPaid ?? 0).toBe(0);
+        expect(await readGold(a.userId)).toBe(gold0);
+      }
+    }
+  });
+
   it('matches two players, escrows, settles with money conservation', async () => {
     const a = await register('raid_alice');
     const b = await register('raid_bob');

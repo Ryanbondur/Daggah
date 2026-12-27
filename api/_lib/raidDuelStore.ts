@@ -2,8 +2,12 @@
  * Postgres-backed Raid Duel queue + matches.
  */
 import {
+  RAID_DUEL_AI_FILL_S,
+  RAID_DUEL_AI_NAME,
+  RAID_DUEL_QUEUE_STALE_S,
   RAID_DUEL_QUEUE_TIMEOUT_S,
   RAID_DUEL_REPORT_GRACE_S,
+  isRaidDuelAiUserId,
   raidDuelCpBand,
   raidDuelTicketsCompatible,
   rematchPayoutMul,
@@ -129,12 +133,69 @@ export async function upsertRaidQueue(input: {
 }
 
 export async function pruneStaleRaidQueue(nowMs = Date.now()): Promise<number> {
-  const cutoff = new Date(nowMs - RAID_DUEL_QUEUE_TIMEOUT_S * 1000).toISOString();
+  // Keep tickets through the human-search window so poll can seat AI.
+  // Only drop abandoned rows after the client has stopped polling.
+  const cutoff = new Date(nowMs - RAID_DUEL_QUEUE_STALE_S * 1000).toISOString();
   const rows = await sql<{ user_id: string }>(
     `delete from raid_duel_queue where created_at < $1::timestamptz returning user_id`,
     [cutoff],
   );
   return rows.length;
+}
+
+function raidDuelAiKitJson(playerKitJson: string, aiUserId: string): string {
+  try {
+    const kit = JSON.parse(playerKitJson) as Record<string, unknown>;
+    if (kit && typeof kit === 'object' && !Array.isArray(kit)) {
+      return JSON.stringify({
+        ...kit,
+        userId: aiUserId,
+        name: RAID_DUEL_AI_NAME,
+        clanCode: '',
+      });
+    }
+  } catch {
+    /* fall through to the original kit blob */
+  }
+  return playerKitJson;
+}
+
+async function formAiRaidMatch(ticket: RaidQueueRow): Promise<RaidMatchRow | null> {
+  const claimed = await sql<{ user_id: string }>(
+    `delete from raid_duel_queue where user_id = $1 returning user_id`,
+    [ticket.user_id],
+  );
+  if (!claimed[0]) return null;
+
+  const id = `rdm_${randomUUID().replace(/-/g, '').slice(0, 18)}`;
+  const aiUserId = `ai:${id}`;
+  const seed = seedFromBytes();
+  const band = raidDuelCpBand(0);
+  const bandLabel = `${matchBandTitle(band)} ${band.label}`;
+  const aiKit = raidDuelAiKitJson(ticket.kit_json, aiUserId);
+
+  const rows = await sql<RaidMatchRow>(
+    `insert into raid_duel_matches
+       (id, seed, status, band_label, user_a, user_b, name_a, name_b,
+        clan_a, clan_b, cp_a, cp_b, kit_a, kit_b, same_clan, accepted_b, created_at)
+     values ($1,$2,'pending_accept',$3,$4,$5,$6,$7,$8,'',$9,$10,$11,$12,false,true, now())
+     returning ${MATCH_COLS}`,
+    [
+      id,
+      seed,
+      bandLabel,
+      ticket.user_id,
+      aiUserId,
+      ticket.display_name,
+      RAID_DUEL_AI_NAME,
+      ticket.clan_code || '',
+      ticket.cp,
+      ticket.cp,
+      ticket.kit_json,
+      aiKit,
+    ],
+  );
+  return rows[0] ?? null;
 }
 
 export async function findActiveRaidMatch(userId: string): Promise<RaidMatchRow | null> {
@@ -176,10 +237,6 @@ export async function tryFormRaidMatch(userId: string, nowMs = Date.now()): Prom
   if (!ticket) return { match: null, ticket: null, cancelledEmpty: false };
 
   const waitS = waitSeconds(ticket.created_at, nowMs);
-  if (waitS >= RAID_DUEL_QUEUE_TIMEOUT_S) {
-    await removeRaidQueue(userId);
-    return { match: null, ticket: null, cancelledEmpty: true };
-  }
 
   const peers = await sql<RaidQueueRow>(
     `select user_id, ticket_id, display_name, clan_code, cp, kit_json, created_at
@@ -194,9 +251,12 @@ export async function tryFormRaidMatch(userId: string, nowMs = Date.now()): Prom
   };
 
   let partner: RaidQueueRow | null = null;
+  let liveHumans = 0;
   for (const p of peers) {
     const peerWait = waitSeconds(p.created_at, nowMs);
-    if (peerWait >= RAID_DUEL_QUEUE_TIMEOUT_S) continue;
+    if (peerWait >= RAID_DUEL_QUEUE_STALE_S) continue;
+    liveHumans += 1;
+    if (partner) continue;
     if (
       raidDuelTicketsCompatible(selfSnap, {
         userId: p.user_id,
@@ -205,12 +265,16 @@ export async function tryFormRaidMatch(userId: string, nowMs = Date.now()): Prom
       })
     ) {
       partner = p;
-      break;
     }
   }
 
   if (!partner) {
-    return { match: null, ticket, cancelledEmpty: false };
+    const aiAfterS = liveHumans === 0 ? RAID_DUEL_AI_FILL_S : RAID_DUEL_QUEUE_TIMEOUT_S;
+    if (waitS >= aiAfterS) {
+      const aiMatch = await formAiRaidMatch(ticket);
+      if (aiMatch) return { match: aiMatch, ticket: null, cancelledEmpty: false };
+    }
+    return { match: null, ticket: await getRaidQueue(userId), cancelledEmpty: false };
   }
 
   // Ensure neither already in an active match.
@@ -506,10 +570,13 @@ export async function recordPairFight(
 export function payoutMulForMatch(opts: {
   sameClan: boolean;
   priorFights: number;
+  vsAi?: boolean;
 }): number {
-  if (opts.sameClan) return 0;
+  if (opts.vsAi || opts.sameClan) return 0;
   return rematchPayoutMul(opts.priorFights);
 }
+
+export { isRaidDuelAiUserId };
 
 /** Forfeit / timeout helpers. */
 export async function markForfeit(matchId: string, userId: string): Promise<RaidMatchRow | null> {

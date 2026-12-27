@@ -38,6 +38,7 @@ import {
   markForfeit,
   matchHasSettleMarker,
   matchTimedOut,
+  isRaidDuelAiUserId,
   payoutMulForMatch,
   pruneStaleRaidQueue,
   publicRaidMatch,
@@ -394,8 +395,13 @@ async function settleRaidMatch(
     return json({ ok: true, status: 'void', hint: 'Invalid kits; escrow refunded.' });
   }
 
-  const prior = await rematchFightCount(match.user_a, match.user_b);
-  let payoutMul = payoutMulForMatch({ sameClan: match.same_clan, priorFights: prior });
+  const vsAi = isRaidDuelAiUserId(match.user_a) || isRaidDuelAiUserId(match.user_b);
+  const prior = vsAi ? 0 : await rematchFightCount(match.user_a, match.user_b);
+  let payoutMul = payoutMulForMatch({
+    sameClan: match.same_clan,
+    priorFights: prior,
+    vsAi,
+  });
 
   let winnerUserId: string | null = null;
   let aScore = 0;
@@ -471,7 +477,7 @@ async function settleRaidMatch(
     refundSides: refundSidesFor(match),
   });
 
-  await recordPairFight(match.user_a, match.user_b, matchId);
+  if (!vsAi) await recordPairFight(match.user_a, match.user_b, matchId);
 
   await finalizeMatch(matchId, {
     status: voidRefund ? 'void' : 'settled',
@@ -797,6 +803,10 @@ export async function POST(request: Request): Promise<Response> {
         return json({ error: 'not_active', hint: 'Accept the match first.' }, 400);
       }
       await recordPhaseReport(matchId, user.id, phase);
+      const opponentId = match.user_a === user.id ? match.user_b : match.user_a;
+      if (isRaidDuelAiUserId(opponentId)) {
+        await recordPhaseReport(matchId, opponentId, phase);
+      }
       const done = await bothPhasesDone(matchId);
       if (done) {
         return settleRaidMatch(matchId, { viewerUserId: user.id });

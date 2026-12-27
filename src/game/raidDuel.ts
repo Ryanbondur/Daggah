@@ -20,8 +20,24 @@ export const RAID_DUEL_STAKE_CAP = 12_000;
 /** Fraction of escrow destroyed (not paid to winner). */
 export const RAID_DUEL_BURN_RATE = 0.1;
 
-/** Empty live queue cancel (no AI stake match). */
+/**
+ * Wait this long for a human peer. After that, or sooner when nobody else is
+ * queued, the server seats an AI opponent instead of cancelling the ticket.
+ */
 export const RAID_DUEL_QUEUE_TIMEOUT_S = 55;
+
+/** Empty-queue AI fill. Long enough for a second human to enqueue, short enough to start the duel. */
+export const RAID_DUEL_AI_FILL_S = 6;
+
+/** Abandoned tickets (client stopped polling) are pruned after this. */
+export const RAID_DUEL_QUEUE_STALE_S = 180;
+
+export const RAID_DUEL_AI_USER_PREFIX = 'ai:';
+export const RAID_DUEL_AI_NAME = 'Raid AI';
+
+export function isRaidDuelAiUserId(userId: string | null | undefined): boolean {
+  return typeof userId === 'string' && userId.startsWith(RAID_DUEL_AI_USER_PREFIX);
+}
 
 /** Silent side forfeits after this grace with no phase report. */
 export const RAID_DUEL_REPORT_GRACE_S = 90;

@@ -2486,6 +2486,13 @@ var RAID_DUEL_STAKE_FLOOR = 2e3;
 var RAID_DUEL_STAKE_CAP = 12e3;
 var RAID_DUEL_BURN_RATE = 0.1;
 var RAID_DUEL_QUEUE_TIMEOUT_S = 55;
+var RAID_DUEL_AI_FILL_S = 6;
+var RAID_DUEL_QUEUE_STALE_S = 180;
+var RAID_DUEL_AI_USER_PREFIX = "ai:";
+var RAID_DUEL_AI_NAME = "Raid AI";
+function isRaidDuelAiUserId(userId) {
+  return typeof userId === "string" && userId.startsWith(RAID_DUEL_AI_USER_PREFIX);
+}
 var RAID_DUEL_REPORT_GRACE_S = 90;
 var RAID_DUEL_MATCHES_DAY_CAP = 5;
 var RAID_DUEL_SYSTEM_GOLD_DAY_CAP = 4e4;
@@ -4187,12 +4194,62 @@ async function upsertRaidQueue(input) {
   return row;
 }
 async function pruneStaleRaidQueue(nowMs = Date.now()) {
-  const cutoff = new Date(nowMs - RAID_DUEL_QUEUE_TIMEOUT_S * 1e3).toISOString();
+  const cutoff = new Date(nowMs - RAID_DUEL_QUEUE_STALE_S * 1e3).toISOString();
   const rows = await sql(
     `delete from raid_duel_queue where created_at < $1::timestamptz returning user_id`,
     [cutoff]
   );
   return rows.length;
+}
+function raidDuelAiKitJson(playerKitJson, aiUserId) {
+  try {
+    const kit = JSON.parse(playerKitJson);
+    if (kit && typeof kit === "object" && !Array.isArray(kit)) {
+      return JSON.stringify({
+        ...kit,
+        userId: aiUserId,
+        name: RAID_DUEL_AI_NAME,
+        clanCode: ""
+      });
+    }
+  } catch {
+  }
+  return playerKitJson;
+}
+async function formAiRaidMatch(ticket) {
+  const claimed = await sql(
+    `delete from raid_duel_queue where user_id = $1 returning user_id`,
+    [ticket.user_id]
+  );
+  if (!claimed[0]) return null;
+  const id = `rdm_${randomUUID().replace(/-/g, "").slice(0, 18)}`;
+  const aiUserId = `ai:${id}`;
+  const seed = seedFromBytes();
+  const band = raidDuelCpBand(0);
+  const bandLabel = `${matchBandTitle(band)} ${band.label}`;
+  const aiKit = raidDuelAiKitJson(ticket.kit_json, aiUserId);
+  const rows = await sql(
+    `insert into raid_duel_matches
+       (id, seed, status, band_label, user_a, user_b, name_a, name_b,
+        clan_a, clan_b, cp_a, cp_b, kit_a, kit_b, same_clan, accepted_b, created_at)
+     values ($1,$2,'pending_accept',$3,$4,$5,$6,$7,$8,'',$9,$10,$11,$12,false,true, now())
+     returning ${MATCH_COLS}`,
+    [
+      id,
+      seed,
+      bandLabel,
+      ticket.user_id,
+      aiUserId,
+      ticket.display_name,
+      RAID_DUEL_AI_NAME,
+      ticket.clan_code || "",
+      ticket.cp,
+      ticket.cp,
+      ticket.kit_json,
+      aiKit
+    ]
+  );
+  return rows[0] ?? null;
 }
 async function findActiveRaidMatch(userId) {
   const rows = await sql(
@@ -4224,10 +4281,6 @@ async function tryFormRaidMatch(userId, nowMs = Date.now()) {
   const ticket = await getRaidQueue(userId);
   if (!ticket) return { match: null, ticket: null, cancelledEmpty: false };
   const waitS = waitSeconds(ticket.created_at, nowMs);
-  if (waitS >= RAID_DUEL_QUEUE_TIMEOUT_S) {
-    await removeRaidQueue(userId);
-    return { match: null, ticket: null, cancelledEmpty: true };
-  }
   const peers = await sql(
     `select user_id, ticket_id, display_name, clan_code, cp, kit_json, created_at
      from raid_duel_queue where user_id <> $1 order by created_at asc limit 40`,
@@ -4239,20 +4292,27 @@ async function tryFormRaidMatch(userId, nowMs = Date.now()) {
     waitS
   };
   let partner = null;
+  let liveHumans = 0;
   for (const p of peers) {
     const peerWait = waitSeconds(p.created_at, nowMs);
-    if (peerWait >= RAID_DUEL_QUEUE_TIMEOUT_S) continue;
+    if (peerWait >= RAID_DUEL_QUEUE_STALE_S) continue;
+    liveHumans += 1;
+    if (partner) continue;
     if (raidDuelTicketsCompatible(selfSnap, {
       userId: p.user_id,
       cp: Number(p.cp) || 0,
       waitS: peerWait
     })) {
       partner = p;
-      break;
     }
   }
   if (!partner) {
-    return { match: null, ticket, cancelledEmpty: false };
+    const aiAfterS = liveHumans === 0 ? RAID_DUEL_AI_FILL_S : RAID_DUEL_QUEUE_TIMEOUT_S;
+    if (waitS >= aiAfterS) {
+      const aiMatch = await formAiRaidMatch(ticket);
+      if (aiMatch) return { match: aiMatch, ticket: null, cancelledEmpty: false };
+    }
+    return { match: null, ticket: await getRaidQueue(userId), cancelledEmpty: false };
   }
   const busyA = await findActiveRaidMatch(ticket.user_id);
   const busyB = await findActiveRaidMatch(partner.user_id);
@@ -4457,7 +4517,7 @@ async function recordPairFight(userA, userB, matchId) {
   });
 }
 function payoutMulForMatch(opts) {
-  if (opts.sameClan) return 0;
+  if (opts.vsAi || opts.sameClan) return 0;
   return rematchPayoutMul(opts.priorFights);
 }
 async function markForfeit(matchId, userId) {
@@ -4763,8 +4823,13 @@ async function settleRaidMatch(matchId, opts = {}) {
     if (voided) return settledMatchResponse(voided, opts.viewerUserId);
     return json({ ok: true, status: "void", hint: "Invalid kits; escrow refunded." });
   }
-  const prior = await rematchFightCount(match.user_a, match.user_b);
-  let payoutMul = payoutMulForMatch({ sameClan: match.same_clan, priorFights: prior });
+  const vsAi = isRaidDuelAiUserId(match.user_a) || isRaidDuelAiUserId(match.user_b);
+  const prior = vsAi ? 0 : await rematchFightCount(match.user_a, match.user_b);
+  let payoutMul = payoutMulForMatch({
+    sameClan: match.same_clan,
+    priorFights: prior,
+    vsAi
+  });
   let winnerUserId = null;
   let aScore = 0;
   let bScore = 0;
@@ -4817,7 +4882,7 @@ async function settleRaidMatch(matchId, opts = {}) {
     voidRefund,
     refundSides: refundSidesFor(match)
   });
-  await recordPairFight(match.user_a, match.user_b, matchId);
+  if (!vsAi) await recordPairFight(match.user_a, match.user_b, matchId);
   await finalizeMatch(matchId, {
     status: voidRefund ? "void" : "settled",
     winnerUserId,
@@ -5114,6 +5179,10 @@ async function POST(request) {
         return json({ error: "not_active", hint: "Accept the match first." }, 400);
       }
       await recordPhaseReport(matchId, user.id, phase);
+      const opponentId = match.user_a === user.id ? match.user_b : match.user_a;
+      if (isRaidDuelAiUserId(opponentId)) {
+        await recordPhaseReport(matchId, opponentId, phase);
+      }
       const done = await bothPhasesDone(matchId);
       if (done) {
         return settleRaidMatch(matchId, { viewerUserId: user.id });
