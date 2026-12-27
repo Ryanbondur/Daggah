@@ -153,4 +153,58 @@ describe('Game floor drop presentation', () => {
     expect(game.save.pending.some((i) => i.id === drop!.id)).toBe(false);
     expect(game.floorDrop?.id === drop!.id).toBe(false);
   });
+
+  it('bags a clicked dungeon floor drop without queuing the compare popup', () => {
+    const game = gearedWarrior(21);
+    const dungeon = ACTS[0]!.dungeon!;
+    expect(game.startDungeon(dungeon.id)).toBe(true);
+
+    let drop: Item | null = null;
+    for (let i = 0; i < 4000; i++) {
+      game.tick(0.25);
+      if (game.floorDrop) {
+        drop = game.floorDrop;
+        break;
+      }
+      if (!game.battle) break;
+    }
+    expect(drop).not.toBeNull();
+    expect(game.save.pending.some((i) => i.id === drop!.id)).toBe(false);
+
+    expect(game.pickupFloorDrop()).toBe(true);
+    expect(game.save.bag.some((i) => i.id === drop!.id)).toBe(true);
+    expect(game.save.pending.some((i) => i.id === drop!.id)).toBe(false);
+    expect(game.floorDrop?.id === drop!.id).toBe(false);
+
+    let resultLoot: Item[] | null = null;
+    game.on((e) => {
+      if (e.t === 'result' && e.result.kind === 'dungeon') resultLoot = e.result.loot;
+    });
+    for (let i = 0; i < 8000 && game.battle; i++) game.tick(0.25);
+    expect(game.battle).toBeNull();
+    expect(resultLoot).not.toBeNull();
+    expect(resultLoot!.some((i) => i.id === drop!.id)).toBe(false);
+    expect(game.save.bag.some((i) => i.id === drop!.id)).toBe(true);
+    expect(game.save.pending.some((i) => i.id === drop!.id)).toBe(false);
+  });
+
+  it('bags a clicked stage floor drop and leaves it out of pending', () => {
+    const game = gearedWarrior(44);
+    game.save.settings.repeatStage = true;
+    game.startBattle();
+    let drop: Item | null = null;
+    for (let i = 0; i < 8000; i++) {
+      game.tick(0.25);
+      if (game.floorDrop) {
+        drop = game.floorDrop;
+        break;
+      }
+    }
+    expect(drop).not.toBeNull();
+    expect(game.save.pending.some((i) => i.id === drop!.id)).toBe(true);
+    expect(game.pickupFloorDrop()).toBe(true);
+    expect(game.save.bag.some((i) => i.id === drop!.id)).toBe(true);
+    expect(game.save.pending.some((i) => i.id === drop!.id)).toBe(false);
+    expect(game.floorDrop?.id === drop!.id).toBe(false);
+  });
 });

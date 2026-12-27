@@ -301,7 +301,7 @@ export function mountUI(
     <section id="stage">
       <div id="phaser"></div>
       <div class="stage-vignette"></div>
-      <div id="floor-drop" class="floor-drop" hidden aria-hidden="true"></div>
+      <button type="button" id="floor-drop" class="floor-drop" hidden aria-hidden="true" data-action="pickup-floor-drop"></button>
       <div class="stage-chrome">
         <div class="plate">
           <button type="button" class="avatar" data-action="hero" aria-label="Hero stats" title="Hero stats" style="${portraitFallbackStyle(game.save.heroClass)}">${portraitImg(game.save.heroClass, { id: 'hero-avatar' })}</button>
@@ -1035,8 +1035,10 @@ export function mountUI(
       if (floorDropId) {
         host.hidden = true;
         host.setAttribute('aria-hidden', 'true');
+        host.removeAttribute('aria-label');
         host.replaceChildren();
         host.className = 'floor-drop';
+        delete host.dataset.itemId;
         floorDropId = null;
       }
       return;
@@ -1045,6 +1047,7 @@ export function mountUI(
     floorDropId = item.id;
     host.hidden = false;
     host.setAttribute('aria-hidden', 'false');
+    host.setAttribute('aria-label', `Pick up ${item.name}`);
     host.className = `floor-drop r-${item.rarity}`;
     host.dataset.itemId = item.id;
     host.innerHTML = safeImg(itemIcon(item), {
@@ -1052,7 +1055,7 @@ export function mountUI(
       fallback: 'icon',
       width: 96,
       height: 96,
-      alt: item.name,
+      alt: '',
     });
   }
 
@@ -1292,6 +1295,9 @@ export function mountUI(
     }
     const d = el.dataset;
     switch (d.action) {
+      case 'pickup-floor-drop':
+        game.pickupFloorDrop();
+        break;
       case 'stat-tip':
         showGearStatTip(el, d.tip ?? '');
         break;

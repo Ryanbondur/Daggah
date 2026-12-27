@@ -542,6 +542,8 @@ interface DungeonCtx {
   dungeon: DungeonDef;
   loot: Item[];
   xp: number;
+  /** Floor drops the player clicked into the bag during this run. */
+  picked?: Item[];
   /** Ascended Nightscar run (premium seal cost + ascended tables). */
   ascended?: boolean;
   /** Clan Raid boss — seals/fragments only, no gear drops. */
@@ -1189,6 +1191,44 @@ export class Game {
     return null;
   }
 
+  /**
+   * Click-pickup for the floor drop: bag it immediately with no compare queue.
+   * Unclicked loot still uses the existing pending / result-sheet flow.
+   */
+  pickupFloorDrop(): boolean {
+    const item = this.floorDrop;
+    if (!item) return false;
+    if (this.mode === 'dungeon' && this.dungeonCtx && !this.dungeonCtx.clanRaid) {
+      const idx = this.dungeonCtx.loot.findIndex((i) => i.id === item.id);
+      if (idx < 0) return false;
+      this.dungeonCtx.loot.splice(idx, 1);
+      (this.dungeonCtx.picked ??= []).push(item);
+      this.storeClickedDrop(item);
+      return true;
+    }
+    if (this.mode === 'stage' && this.save.pending.some((i) => i.id === item.id)) {
+      this.save.pending = this.save.pending.filter((i) => i.id !== item.id);
+      this.storeClickedDrop(item);
+      return true;
+    }
+    return false;
+  }
+
+  /** Bag a clicked floor drop. Full bags salvage, matching Keep in bag. */
+  private storeClickedDrop(item: Item): void {
+    if (this.save.bag.length >= BAG_CAP) {
+      this.applySalvage(item);
+      this.toast('Bag full: item salvaged', 'info');
+    } else {
+      this.save.bag.push(item);
+    }
+    this.changed();
+  }
+
+  private dungeonRunLoot(ctx: DungeonCtx): Item[] {
+    return [...(ctx.picked ?? []), ...ctx.loot];
+  }
+
   get bg() {
     if (this.mode === 'pvp') return 'clan';
     if (this.battle) return this.battle.run.bg;
@@ -1308,6 +1348,7 @@ export class Game {
       this.dungeonCtx = null;
       const clanDice = ctx.clanDungeonRaid ? this.settleClanDungeonLoot(ctx.loot) : null;
       const failLoot = ctx.clanRaid ? [] : clanDice ? clanDice.kept : ctx.loot;
+      const fightLoot = ctx.clanRaid ? [] : [...(ctx.picked ?? []), ...failLoot];
       const failNote = ctx.clanRaid
         ? 'Out of lives. No seals this attempt.'
         : ctx.clanDungeonRaid
@@ -1317,7 +1358,7 @@ export class Game {
         kind: ctx.clanRaid ? 'clanRaid' : 'dungeon',
         title: ctx.clanRaid ? 'Clan Raid - Failed' : `${ctx.dungeon.name} - Failed`,
         success: false,
-        loot: failLoot,
+        loot: fightLoot,
         note: failNote,
       });
       this.endRun();
@@ -1481,11 +1522,12 @@ export class Game {
     rec.cleared = true;
     rec.clears += 1;
     this.save.dungeons[ctx.dungeon.id] = rec;
-    this.resolveNightscarPity(ctx.dungeon, ctx.loot);
+    this.resolveNightscarPity(ctx.dungeon, this.dungeonRunLoot(ctx));
     this.bumpDaily('dungeons');
     this.advanceTutorial('adventure');
     const clanDice = ctx.clanDungeonRaid ? this.settleClanDungeonLoot(ctx.loot) : null;
     const kept = clanDice ? clanDice.kept : ctx.loot;
+    const fightLoot = [...(ctx.picked ?? []), ...kept];
     const note = ctx.clanDungeonRaid
       ? 'Each item rolled 1–100. 51+ kept. 50 and below destroyed.'
       : rec.clears === SWEEP_UNLOCK_CLEARS
@@ -1501,7 +1543,7 @@ export class Game {
       kind: 'dungeon',
       title: `${ctx.dungeon.name} - Cleared`,
       success: true,
-      loot: kept,
+      loot: fightLoot,
       note,
     });
     this.dungeonCtx = null;
