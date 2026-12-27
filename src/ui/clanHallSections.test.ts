@@ -63,6 +63,8 @@ describe('clan hall sections', () => {
     expect(battle).toContain('data-action="clan-queue"');
     expect(battle).toContain('data-action="clan-practice"');
     expect(battle).toContain('Start Clan Raid');
+    expect(battle).toContain('Start Clan Dungeon Raid');
+    expect(battle).toContain('data-action="clan-dungeon-raid"');
     expect(battle).toContain('Team CP');
     expect(battle).toContain('clan-token-line');
     expect(battle).not.toContain('Leave clan');
