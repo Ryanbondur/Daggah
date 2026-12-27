@@ -3318,6 +3318,14 @@ button {
 .raid-duel-sheet {
   background-color: #ead9b8;
   opacity: 1;
+  text-align: center;
+}
+.raid-duel-sheet h2,
+.raid-duel-sheet .body,
+.raid-duel-sheet p,
+.raid-duel-sheet .tagline {
+  text-align: center;
+  width: 100%;
 }
 .raid-duel-sheet .tagline {
   line-height: 1.35;
@@ -3325,6 +3333,17 @@ button {
 }
 .raid-duel-sheet .tagline b {
   font-weight: 800;
+}
+.raid-duel-sheet .btns {
+  justify-content: center;
+  align-items: stretch;
+  width: 100%;
+}
+.raid-duel-sheet .btns .btn,
+.raid-duel-sheet .btns .btn.tan {
+  flex: 1 1 0;
+  width: 100%;
+  max-width: 100%;
 }
 .raid-duel-sheet .btn.tan {
   color: #1c1814;

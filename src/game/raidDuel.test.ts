@@ -11,6 +11,7 @@ import {
   raidDuelBurnAmount,
   raidDuelEscrowAmount,
   raidDuelRawStake,
+  isRaidDuelAiUserId,
   raidDuelTicketsCompatible,
   raidDuelUnlocked,
   raidDuelWinnerStakeShare,
@@ -112,5 +113,13 @@ describe('CP matchmaking', () => {
         { userId: 'b', cp: 2700, waitS: 35 },
       ),
     ).toBe(true);
+  });
+});
+
+describe('AI fill ids', () => {
+  it('recognizes raid duel AI user ids', () => {
+    expect(isRaidDuelAiUserId('ai:rdm_abc')).toBe(true);
+    expect(isRaidDuelAiUserId('user-1')).toBe(false);
+    expect(isRaidDuelAiUserId('')).toBe(false);
   });
 });

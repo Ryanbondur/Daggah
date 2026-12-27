@@ -3919,7 +3919,7 @@ export function showRaidDuelQueue(ctx: UIContext): void {
         if (closed || phase !== 'queue') return;
         const polled = await g.pollRaidDuel();
         if (!polled.ok) return;
-        if (polled.status === 'cancelled') {
+        if (polled.status === 'cancelled' || polled.status === 'idle') {
           g.toast('No opponent found.', 'info');
           leave();
           return;

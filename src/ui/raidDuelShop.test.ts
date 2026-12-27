@@ -75,4 +75,12 @@ describe('Raid duel shop + Adventure entry', () => {
     expect(css).toMatch(/\.raid-duel-sheet[\s\S]*?color:\s*#1c1814/);
     expect(css).toMatch(/\.raid-duel-sheet\s*\{[^}]*background-color:\s*#ead9b8/s);
   });
+
+  it('centers raid duel sheet title, stake line, and buttons', () => {
+    const css = readFileSync(resolve(import.meta.dirname, '../style.css'), 'utf8');
+    expect(css).toMatch(/\.raid-duel-sheet\s*\{[^}]*text-align:\s*center/s);
+    expect(css).toMatch(/\.raid-duel-sheet h2,[\s\S]*?text-align:\s*center/);
+    expect(css).toMatch(/\.raid-duel-sheet \.btns\s*\{[^}]*justify-content:\s*center/s);
+    expect(css).toMatch(/\.raid-duel-sheet \.btns \.btn,[\s\S]*?flex:\s*1 1 0/);
+  });
 });
