@@ -733,10 +733,34 @@ export const CLAN_DUNGEON_RAID_DEF: DungeonDef = {
   endgame: true,
 };
 
+/** Clan Dungeon Raid 2 — prestige ladder. Drops Voidscar Vestments. */
+export const CLAN_DUNGEON_RAID_2_DEF: DungeonDef = {
+  id: 'clan-dungeon-raid-2',
+  name: 'Clan Dungeon Raid 2',
+  actId: 10,
+  glBand: [18, 20],
+  sets: ['voidscar-vestments'],
+  floors: 10,
+  endgame: true,
+};
+
+/** Clan Dungeon Raid 3 — hardest prestige ladder. Drops Eclipse Regalia. */
+export const CLAN_DUNGEON_RAID_3_DEF: DungeonDef = {
+  id: 'clan-dungeon-raid-3',
+  name: 'Clan Dungeon Raid 3',
+  actId: 10,
+  glBand: [18, 20],
+  sets: ['eclipse-regalia'],
+  floors: 10,
+  endgame: true,
+};
+
 export function getDungeon(id: string): DungeonDef {
   if (id === ASCENDED_NIGHTSCAR_DEF.id) return ASCENDED_NIGHTSCAR_DEF;
   if (id === CLAN_RAID_DEF.id) return CLAN_RAID_DEF;
   if (id === CLAN_DUNGEON_RAID_DEF.id) return CLAN_DUNGEON_RAID_DEF;
+  if (id === CLAN_DUNGEON_RAID_2_DEF.id) return CLAN_DUNGEON_RAID_2_DEF;
+  if (id === CLAN_DUNGEON_RAID_3_DEF.id) return CLAN_DUNGEON_RAID_3_DEF;
   for (const a of ACTS) if (a.dungeon?.id === id) return a.dungeon;
   throw new Error(`Unknown dungeon ${id}`);
 }

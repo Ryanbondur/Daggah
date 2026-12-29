@@ -115,6 +115,8 @@ export type SetId =
   | 'echoplate'
   | 'voidwoven'
   | 'nightscar-regalia'
+  | 'voidscar-vestments'
+  | 'eclipse-regalia'
   | 'clanforged';
 
 /** Class-locked unique-effect cape IDs (not set pieces). */

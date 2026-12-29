@@ -1551,7 +1551,7 @@ export function mountUI(
       case 'clan-dungeon-raid': {
         prefetchHeavyScene('raid');
         void withStage(() => {
-          const err = game.startClanDungeonRaid();
+          const err = game.startClanDungeonRaid(Number(d.tier) || 1);
           if (err) game.toast(err, 'bad');
           else ctx.setTab('camp');
         });

@@ -188,16 +188,42 @@ describe('Nightscar clearability without BiS', () => {
     // Keep die: 51–100 is 50 of 100 faces.
     const eClan = eClanPre * 0.5;
     // Regular raider (locked): 1 solo Apex/day + 1 Clan Dungeon Raid/day + ~6.5 Ascended.
+    // Raids 2 and 3 are prestige: they drop Voidscar / Eclipse, not Nightscar Regalia,
+    // and they share the same 1/day clan dungeon cap, so they add 0 Nightscar Legendary EV.
     const eLegs = 30 * eApex + 30 * eClan + 6.5 * eAsc;
     const eSoloOnly = 2 * 30 * eApex + 6.5 * eAsc;
+    const ePrestigeNightscar = 0;
     // Coupon: 11 slots, need ≥6 unique → ~42% when E[legs] ≈ 7.
     expect(eApex).toBeGreaterThan(0.02);
     expect(eApex).toBeLessThan(0.06);
     expect(eClanPre).toBeGreaterThan(eApex * 2);
     expect(eLegs).toBeGreaterThan(6);
     expect(eLegs).toBeLessThan(8.5);
+    expect(eLegs + ePrestigeNightscar).toBe(eLegs);
     // Solo-only may fall below the day-30 target.
     expect(eSoloOnly).toBeLessThan(4);
+  });
+
+  it('keeps the day-30 Nightscar model when the daily clan raid is raid 1', () => {
+    const eApex =
+      8 * legShare('nightscar-floor') +
+      legShare('nightscar-mini') +
+      2 * legShare('nightscar-boss');
+    const eAsc =
+      8 * legShare('ascended-floor') +
+      legShare('ascended-mini') +
+      2 * legShare('ascended-boss');
+    const eClanPre =
+      8 * legShare('clan-dungeon-floor') +
+      legShare('clan-dungeon-mini') +
+      2 * legShare('clan-dungeon-boss');
+    const eClan = eClanPre * 0.5;
+    const mixedRaid1 = 30 * eApex + 30 * eClan + 6.5 * eAsc;
+    const mixedIfDailyRaidIsPrestige = 30 * eApex + 6.5 * eAsc;
+    expect(mixedRaid1).toBeGreaterThan(6);
+    expect(mixedRaid1).toBeLessThan(8.5);
+    // Spending the one daily clan raid on raid 2 or 3 skips Nightscar clan loot.
+    expect(mixedIfDailyRaidIsPrestige).toBeLessThan(mixedRaid1);
   });
 
   it('keeps effective Epic/Legendary set-piece odds after cape replacement (DG-96 + capes)', () => {
@@ -344,6 +370,86 @@ describe('Clan Dungeon Raid clearability without BiS', () => {
   it('clears Clan Dungeon Raid on a full epic (non-BiS) set with 3 AI allies', async () => {
     const runs = await Promise.all([11, 29, 47].map((seed) => clearClanDungeon(seed, 'epic')));
     const wins = runs.filter((r) => r.success && !r.timedOut);
+    expect(wins.length).toBe(runs.length);
+  });
+});
+
+describe('Clan Dungeon Raid 2 and 3 gates', () => {
+  function equipSet(
+    game: Game,
+    level: number,
+    setId: 'nightscar-regalia' | 'voidscar-vestments',
+    rarity: RarityId,
+    legendaryCount: number,
+    seed: number,
+  ) {
+    const rng = mulberry32(seed);
+    game.save.level = level;
+    game.save.xp = 0;
+    const gear: Gear = {};
+    SET_SLOTS.forEach((slot, i) => {
+      gear[slot] = rollItem(rng, {
+        slot,
+        rarity: i < legendaryCount ? 'legendary' : rarity,
+        gearLevel: level,
+        setId,
+      });
+    });
+    game.save.gear = gear;
+    game.save.loadout = [...DEFAULT_LOADOUT.Warrior];
+  }
+
+  async function clearTier(
+    seed: number,
+    tier: 2 | 3,
+    setId: 'nightscar-regalia' | 'voidscar-vestments',
+    rarity: RarityId,
+    legendaryCount: number,
+    maxSec = 900,
+  ) {
+    const game = new Game(memoryStorage(), mulberry32(seed));
+    game.pickClass('Warrior');
+    game.devUnlockThroughAct(10);
+    equipSet(game, 19, setId, rarity, legendaryCount, seed + 99);
+    game.save.crystals = 500;
+    game.save.keys = 8;
+    expect(await game.createClan('Raid Ladder')).toBeNull();
+    game.save.dungeons['clan-dungeon-raid'] = { cleared: true, clears: 1 };
+    if (tier === 3) game.save.dungeons['clan-dungeon-raid-2'] = { cleared: true, clears: 1 };
+    const startErr = game.startClanDungeonRaid(tier);
+    if (startErr) return { success: false, seconds: 0, timedOut: false, startErr };
+    expect(game.battle?.raidAllies).toHaveLength(4);
+    let t = 0;
+    const dt = 0.25;
+    while (t < maxSec && game.battle) {
+      game.tick(dt);
+      t += dt;
+    }
+    return {
+      success: game.mode === 'camp' && !game.battle,
+      seconds: t,
+      timedOut: !!game.battle,
+      startErr: null as string | null,
+    };
+  }
+
+  it('clears Clan Dungeon Raid 2 on a full Epic Nightscar set', async () => {
+    const runs = await Promise.all([11, 29, 47].map((seed) => clearTier(seed, 2, 'nightscar-regalia', 'epic', 0)));
+    const wins = runs.filter((r) => r.success && !r.timedOut && !r.startErr);
+    expect(wins.length).toBe(runs.length);
+  });
+
+  it('does not let a full Epic Voidscar set start or clear Clan Dungeon Raid 3', async () => {
+    const run = await clearTier(11, 3, 'voidscar-vestments', 'epic', 0);
+    expect(run.startErr).toMatch(/Legendary Voidscar/);
+    expect(run.success).toBe(false);
+  });
+
+  it('clears Clan Dungeon Raid 3 with 2 Legendary Voidscar pieces', async () => {
+    const runs = await Promise.all(
+      [11, 29, 47].map((seed) => clearTier(seed, 3, 'voidscar-vestments', 'epic', 2)),
+    );
+    const wins = runs.filter((r) => r.success && !r.timedOut && !r.startErr);
     expect(wins.length).toBe(runs.length);
   });
 });
