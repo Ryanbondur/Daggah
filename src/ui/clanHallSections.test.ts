@@ -65,7 +65,11 @@ describe('clan hall hub', () => {
     expect(battle).toContain('Start Clan Raid');
     expect(battle).not.toContain('Clear Nightscar Depths (Act 10) to unlock Clan Raid.');
     expect(battle).toContain('Start Clan Dungeon Raid');
+    expect(battle).toContain('Start Clan Dungeon Raid 2');
+    expect(battle).toContain('Start Clan Dungeon Raid 3');
     expect(battle).toContain('data-action="clan-dungeon-raid"');
+    expect(battle).toContain('data-tier="2"');
+    expect(battle).toContain('data-tier="3"');
     expect(battle).toContain('Team CP');
     expect(battle).toContain('clan-token-line');
     expect(battle).not.toContain('Leave clan');

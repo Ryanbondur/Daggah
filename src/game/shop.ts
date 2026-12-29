@@ -1,4 +1,4 @@
-import { DROP_SET_IDS, SETS, filterSetsForClass, rollItem, sellValue } from '../data/gear';
+import { DROP_SET_IDS, PRESTIGE_RAID_SET_IDS, SETS, filterSetsForClass, rollItem, sellValue } from '../data/gear';
 import type { HeroClass, Item, RarityId, SetId } from '../data/types';
 import type { EnemyRole } from '../data/acts';
 import type { Rng } from './rng';
@@ -126,7 +126,9 @@ export function buildDailyOffers(
   const actUnlocked = Math.max(1, Math.min(10, Math.floor(opts.stagesCleared / 5) + 1));
   const heroClass = opts.heroClass ?? 'Warrior';
   const pool = filterSetsForClass(
-    DROP_SET_IDS.filter((id) => SETS[id].act <= actUnlocked),
+    DROP_SET_IDS.filter(
+      (id) => SETS[id].act <= actUnlocked && !(PRESTIGE_RAID_SET_IDS as readonly string[]).includes(id),
+    ),
     heroClass,
   );
   const offers: DailyShopOffer[] = [];

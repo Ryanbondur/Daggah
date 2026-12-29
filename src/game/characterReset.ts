@@ -65,6 +65,8 @@ export function resetCharacterProgress(prev: SaveData, now = Date.now()): SaveDa
     clanRaidAttemptsUsed: 0,
     clanDungeonRaidsToday: 0,
     clanDungeonPity: 0,
+    clanDungeonPity2: 0,
+    clanDungeonPity3: 0,
     gearPresets: Array.from({ length: GEAR_PRESET_COUNT }, () => null),
     tutorial: {
       everCompleted: everTut,

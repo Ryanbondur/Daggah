@@ -2059,6 +2059,30 @@ var SETS = {
       { pieces: 6, text: "Class ultimate +20% dmg" }
     ]
   },
+  "voidscar-vestments": {
+    id: "voidscar-vestments",
+    name: "Voidscar Vestments",
+    act: 10,
+    favors: "Clan Dungeon Raid 2",
+    icon: "i",
+    bonuses: [
+      { pieces: 2, text: "+12% all primary" },
+      { pieces: 4, text: "+14% Skill Power" },
+      { pieces: 6, text: "Class ultimate +24% dmg" }
+    ]
+  },
+  "eclipse-regalia": {
+    id: "eclipse-regalia",
+    name: "Eclipse Regalia",
+    act: 10,
+    favors: "Clan Dungeon Raid 3",
+    icon: "j",
+    bonuses: [
+      { pieces: 2, text: "+14% all primary" },
+      { pieces: 4, text: "+16% Skill Power" },
+      { pieces: 6, text: "Class ultimate +28% dmg" }
+    ]
+  },
   clanforged: {
     id: "clanforged",
     name: "Clanforged",
@@ -2273,6 +2297,20 @@ function computeSetEffects(gear, loadout) {
   }
   if (n("nightscar-regalia") >= 4) fx.skillPowerPct += 12;
   if (n("nightscar-regalia") >= 6) fx.ultimateDmgPct += 20;
+  if (n("voidscar-vestments") >= 2) {
+    fx.atkPct += 12;
+    fx.defPct += 12;
+    fx.hpPct += 12;
+  }
+  if (n("voidscar-vestments") >= 4) fx.skillPowerPct += 14;
+  if (n("voidscar-vestments") >= 6) fx.ultimateDmgPct += 24;
+  if (n("eclipse-regalia") >= 2) {
+    fx.atkPct += 14;
+    fx.defPct += 14;
+    fx.hpPct += 14;
+  }
+  if (n("eclipse-regalia") >= 4) fx.skillPowerPct += 16;
+  if (n("eclipse-regalia") >= 6) fx.ultimateDmgPct += 28;
   if (n("clanforged") >= 2) fx.pvpCpPct += 8;
   if (n("clanforged") >= 4) fx.tokenGainPct += 10;
   applyEquippedCapeEffects(fx, gear.cape);

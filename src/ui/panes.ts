@@ -29,7 +29,13 @@ import {
 import type { ClanMember } from '../game/clan';
 import { BRACKET_TOKEN_LOSS, BRACKET_TOKEN_WIN, bracketRangeLabel } from '../game/clanBrackets';
 import { CLAN_RAID_WEEKLY_ATTEMPTS } from '../game/clanRaid';
-import { CLAN_DUNGEON_RAID_KEY_COST } from '../game/clanDungeonRaid';
+import {
+  CLAN_DUNGEON_RAID_KEY_COST,
+  CLAN_DUNGEON_RAID_TIERS,
+  RAID2_SET_ID,
+  RAID3_LEGENDARY_GATE,
+  type ClanDungeonRaidTier,
+} from '../game/clanDungeonRaid';
 import { pityAdventureHint } from '../game/setProgress';
 import { DAILY_SHOP_SIZE, SHOP_CLAN_CHEST_DAY_CAP, SHOP_CLAN_CHEST_PRICE } from '../game/shop';
 import { HERO_CLASSES } from '../data/types';
@@ -942,28 +948,7 @@ function renderClanHallPane(ctx: UIContext): string {
       ${raidLockNote ? `<p class="menu-note">${escapeHtml(raidLockNote)}</p>` : ''}
       <button type="button" class="btn red ${raidReady ? '' : 'disabled'}" data-action="clan-raid" ${raidReady ? '' : 'aria-disabled="true"'}>Start Clan Raid</button>
     </div>`;
-  const dungeonRaid = g.clanDungeonRaidStatus();
-  const dungeonRaidReady = dungeonRaid.unlocked && dungeonRaid.raidsLeft > 0 && g.save.keys >= dungeonRaid.keyCost;
-  const dungeonRaidLockNote = !dungeonRaid.unlocked
-    ? !g.save.clan
-      ? 'Join a clan first.'
-      : 'Clear Nightscar Depths (Act 10) to unlock Clan Dungeon Raid.'
-    : dungeonRaid.raidsLeft <= 0
-      ? 'Clan Dungeon Raid already used today (1/day).'
-      : g.save.keys < dungeonRaid.keyCost
-        ? `Need ${CLAN_DUNGEON_RAID_KEY_COST} Keys.`
-        : '';
-  const dungeonRaidCard = `<div class="clan-raid-card clan-dungeon-raid-card">
-      <div class="clan-raid-head">
-        <span class="seal-ico">${ICON.seal}</span>
-        <div>
-          <b>Clan Dungeon Raid</b>
-          <span>${dungeonRaid.raidsLeft}/${dungeonRaid.raidsMax} today · ${CLAN_DUNGEON_RAID_KEY_COST} Keys · party of 4</span>
-        </div>
-      </div>
-      ${dungeonRaidLockNote ? `<p class="menu-note">${escapeHtml(dungeonRaidLockNote)}</p>` : ''}
-      <button type="button" class="btn red ${dungeonRaidReady ? '' : 'disabled'}" data-action="clan-dungeon-raid" ${dungeonRaidReady ? '' : 'aria-disabled="true"'}>Start Clan Dungeon Raid</button>
-    </div>`;
+  const dungeonRaidCards = CLAN_DUNGEON_RAID_TIERS.map((tier) => clanDungeonRaidCard(g, tier)).join('');
   const rosterStatus = missing.length
     ? `<p class="clan-warn">Missing ${missing.map((c) => escapeHtml(c)).join(', ')}</p>`
     : `<p class="clan-ok">Roster ready</p>`;
@@ -1041,7 +1026,7 @@ function renderClanHallPane(ctx: UIContext): string {
           </div>
           <p class="clan-kicker">Raid</p>
           ${raidCard}
-          ${dungeonRaidCard}
+          ${dungeonRaidCards}
           <p class="clan-kicker clan-kits-kicker">Kits</p>
           ${gearLoadoutQuickBar(ctx)}
         </section>`
@@ -1161,6 +1146,39 @@ function renderClanBoardPane(ctx: UIContext, opts: { embed?: boolean } = {}): st
     ${activityBlock}
     <p class="menu-note">${escapeHtml(rangeNote)}</p>
   </div>`;
+}
+
+function clanDungeonRaidCard(g: UIContext['game'], tier: ClanDungeonRaidTier): string {
+  const raid = g.clanDungeonRaidStatus(Date.now(), tier);
+  const ready =
+    raid.unlocked && raid.raidsLeft > 0 && raid.gateMet && g.save.keys >= raid.keyCost;
+  const lockNote = !g.save.clan
+    ? 'Join a clan first.'
+    : !raid.unlocked && tier === 1
+      ? 'Clear Nightscar Depths (Act 10) to unlock Clan Dungeon Raid.'
+      : !raid.unlocked && tier === 2
+        ? 'Clear Clan Dungeon Raid to unlock Clan Dungeon Raid 2.'
+        : !raid.unlocked && tier === 3
+          ? 'Clear Clan Dungeon Raid 2 to unlock Clan Dungeon Raid 3.'
+          : raid.raidsLeft <= 0
+            ? 'Clan Dungeon Raid already used today (1/day).'
+            : !raid.gateMet
+              ? `Need ${RAID3_LEGENDARY_GATE} Legendary ${SETS[RAID2_SET_ID].name} (${raid.legendaryHave}/${RAID3_LEGENDARY_GATE}).`
+              : g.save.keys < raid.keyCost
+                ? `Need ${CLAN_DUNGEON_RAID_KEY_COST} Keys.`
+                : '';
+  const setName = SETS[tier === 1 ? 'nightscar-regalia' : tier === 2 ? RAID2_SET_ID : 'eclipse-regalia'].name;
+  return `<div class="clan-raid-card clan-dungeon-raid-card">
+      <div class="clan-raid-head">
+        <span class="seal-ico">${ICON.seal}</span>
+        <div>
+          <b>${escapeHtml(raid.name)}</b>
+          <span>${raid.raidsLeft}/${raid.raidsMax} today · ${CLAN_DUNGEON_RAID_KEY_COST} Keys · ${escapeHtml(setName)}</span>
+        </div>
+      </div>
+      ${lockNote ? `<p class="menu-note">${escapeHtml(lockNote)}</p>` : ''}
+      <button type="button" class="btn red ${ready ? '' : 'disabled'}" data-action="clan-dungeon-raid" data-tier="${tier}" ${ready ? '' : 'aria-disabled="true"'}>Start ${escapeHtml(raid.name)}</button>
+    </div>`;
 }
 
 function nightscarPieces(g: UIContext['game']): number {

@@ -296,6 +296,10 @@ export interface SaveData {
    * Separate from Apex / Ascended pity. Cap 8.
    */
   clanDungeonPity: number;
+  /** Dry Clan Dungeon Raid 2 clears (pre-dice). Cap 8. */
+  clanDungeonPity2: number;
+  /** Dry Clan Dungeon Raid 3 clears (pre-dice). Cap 8. */
+  clanDungeonPity3: number;
   /**
    * Named gear loadout presets (2–3 slots). Null entries are empty.
    * Stores item ids by slot; apply swaps from bag without salvaging.
@@ -420,6 +424,8 @@ export function defaultSave(now = Date.now()): SaveData {
     clanDungeonRaidsToday: 0,
     clanDungeonRaidDayKey: new Date(now).toISOString().slice(0, 10),
     clanDungeonPity: 0,
+    clanDungeonPity2: 0,
+    clanDungeonPity3: 0,
     gearPresets: [null, null, null],
     queueSeats: {},
     campChestMs: 0,
@@ -727,6 +733,8 @@ function migrateClanFields(parsed: Partial<SaveData>, fresh: SaveData, now: numb
   | 'clanDungeonRaidsToday'
   | 'clanDungeonRaidDayKey'
   | 'clanDungeonPity'
+  | 'clanDungeonPity2'
+  | 'clanDungeonPity3'
   | 'gearPresets'
   | 'queueSeats'
   | 'campChestMs'
@@ -851,6 +859,8 @@ function migrateClanFields(parsed: Partial<SaveData>, fresh: SaveData, now: numb
         ? parsed.clanDungeonRaidDayKey
         : day,
     clanDungeonPity: normalizeNightscarPity(parsed.clanDungeonPity),
+    clanDungeonPity2: normalizeNightscarPity(parsed.clanDungeonPity2),
+    clanDungeonPity3: normalizeNightscarPity(parsed.clanDungeonPity3),
     gearPresets: sanitizeGearPresets(
       (parsed as Partial<SaveData> & { gearPresets?: unknown }).gearPresets,
     ),
