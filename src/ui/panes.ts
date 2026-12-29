@@ -33,7 +33,6 @@ import {
   CLAN_DUNGEON_RAID_KEY_COST,
   CLAN_DUNGEON_RAID_TIERS,
   RAID2_SET_ID,
-  RAID3_LEGENDARY_GATE,
   type ClanDungeonRaidTier,
 } from '../game/clanDungeonRaid';
 import { pityAdventureHint } from '../game/setProgress';
@@ -1152,21 +1151,18 @@ function clanDungeonRaidCard(g: UIContext['game'], tier: ClanDungeonRaidTier): s
   const raid = g.clanDungeonRaidStatus(Date.now(), tier);
   const ready =
     raid.unlocked && raid.raidsLeft > 0 && raid.gateMet && g.save.keys >= raid.keyCost;
-  const lockNote = !g.save.clan
-    ? 'Join a clan first.'
-    : !raid.unlocked && tier === 1
-      ? 'Clear Nightscar Depths (Act 10) to unlock Clan Dungeon Raid.'
-      : !raid.unlocked && tier === 2
-        ? 'Clear Clan Dungeon Raid to unlock Clan Dungeon Raid 2.'
-        : !raid.unlocked && tier === 3
-          ? 'Clear Clan Dungeon Raid 2 to unlock Clan Dungeon Raid 3.'
+  const lockNote =
+    tier === 1
+      ? !g.save.clan
+        ? 'Join a clan first.'
+        : !raid.unlocked
+          ? 'Clear Nightscar Depths (Act 10) to unlock Clan Dungeon Raid.'
           : raid.raidsLeft <= 0
             ? 'Clan Dungeon Raid already used today (1/day).'
-            : !raid.gateMet
-              ? `Need ${RAID3_LEGENDARY_GATE} Legendary ${SETS[RAID2_SET_ID].name} (${raid.legendaryHave}/${RAID3_LEGENDARY_GATE}).`
-              : g.save.keys < raid.keyCost
-                ? `Need ${CLAN_DUNGEON_RAID_KEY_COST} Keys.`
-                : '';
+            : g.save.keys < raid.keyCost
+              ? `Need ${CLAN_DUNGEON_RAID_KEY_COST} Keys.`
+              : ''
+      : '';
   const setName = SETS[tier === 1 ? 'nightscar-regalia' : tier === 2 ? RAID2_SET_ID : 'eclipse-regalia'].name;
   return `<div class="clan-raid-card clan-dungeon-raid-card">
       <div class="clan-raid-head">

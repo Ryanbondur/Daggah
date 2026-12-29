@@ -70,6 +70,9 @@ describe('clan hall hub', () => {
     expect(battle).toContain('data-action="clan-dungeon-raid"');
     expect(battle).toContain('data-tier="2"');
     expect(battle).toContain('data-tier="3"');
+    expect(battle).not.toContain('Clear Clan Dungeon Raid to unlock Clan Dungeon Raid 2.');
+    expect(battle).not.toContain('Clear Clan Dungeon Raid 2 to unlock Clan Dungeon Raid 3.');
+    expect(battle).not.toContain('Need 2 Legendary Voidscar');
     expect(battle).toContain('Team CP');
     expect(battle).toContain('clan-token-line');
     expect(battle).not.toContain('Leave clan');
