@@ -143,7 +143,7 @@ describe('migrations + save roundtrip (PGlite)', () => {
     expect(forced.status).toBe(204);
   });
 
-  it('still reads a legacy guest save that predates server-issued secrets', async () => {
+  it('rejects a legacy guest save that has no secret', async () => {
     const code = validAccountCode();
     await upsertSave(`ac:${await hashAccountCode(code)}`, JSON.stringify(sampleSave({ level: 4 })), 3);
     const get = await GET(
@@ -151,8 +151,7 @@ describe('migrations + save roundtrip (PGlite)', () => {
         headers: { [ACCOUNT_CODE_HEADER]: code },
       }),
     );
-    expect(get.status).toBe(200);
-    expect(((await get.json()) as { save: { level: number } }).save.level).toBe(4);
+    expect(get.status).toBe(401);
   });
 
   it('rejects missing account code when identity is unavailable', async () => {

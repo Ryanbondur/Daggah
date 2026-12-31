@@ -161,41 +161,29 @@ describe('save endpoint abuse limits', () => {
 
   it('stops one IP from spending a fresh read budget on every guest code', async () => {
     process.env.DAGGAH_SAVE_READ_IP_LIMIT = '4';
-    const codes: string[] = [];
+    const guests: Array<{ accountCode: string; guestSecret: string }> = [];
     for (let i = 0; i < 3; i++) {
-      const code = generateAccountCode();
-      codes.push(code);
-      await upsertSave(`ac:${await hashAccountCode(code)}`, JSON.stringify(save), 3);
+      const id = await guest(`1.1.1.${i + 10}`);
+      expect((await putGuest(id, `1.1.1.${i + 10}`)).status).toBe(204);
+      guests.push(id);
     }
-    const read = (code: string, xff: string) =>
-      saveGet(
-        new Request('http://localhost/api/daggah-save', {
-          headers: { 'x-daggah-account-code': code, 'x-forwarded-for': xff },
-        }),
-      );
-    expect((await read(codes[0]!, '1.1.1.1')).status).toBe(200);
-    expect((await read(codes[1]!, '1.1.1.1')).status).toBe(200);
-    expect((await read(codes[2]!, '1.1.1.1')).status).toBe(200);
-    expect((await read(codes[0]!, '1.1.1.1')).status).toBe(200);
-    const blocked = await read(codes[1]!, '1.1.1.1');
+    expect((await getGuest(guests[0]!, '1.1.1.1')).status).toBe(200);
+    expect((await getGuest(guests[1]!, '1.1.1.1')).status).toBe(200);
+    expect((await getGuest(guests[2]!, '1.1.1.1')).status).toBe(200);
+    expect((await getGuest(guests[0]!, '1.1.1.1')).status).toBe(200);
+    const blocked = await getGuest(guests[1]!, '1.1.1.1');
     expect(blocked.status).toBe(429);
-    expect((await read(codes[2]!, '2.2.2.2')).status).toBe(200);
+    expect((await getGuest(guests[2]!, '2.2.2.2')).status).toBe(200);
   });
 
   it('applies a global ceiling on save reads across IPs', async () => {
     process.env.DAGGAH_SAVE_READ_GLOBAL_LIMIT = '3';
-    const code = generateAccountCode();
-    await upsertSave(`ac:${await hashAccountCode(code)}`, JSON.stringify(save), 3);
-    const read = (xff: string) =>
-      saveGet(
-        new Request('http://localhost/api/daggah-save', {
-          headers: { 'x-daggah-account-code': code, 'x-forwarded-for': xff },
-        }),
-      );
-    expect((await read('10.0.0.1')).status).toBe(200);
-    expect((await read('10.0.0.2')).status).toBe(200);
-    expect((await read('10.0.0.3')).status).toBe(200);
-    expect((await read('10.0.0.4')).status).toBe(429);
+    const id = await guest('10.0.0.9');
+    expect((await putGuest(id, '10.0.0.9')).status).toBe(204);
+    expect((await getGuest(id, '10.0.0.1')).status).toBe(200);
+    expect((await getGuest(id, '10.0.0.2')).status).toBe(200);
+    expect((await getGuest(id, '10.0.0.3')).status).toBe(200);
+    expect((await getGuest(id, '10.0.0.4')).status).toBe(429);
   });
 
   it('rejects oversized guest saves but not their size-compliant neighbours', async () => {
@@ -244,10 +232,10 @@ describe('save endpoint abuse limits', () => {
     expect((await getGuest({ accountCode: id.accountCode }, '6.1.1.5')).status).toBe(401);
   });
 
-  it('keeps a legacy guest save usable without a secret', async () => {
+  it('rejects a legacy guest save that has no secret', async () => {
     const code = generateAccountCode();
     await upsertSave(`ac:${await hashAccountCode(code)}`, JSON.stringify(save), 3);
-    expect((await getGuest({ accountCode: code }, '6.2.2.2')).status).toBe(200);
+    expect((await getGuest({ accountCode: code }, '6.2.2.2')).status).toBe(401);
     const put = await savePut(
       new Request('http://localhost/api/daggah-save', {
         method: 'PUT',
@@ -260,7 +248,7 @@ describe('save endpoint abuse limits', () => {
         body: JSON.stringify({ ...save, savedAt: save.savedAt + 10 }),
       }),
     );
-    expect(put.status).toBe(204);
+    expect(put.status).toBe(401);
   });
 
   it('binds a secret onto a legacy guest only after the client stores one', async () => {
