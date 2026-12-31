@@ -129,8 +129,8 @@ export function ensureAccountCode(storage?: Storage): string | null {
 export type GuestLinkResult = { ok: true; link: string } | { ok: false; error: string };
 
 /**
- * Stored code + secret, a legacy code that already syncs, or a new server-issued pair.
- * The returned link is what the player copies: `DGAC…` or `DGAC…~secret`.
+ * Stored code + secret, a legacy code that binds a secret, or a new server-issued pair.
+ * The returned link is what the player copies: `DGAC…~secret`.
  * Legacy codes mint a local secret, store it, then bind it on the next cloud call.
  */
 export async function ensureGuestLink(storage?: Storage): Promise<GuestLinkResult> {

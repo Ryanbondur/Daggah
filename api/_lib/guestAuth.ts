@@ -1,6 +1,6 @@
 // Server-issued guest identities. The account code is the save key; a separate
 // high-entropy secret is stored only as a hash and required on later requests.
-// Codes that already have a save and no credential row stay valid (migration).
+// A save with no credential row cannot be read or written with the code alone.
 import { isUniqueViolation } from './auth';
 import { sql } from './db';
 import { formatAccountCode, hashAccountCode } from './owner';
@@ -81,8 +81,9 @@ export async function issueGuestCredential(): Promise<{
 }
 
 /**
- * Issued codes require a matching secret. A save with no credential row is a
- * legacy guest and still opens with the account code alone.
+ * Guest saves require a matching secret. A save with no credential row is a
+ * legacy guest: the account code alone is not enough. The client may bind a
+ * secret once; after that the same secret check applies.
  */
 export async function authorizeGuest(ownerKey: string, secret: string): Promise<GuestGate> {
   const rows = await sql<{ secret_hash: string }>(

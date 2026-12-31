@@ -2906,7 +2906,7 @@ function guestDenied() {
     {
       error: "unauthorized",
       reason: "guest_auth",
-      hint: "This guest code needs a server-issued sync secret. Create a new code, or keep using a code that already has a cloud save."
+      hint: "This guest code needs its sync secret. Use the full copy string, or create a new code."
     },
     401
   );
@@ -2916,7 +2916,8 @@ async function authorizeResolved(request, owner) {
   const secret = readGuestSecret(request);
   const gate = await authorizeGuest(owner.ownerKey, secret);
   if (gate === "deny") return guestDenied();
-  if (gate === "legacy" && wantsGuestBind(request) && secret) {
+  if (gate === "legacy") {
+    if (!wantsGuestBind(request) || !secret) return guestDenied();
     const bound = await bindLegacyGuestSecret(owner.ownerKey, secret);
     if (bound === "bad_secret") return guestDenied();
     if (bound === "no_save") return guestDenied();
